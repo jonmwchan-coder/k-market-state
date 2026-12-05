@@ -87,7 +87,7 @@ function activeLevels(events,cutoffMs){
  for(const e of [...events].sort((a,b)=>a.effectiveAt-b.effectiveAt||a.recordedAt-b.recordedAt)){
   if(e.effectiveAt<=cutoffMs)latest.set(e.key,e);
  }
- return [...latest.values()].filter(x=>!x.retired);
+ return [...latest.values()].filter(x=>!x.retired&&(x.kind!=='Secret Sauce'||etDate(x.effectiveAt)===etDate(cutoffMs)));
 }
 function parseLevels(text,symbol,kind){
  const rows=[],errors=[];let sym=symbol,mode=kind;
@@ -95,10 +95,10 @@ function parseLevels(text,symbol,kind){
   const line=raw.trim();if(!line)continue;
   if(/^(NQ|SPX)\s+DK\s+(levels|lvls)/i.test(line)){sym=line.toUpperCase().startsWith('SPX')?'SPX':'NQ';mode='DK';continue;}
   if(/^Below are DK|^you can use them/i.test(line))continue;
-  if(mode==='DK'&&/^[\d.,\s|]+$/.test(line)){
+  if(['DK','My Level','Secret Sauce','Personal S/R'].includes(mode)&&/^[\d.,\s|]+$/.test(line)){
    for(const s of line.split(/[,\s|]+/).filter(Boolean)){
     if(!/^\d{3,6}(?:\.\d{1,2})?$/.test(s)){errors.push('Unparsed DK value: '+s);continue;}
-    rows.push({symbol:sym,kind:'DK',label:'DK '+s,low:+s,high:+s});
+    rows.push({symbol:sym,kind:mode,label:mode+' '+Number(s),low:+s,high:+s});
    }continue;
   }
   const range=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/);
@@ -117,7 +117,7 @@ function parseLevels(text,symbol,kind){
 function blindPacket(record,datasets,levels){
  const cut=record.plan?.at||record.recordedAt;
  // Manual fill timestamps are useful for replay, but never used to shift a later capture earlier.
- const verifiedCut=record.fills?.entryAt?Math.min(cut,record.fills.entryAt):cut;
+ const entry=record.brokerMatch?.trade?.entryAt||record.fills?.entryAt;const verifiedCut=entry?Math.min(cut,entry):cut;
  const candleSources=datasets.map(d=>({symbol:d.symbol,source:d.source,files:d.files,bars:d.bars.filter(b=>!b.edge&&b.time+60<=verifiedCut/1000)}));
  return {schema:'dk-trade-lab-blind-v1',id:record.id,cutoffUtc:new Date(verifiedCut).toISOString(),cutoffBasis:record.plan?'explicit plan snapshot (or earlier reported fill)':'journal-recorded time (or earlier reported fill)',direction:record.fields.direction,instrument:record.fields.instrument,candleSources,levels:activeLevels(levels,verifiedCut),warning:'No journal labels, subjective notes, future candles, fills, exits or P/L. Level provenance and capture-time limitations remain visible.'};
 }
