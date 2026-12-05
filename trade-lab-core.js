@@ -126,9 +126,9 @@ function parseLevels(text,symbol,kind){
 function blindPacket(record,datasets,levels){
  const cut=record.plan?.at||record.recordedAt;
  // Manual fill timestamps are useful for replay, but never used to shift a later capture earlier.
- const entry=record.brokerMatch?.trade?.entryAt||record.fills?.entryAt;const verifiedCut=entry?Math.min(cut,entry):cut;
+ const entry=record.brokerMatch?.trade?.entryAt||record.fills?.entryAt||record.reportedEntryAt;const verifiedCut=entry?Math.min(cut,entry):cut;
  const candleSources=datasets.map(d=>({symbol:d.symbol,source:d.source,timeframe:d.timeframe||'1m',files:d.files,bars:d.bars.filter(b=>!b.edge&&b.time+frameSeconds(d.timeframe||'1m')<=verifiedCut/1000)}));
- return {schema:'dk-trade-lab-blind-v1',id:record.id,cutoffUtc:new Date(verifiedCut).toISOString(),cutoffBasis:record.plan?'explicit plan snapshot (or earlier reported fill)':'journal-recorded time (or earlier reported fill)',direction:record.fields.direction,instrument:record.fields.instrument,candleSources,levels:activeLevels(levels,verifiedCut),warning:'No journal labels, subjective notes, future candles, fills, exits or P/L. Level provenance and capture-time limitations remain visible.'};
+ return {schema:'dk-trade-lab-blind-v1',id:record.id,cutoffUtc:new Date(verifiedCut).toISOString(),cutoffBasis:record.retrospective?'historical broker or reported entry; observation recorded retrospectively':record.plan?'explicit plan snapshot (or earlier reported fill)':'journal-recorded time (or earlier reported fill)',direction:record.fields.direction,instrument:record.fields.instrument,candleSources,levels:activeLevels(levels,verifiedCut),warning:'No journal labels, subjective notes, future candles, fills, exits or P/L. Level provenance and capture-time limitations remain visible.'};
 }
 function relation(state,direction){
  const sign=direction==='Long'?1:direction==='Short'?-1:0;
