@@ -121,6 +121,13 @@ function blindPacket(record,datasets,levels){
  const candleSources=datasets.map(d=>({symbol:d.symbol,source:d.source,files:d.files,bars:d.bars.filter(b=>!b.edge&&b.time+60<=verifiedCut/1000)}));
  return {schema:'dk-trade-lab-blind-v1',id:record.id,cutoffUtc:new Date(verifiedCut).toISOString(),cutoffBasis:record.plan?'explicit plan snapshot (or earlier reported fill)':'journal-recorded time (or earlier reported fill)',direction:record.fields.direction,instrument:record.fields.instrument,candleSources,levels:activeLevels(levels,verifiedCut),warning:'No journal labels, subjective notes, future candles, fills, exits or P/L. Level provenance and capture-time limitations remain visible.'};
 }
-const api={etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+function relation(state,direction){
+ const sign=direction==='Long'?1:direction==='Short'?-1:0;
+ const compare=(value,up,down)=>!sign||![up,down].includes(value)?'unclassified':(value===up?1:-1)===sign?'aligned':'opposed';
+ const regime=compare(state?.regime,'TrendBull','TrendBear'),leg=compare(state?.leg,'Up','Down');
+ const type=regime==='aligned'?(leg==='aligned'?'A':leg==='opposed'?'B':null):regime==='opposed'?(leg==='aligned'?'C':leg==='opposed'?'D':null):null;
+ return {regime,leg,type,source:'derived from user market-state labels; not independently verified'};
+}
+const api={relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
