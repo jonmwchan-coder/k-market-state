@@ -1,0 +1,133 @@
+/* Trade Lab: pure parsing, temporal and replay utilities. No brokerage or network calls. */
+(function(root){
+'use strict';
+const TZ='America/New_York';
+const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function etParts(ms){return Object.fromEntries(fmt.formatToParts(new Date(ms)).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));}
+function etDate(ms=Date.now()){let p=etParts(ms);return p.year+'-'+p.month+'-'+p.day;}
+function etInput(ms=Date.now()){let p=etParts(ms);return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second;}
+function fromET(s){
+ if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?$/.test(s||''))throw Error('Enter a valid Eastern time.');
+ const wanted=s.length===16?s+':00':s;
+ const base=Date.parse(wanted+'Z');
+ if(!Number.isFinite(base))throw Error('Invalid Eastern time.');
+ const found=[4,5].map(h=>base+h*3600000).filter(t=>etInput(t)===wanted);
+ if(found.length!==1)throw Error('Eastern time is ambiguous or nonexistent at the DST change. Use a UTC/offset timestamp.');
+ return found[0];
+}
+function timestamp(s){
+ s=String(s||'').trim();
+ if(/^\d{10}(?:\.\d+)?$/.test(s))return Math.floor(Number(s));
+ if(/^\d{13}$/.test(s))return Math.floor(Number(s)/1000);
+ if(!/(?:Z|[+-]\d\d:?\d\d)$/i.test(s))throw Error('CSV times require Unix epoch or ISO timestamps with UTC offset.');
+ const t=Date.parse(s);
+ if(!Number.isFinite(t))throw Error('Invalid timestamp: '+s);
+ return Math.floor(t/1000);
+}
+function csvRows(text){
+ const rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}
+  else if(c===','&&!quoted){row.push(cell);cell='';}
+  else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell='';}
+  else cell+=c;
+ }
+ if(quoted)throw Error('Unclosed CSV quote.');
+ row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows;
+}
+function sameBar(a,b){return ['open','high','low','close','volume'].every(k=>a[k]===b[k]);}
+function parseCandles(text){
+ const rows=csvRows(text.replace(/^\uFEFF/,''));if(rows.length<3)throw Error('CSV needs OHLC headers and at least two rows.');
+ const header=rows.shift().map(x=>x.trim().toLowerCase());
+ const time=header.findIndex(x=>['time','timestamp','datetime','date'].includes(x));
+ const cols=['open','high','low','close','volume'].map(k=>header.indexOf(k));
+ if(time<0||cols.slice(0,4).some(i=>i<0))throw Error('Expected TradingView time,open,high,low,close headers.');
+ const map=new Map();let duplicates=0;
+ rows.forEach((r,i)=>{
+  const t=timestamp(r[time]);if(t%60)throw Error('Not one-minute opening timestamps (row '+(i+2)+').');
+  const vals=cols.map(j=>j<0||!r[j]?.trim()?null:Number(r[j]));
+  if(vals.slice(0,4).some(v=>!Number.isFinite(v)))throw Error('Invalid OHLC row '+(i+2));
+  const [open,high,low,close,volume]=vals;
+  if(low>Math.min(open,close)||high<Math.max(open,close)||low>high||(volume!==null&&(!Number.isFinite(volume)||volume<0)))throw Error('Invalid OHLCV row '+(i+2));
+  const b={time:t,open,high,low,close,volume};
+  if(map.has(t)){if(!sameBar(map.get(t),b))throw Error('Conflicting duplicate timestamp '+t);duplicates++;}else map.set(t,b);
+ });
+ const bars=[...map.values()].sort((a,b)=>a.time-b.time);
+ if(bars.length<2)throw Error('Not enough unique candles.');
+ bars[0].edge=true;bars[bars.length-1].edge=true;
+ const gaps=bars.slice(1).filter((b,i)=>b.time-bars[i].time>60).length;
+ return {bars,duplicates,gaps};
+}
+function mergeBars(old,added){
+ const map=new Map(old.map(b=>[b.time,{...b}]));
+ for(const b of added){const a=map.get(b.time);if(a&&!sameBar(a,b))throw Error('Conflicting OHLCV at '+new Date(b.time*1000).toISOString()+'. Existing source preserved.');if(!a)map.set(b.time,{...b});else a.edge=!!a.edge&&!!b.edge;}
+ return [...map.values()].sort((a,b)=>a.time-b.time);
+}
+function bucket(t,n){
+ if(n===1)return t;
+ const p=etParts(t*1000),d=p.year+'-'+p.month+'-'+p.day,minutes=+p.hour*60+ +p.minute;
+ let anchor;
+ if(minutes>=570&&minutes<1080)anchor=fromET(d+'T09:30:00')/1000;
+ else if(minutes>=1080)anchor=fromET(d+'T18:00:00')/1000;
+ else {const previous=new Date(Date.parse(d+'T12:00:00Z')-86400000).toISOString().slice(0,10);anchor=fromET(previous+'T18:00:00')/1000;}
+ return anchor+Math.floor((t-anchor)/(60*n))*60*n;
+}
+function aggregate(bars,n,cutoff){
+ const groups=new Map();
+ for(const b of bars){if(b.edge||b.time+60>cutoff)continue;const k=bucket(b.time,n);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
+ const out=[];
+ for(const [k,a] of groups){if(a.length!==n||k+60*n>cutoff||!a.every((b,i)=>b.time===k+i*60))continue;
+  out.push({time:k,open:a[0].open,high:Math.max(...a.map(b=>b.high)),low:Math.min(...a.map(b=>b.low)),close:a[a.length-1].close});
+ }
+ return out.sort((a,b)=>a.time-b.time);
+}
+function activeLevels(events,cutoffMs){
+ const latest=new Map();
+ for(const e of [...events].sort((a,b)=>a.effectiveAt-b.effectiveAt||a.recordedAt-b.recordedAt)){
+  if(e.effectiveAt<=cutoffMs)latest.set(e.key,e);
+ }
+ return [...latest.values()].filter(x=>!x.retired&&(x.kind!=='Secret Sauce'||etDate(x.effectiveAt)===etDate(cutoffMs)));
+}
+function parseLevels(text,symbol,kind){
+ const rows=[],errors=[];let sym=symbol,mode=kind;
+ for(const raw of text.split(/\r?\n/)){
+  const line=raw.trim();if(!line)continue;
+  if(/^(NQ|SPX)\s+DK\s+(levels|lvls)/i.test(line)){sym=line.toUpperCase().startsWith('SPX')?'SPX':'NQ';mode='DK';continue;}
+  if(/^Below are DK|^you can use them/i.test(line))continue;
+  if(['DK','My Level','Secret Sauce','Personal S/R'].includes(mode)&&/^[\d.,\s|]+$/.test(line)){
+   for(const s of line.split(/[,\s|]+/).filter(Boolean)){
+    if(!/^\d{3,6}(?:\.\d{1,2})?$/.test(s)){errors.push('Unparsed DK value: '+s);continue;}
+    rows.push({symbol:sym,kind:mode,label:mode+' '+Number(s),low:+s,high:+s});
+   }continue;
+  }
+  const range=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/);
+  const single=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)$/);
+  const m=range||single;
+  if(!m){errors.push('Unparsed line: '+line);continue;}
+  let label=m[1].trim(),k=mode,market=sym;
+  if(/^(NQ|SPX)\s/i.test(label)){market=label.split(/\s/)[0].toUpperCase();label=label.replace(/^(NQ|SPX)\s+/i,'');}
+  if(/^RTH\s+AOI/i.test(label))k='RTH AOI';else if(/^OVN\s+AOI/i.test(label))k='OVN AOI';else if(/^HTF\s+AOI/i.test(label))k='HTF AOI';else if(/^65m/i.test(label))k='65m';else if(/^DK\b/i.test(label))k='DK';else if(/^IH\b/i.test(label))k='IH';else if(/^IL\b/i.test(label))k='IL';
+  const a=+m[2],b=range?+m[3]:a;if(!(a>0&&b>0)){errors.push('Invalid price: '+line);continue;}
+  rows.push({symbol:market,kind:k,label,low:Math.min(a,b),high:Math.max(a,b)});
+ }
+ const unique=new Map();for(const r of rows)unique.set(r.symbol+'|'+r.kind+'|'+r.label+'|'+r.low+'|'+r.high,r);
+ return {rows:[...unique.values()],errors};
+}
+function blindPacket(record,datasets,levels){
+ const cut=record.plan?.at||record.recordedAt;
+ // Manual fill timestamps are useful for replay, but never used to shift a later capture earlier.
+ const entry=record.brokerMatch?.trade?.entryAt||record.fills?.entryAt;const verifiedCut=entry?Math.min(cut,entry):cut;
+ const candleSources=datasets.map(d=>({symbol:d.symbol,source:d.source,files:d.files,bars:d.bars.filter(b=>!b.edge&&b.time+60<=verifiedCut/1000)}));
+ return {schema:'dk-trade-lab-blind-v1',id:record.id,cutoffUtc:new Date(verifiedCut).toISOString(),cutoffBasis:record.plan?'explicit plan snapshot (or earlier reported fill)':'journal-recorded time (or earlier reported fill)',direction:record.fields.direction,instrument:record.fields.instrument,candleSources,levels:activeLevels(levels,verifiedCut),warning:'No journal labels, subjective notes, future candles, fills, exits or P/L. Level provenance and capture-time limitations remain visible.'};
+}
+function relation(state,direction){
+ const sign=direction==='Long'?1:direction==='Short'?-1:0;
+ const compare=(value,up,down)=>!sign||![up,down].includes(value)?'unclassified':(value===up?1:-1)===sign?'aligned':'opposed';
+ const regime=compare(state?.regime,'TrendBull','TrendBear'),leg=compare(state?.leg,'Up','Down');
+ const type=regime==='aligned'?(leg==='aligned'?'A':leg==='opposed'?'B':null):regime==='opposed'?(leg==='aligned'?'C':leg==='opposed'?'D':null):null;
+ return {regime,leg,type,source:'derived from user market-state labels; not independently verified'};
+}
+const api={relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
