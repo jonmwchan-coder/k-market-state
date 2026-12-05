@@ -94,30 +94,34 @@ function activeLevels(events,cutoffMs){
  }
  return [...latest.values()].filter(x=>!x.retired&&(x.kind!=='Secret Sauce'||etDate(x.effectiveAt)===etDate(cutoffMs)));
 }
+function priceSymbol(price){return price>=10000&&price<100000?'NQ':price>=1000&&price<10000?'SPX':null;}
 function parseLevels(text,symbol,kind){
- const rows=[],errors=[];let sym=symbol,mode=kind;
- for(const raw of text.split(/\r?\n/)){
+ const rows=[],errors=[],warnings=[];let sym=symbol,mode=kind;
+ function add(label,a,b,market,k){if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0){errors.push('Invalid price: '+label);return;}
+  const sa=priceSymbol(a),sb=priceSymbol(b);if(!sa||!sb||sa!==sb){errors.push('Unrecognized or mixed instrument price: '+label+' '+a+'-'+b);return;}
+  if(market!==sa)warnings.push('Price-based instrument: '+label+' → '+sa+' (rather than '+market+')');
+  rows.push({symbol:sa,kind:k,label:k==='DK'?'DK '+Number(a):label,low:Math.min(a,b),high:Math.max(a,b)});
+ }
+ for(const raw of String(text).replace(/^\uFEFF/,'').split(/\r?\n/)){
   const line=raw.trim();if(!line)continue;
-  if(/^(NQ|SPX)\s+DK\s+(levels|lvls)/i.test(line)){sym=line.toUpperCase().startsWith('SPX')?'SPX':'NQ';mode='DK';continue;}
+  const heading=line.match(/^(NQ|SPX)\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)?\s*(?:below)?\s*:?\s*$/i);
+  if(heading){sym=heading[1].toUpperCase();if(heading[2])mode=['DK','My Level','Secret Sauce','Personal S/R'].find(k=>k.toLowerCase()===heading[2].toLowerCase())||mode;continue;}
   if(/^Below are DK|^you can use them/i.test(line))continue;
   if(['DK','My Level','Secret Sauce','Personal S/R'].includes(mode)&&/^[\d.,\s|]+$/.test(line)){
-   for(const s of line.split(/[,\s|]+/).filter(Boolean)){
-    if(!/^\d{3,6}(?:\.\d{1,2})?$/.test(s)){errors.push('Unparsed DK value: '+s);continue;}
-    rows.push({symbol:sym,kind:mode,label:mode+' '+Number(s),low:+s,high:+s});
+   for(const token of line.split(/[,\s|]+/).filter(Boolean)){
+    if(!/^\d{4,5}(?:\.\d{1,2})?$/.test(token)){errors.push('Malformed level: '+token);continue;}
+    const a=Number(token);add(mode+' '+a,a,a,sym,mode);
    }continue;
   }
-  const range=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/);
-  const single=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)$/);
-  const m=range||single;
+  const range=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/),single=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)$/),m=range||single;
   if(!m){errors.push('Unparsed line: '+line);continue;}
   let label=m[1].trim(),k=mode,market=sym;
   if(/^(NQ|SPX)\s/i.test(label)){market=label.split(/\s/)[0].toUpperCase();label=label.replace(/^(NQ|SPX)\s+/i,'');}
   if(/^RTH\s+AOI/i.test(label))k='RTH AOI';else if(/^OVN\s+AOI/i.test(label))k='OVN AOI';else if(/^HTF\s+AOI/i.test(label))k='HTF AOI';else if(/^65m/i.test(label))k='65m';else if(/^DK\b/i.test(label))k='DK';else if(/^IH\b/i.test(label))k='IH';else if(/^IL\b/i.test(label))k='IL';
-  const a=+m[2],b=range?+m[3]:a;if(!(a>0&&b>0)){errors.push('Invalid price: '+line);continue;}
-  rows.push({symbol:market,kind:k,label,low:Math.min(a,b),high:Math.max(a,b)});
+  const a=+m[2],b=range?+m[3]:a;if(k==='DK'&&a!==b){errors.push('DK levels must be individual prices: '+line);continue;}add(label,a,b,market,k);
  }
- const unique=new Map();for(const r of rows)unique.set(r.symbol+'|'+r.kind+'|'+r.label+'|'+r.low+'|'+r.high,r);
- return {rows:[...unique.values()],errors};
+ const unique=new Map();for(const r of rows)unique.set([r.symbol,r.kind,r.kind==='DK'?r.low:r.label,r.low,r.high].join('|'),r);
+ return {rows:[...unique.values()],errors,warnings:[...new Set(warnings)]};
 }
 function blindPacket(record,datasets,levels){
  const cut=record.plan?.at||record.recordedAt;
@@ -144,6 +148,6 @@ function noteVersion(events,day){return newest(noteHeads(events,day));}
 function accountKey(label){const l=String(label||'').trim();if(/^topstep\s+main$/i.test(l)||/^main$/i.test(l))return 'Main';if(/^topstep\s+combine$/i.test(l)||/^combine$/i.test(l))return 'Combine';if(/^ibkr\s+0dte$/i.test(l))return 'IBKR 0DTE';return l;}
 function accountLabel(key){return key==='Main'?'Topstep Main':key==='Combine'?'Topstep Combine':key;}
 
-const api={nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+const api={priceSymbol,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
