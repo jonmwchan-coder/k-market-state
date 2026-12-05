@@ -902,6 +902,7 @@
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       lastUpdated = new Date();
+      queueMicrotask(() => window.dispatchEvent(new CustomEvent('dk:statechange')));
     }
 
     function loadTimestamp(key) {
@@ -1219,16 +1220,21 @@
       renderPressure();
     });
 
+    window.dkMarketStateSnapshot = () => ({state: {...state}, updatedAt: lastUpdated?.getTime() ?? null, editUntil, lockUntil, source: 'user selection', definitions: {htf:'65m structural swings',regime:'5m structural swings',leg:'1m recent movement',pressure:'1m structure and closes',lean:'actionable preference'}});
     normalizeCycle();
     render();
     startCycleTimer();
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-1').catch(() => {});
       });
     }
   </script>
+  <script defer src="./trade-lab-core.js"></script>
+  <script defer src="./trade-lab-broker.js"></script>
+  <script defer src="./trade-lab-cloud.js"></script>
+  <script defer src="./trade-lab.js"></script>
 
 </body>
 </html>
