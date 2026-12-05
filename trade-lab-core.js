@@ -148,6 +148,8 @@ function noteVersion(events,day){return newest(noteHeads(events,day));}
 function accountKey(label){const l=String(label||'').trim();if(/^topstep\s+main$/i.test(l)||/^main$/i.test(l))return 'Main';if(/^topstep\s+combine$/i.test(l)||/^combine$/i.test(l))return 'Combine';if(/^ibkr\s+0dte$/i.test(l))return 'IBKR 0DTE';return l;}
 function accountLabel(key){return key==='Main'?'Topstep Main':key==='Combine'?'Topstep Combine':key;}
 
-const api={priceSymbol,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+function markerBar(bars,atMs,seconds){if(!Number.isFinite(atMs))return null;const time=atMs/1000;let l=0,h=bars.length;while(l<h){const m=(l+h)>>1;if(bars[m].time<=time)l=m+1;else h=m;}const b=bars[l-1];return b&&time<b.time+seconds?b:null;}
+function tickET(t,type,frame){if(typeof t!=='number')return null;const s=etInput(t*1000);return type===0?s.slice(0,4):type===1?s.slice(0,7):type===2?s.slice(5,10):frame==='5s'?s.slice(11,19):s.slice(11,16);}
+const api={markerBar,tickET,priceSymbol,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
