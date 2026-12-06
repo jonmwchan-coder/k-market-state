@@ -845,13 +845,13 @@
       },
       {
         id: 'regime',
-        title: 'Regime',
+        title: '5m Regime',
         summaryLabel: 'Regime',
         options: ['Trend', 'Transition', 'Range']
       },
       {
         id: 'leg',
-        title: 'Current Leg',
+        title: '1m Leg',
         summaryLabel: 'Leg',
         options: ['Up', 'Rotational', 'Down']
       },
@@ -1220,7 +1220,7 @@
       renderPressure();
     });
 
-    window.dkMarketStateSnapshot = () => ({state: {...state}, updatedAt: lastUpdated?.getTime() ?? null, editUntil, lockUntil, source: 'user selection', definitions: {htf:'65m structural swings',regime:'5m structural swings',leg:'1m recent movement',pressure:'1m structure and closes',lean:'actionable preference'}});
+    window.dkMarketStateSnapshot = () => ({state: {...state}, updatedAt: lastUpdated?.getTime() ?? null, editUntil, lockUntil, source: 'user selection', definitions: {htf:'65m structural swings',regime:'5m structural trend/state: established directional swings, transition when expected 1m/5m behavior and control deteriorate, range when defended two-sided boundaries are established',leg:'1m current directional or rotational leg',pressure:'1m structure and closes',lean:'actionable preference'}});
     normalizeCycle();
     render();
     startCycleTimer();
