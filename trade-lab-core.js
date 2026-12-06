@@ -38,6 +38,28 @@ function csvRows(text){
 }
 function frameSeconds(frame){const m=String(frame).match(/^(5s|(?:1|3|5|10|15|65)m)$/);if(!m)throw Error('Unsupported timeframe: '+frame);return frame==='5s'?5:parseInt(frame,10)*60;}
 function replayBars(dataset,frame,cutoff){const source=dataset.timeframe||'1m',seconds=frameSeconds(frame);if(source===frame)return dataset.bars.filter(b=>!b.edge&&b.time+seconds<=cutoff);if(source==='1m'&&seconds>60)return aggregate(dataset.bars,seconds/60,cutoff);if(source==='5s'&&frame==='1m'){const groups=new Map();for(const b of dataset.bars){if(b.edge||b.time+5>cutoff)continue;const k=Math.floor(b.time/60)*60;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}return [...groups].filter(([k,a])=>a.length===12&&a.every((b,i)=>b.time===k+i*5)&&k+60<=cutoff).map(([k,a])=>({time:k,open:a[0].open,high:Math.max(...a.map(b=>b.high)),low:Math.min(...a.map(b=>b.low)),close:a.at(-1).close}));}return [];}
+// A provisional higher-timeframe candle is constructed only from complete
+// one-minute candles already visible at the replay cursor. Missing prefixes
+// or gaps are not filled with native higher-timeframe OHLC.
+function developingBar(minutes,n,cutoff){
+ if(!Number.isInteger(n)||n<=1||!Number.isFinite(cutoff)||!minutes.length)return null;
+ let lo=0,hi=minutes.length;
+ while(lo<hi){const mid=(lo+hi)>>1;if(minutes[mid].time+60<=cutoff)lo=mid+1;else hi=mid;}
+ if(!lo)return null;
+ const last=minutes[lo-1],k=bucket(last.time,n);
+ if(k+n*60<=cutoff)return null;
+ const count=Math.floor((cutoff-k)/60);
+ if(count<1||count>=n||lo<count)return null;
+ const a=minutes.slice(lo-count,lo);
+ if(!a.every((b,i)=>!b.edge&&b.time===k+i*60))return null;
+ return {time:k,open:a[0].open,high:Math.max(...a.map(b=>b.high)),low:Math.min(...a.map(b=>b.low)),close:a.at(-1).close,developing:true};
+}
+function preEntryCursor(times,entryMs){
+ if(!Number.isFinite(entryMs))return null;
+ const t=entryMs/1000;let lo=0,hi=times.length;
+ while(lo<hi){const mid=(lo+hi)>>1;if(times[mid]<=t)lo=mid+1;else hi=mid;}
+ return lo?times[lo-1]:null;
+}
 function replayStep(times,cursor,direction){if(direction>0)return times.find(t=>t>cursor)??null;return times.filter(t=>t<cursor).at(-1)??null;}
 function sameBar(a,b){return ['open','high','low','close','volume'].every(k=>a[k]===b[k]);}
 function parseCandles(text,frame='1m'){
@@ -150,6 +172,6 @@ function accountLabel(key){return key==='Main'?'Topstep Main':key==='Combine'?'T
 
 function markerBar(bars,atMs,seconds){if(!Number.isFinite(atMs))return null;const time=atMs/1000;let l=0,h=bars.length;while(l<h){const m=(l+h)>>1;if(bars[m].time<=time)l=m+1;else h=m;}const b=bars[l-1];return b&&time<b.time+seconds?b:null;}
 function tickET(t,type,frame){if(typeof t!=='number')return null;const s=etInput(t*1000);return type===0?s.slice(0,4):type===1?s.slice(0,7):type===2?s.slice(5,10):frame==='5s'?s.slice(11,19):s.slice(11,16);}
-const api={markerBar,tickET,priceSymbol,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+const api={markerBar,tickET,priceSymbol,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
