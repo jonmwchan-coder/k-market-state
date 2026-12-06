@@ -43,13 +43,26 @@ function mergeLocal(next,disk){return disk?.schema===next.schema?mergeEvents(nex
 async function asEvents(store,user){
  const result=new Map();for(const {kind,payload} of localRows(store)){const hash=await digest(payload),time=payload.recordedAt||payload.at||payload.savedAt||Date.now(),event_id=kind+'-'+hash;result.set(event_id,{user_id:user,event_id,kind,captured_at:new Date(time).toISOString(),payload});}return [...result.values()];
 }
-async function readEvents(user){
- let rows=[],after=null;
+const remoteIndices=new Map();
+async function readIndex(user,table,idKey,clockKey){
+ requireOwner(user);let state=remoteIndices.get(table);
+ if(!state||state.user!==user){state={user,ids:new Set(),watermark:0,lastAudit:0};remoteIndices.set(table,state);}
+ const now=Date.now(),full=!state.lastAudit||now-state.lastAudit>=15*60000,lower=!full&&state.watermark?new Date(state.watermark-5*60000).toISOString():null;
+ const found=new Set();let after=null,watermark=state.watermark;
  for(;;){
-  requireOwner(user);let q=client.from('trade_lab_events').select('event_id,kind,payload').eq('user_id',user).order('event_id',{ascending:true}).limit(500);if(after)q=q.gt('event_id',after);
-  const {data,error}=await q;if(error)throw error;requireOwner(user);rows.push(...data);
-  if(data.length<500)return rows;after=data.at(-1).event_id;
+  requireOwner(user);let q=client.from(table).select(idKey+','+clockKey).eq('user_id',user).order(idKey,{ascending:true}).limit(500);
+  if(lower)q=q.gte(clockKey,lower);if(after)q=q.gt(idKey,after);
+  const {data,error}=await q;if(error)throw error;requireOwner(user);
+  for(const row of data){found.add(row[idKey]);const stamp=Date.parse(row[clockKey]);if(Number.isFinite(stamp))watermark=Math.max(watermark,stamp);}
+  if(data.length<500)break;after=data.at(-1)[idKey];
  }
+ if(full){state.ids=found;state.lastAudit=now;}else for(const id of found)state.ids.add(id);
+ state.watermark=watermark;return state.ids;
+}
+async function readEvents(user,localEvents){
+ const known=await readIndex(user,'trade_lab_events','event_id','received_at'),localIds=new Set(localEvents.map(x=>x.event_id)),missing=[...known].filter(id=>!localIds.has(id)),rows=[];
+ for(let i=0;i<missing.length;i+=75){requireOwner(user);const {data,error}=await client.from('trade_lab_events').select('event_id,kind,payload').eq('user_id',user).in('event_id',missing.slice(i,i+75));if(error)throw error;requireOwner(user);rows.push(...data);}
+ return {known,rows};
 }
 function requireOwner(user){if(sessionUser!==user||localStorage.getItem(ownerKey)!==user)throw Error('Account changed during sync');}
 function normalizedCandle(b){return {time:b.time,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume??null,edge:!!b.edge};}
@@ -61,14 +74,12 @@ function candlePayloads(d){
   files:(d.files||[]).filter(f=>Number.isFinite(f.first)&&Number.isFinite(f.last)&&f.first<start+3600&&f.last>=start).sort((a,b)=>canonical(a).localeCompare(canonical(b)))
  }));
 }
-async function readCandleIndex(user){
- const ids=[];for(let start=0;;start+=500){requireOwner(user);const {data,error}=await client.from('trade_lab_candle_chunks').select('chunk_id').eq('user_id',user).order('chunk_id',{ascending:true}).range(start,start+499);if(error)throw error;requireOwner(user);ids.push(...data.map(x=>x.chunk_id));if(data.length<500)return ids;}
-}
+async function readCandleIndex(user){return readIndex(user,'trade_lab_candle_chunks','chunk_id','created_at');}
 async function syncCandles(user){
  if(!api.getCandles||!api.mergeCandles)return '';
  requireOwner(user);if(candleOwner!==user){receivedCandleChunks.clear();candleOwner=user;}
  ui.candles.textContent='Market candles: syncing…';
- const known=new Set(await readCandleIndex(user)),missing=[...known].filter(id=>!receivedCandleChunks.has(id)),failures=[];
+ const known=await readCandleIndex(user),missing=[...known].filter(id=>!receivedCandleChunks.has(id)),failures=[];
  let pulled=0,pushed=0;
  for(let i=0;i<missing.length;i+=12){
   requireOwner(user);const {data,error}=await client.from('trade_lab_candle_chunks').select('chunk_id,payload').eq('user_id',user).in('chunk_id',missing.slice(i,i+12));if(error)throw error;requireOwner(user);
@@ -104,13 +115,13 @@ async function sync(){
  try{
   requireOwner(user);const localOk=api.flushLocal?.()!==false,saving=changeCounter;setStatus('Syncing • local copies retained');let journalError=null;
   try{
-   const remote=await readEvents(user);requireOwner(user);
+   const localEvents=await asEvents(api.get(),user),{known,rows:remote}=await readEvents(user,localEvents);requireOwner(user);
    // Upload this device's immutable variants before merging. Even a conflict
    // must not prevent an unrelated note, record or draft from reaching cloud.
-   const known=new Set(remote.map(x=>x.event_id)),events=(await asEvents(api.get(),user)).filter(x=>!known.has(x.event_id));
-   for(let i=0;i<events.length;i+=100){requireOwner(user);const {error}=await client.from('trade_lab_events').upsert(events.slice(i,i+100),{onConflict:'user_id,event_id',ignoreDuplicates:true});if(error)throw error;}
-   requireOwner(user);const merged=mergeEvents(api.get(),remote);
-   if(canonical(merged)!==canonical(api.get())&&!api.replace(merged))throw Error('Local storage full — export before continuing');
+   const events=localEvents.filter(x=>!known.has(x.event_id));
+   for(let i=0;i<events.length;i+=100){requireOwner(user);const batch=events.slice(i,i+100),{error}=await client.from('trade_lab_events').upsert(batch,{onConflict:'user_id,event_id',ignoreDuplicates:true});if(error)throw error;requireOwner(user);for(const row of batch)known.add(row.event_id);}
+   requireOwner(user);const merged=remote.length?mergeEvents(api.get(),remote):api.get();
+   if(remote.length&&canonical(merged)!==canonical(api.get())&&!api.replace(merged))throw Error('Local storage full — export before continuing');
    syncedAt=new Date();savedCounter=saving;
   }catch(e){journalError=e.message||String(e);}
   requireOwner(user);let candleStatus=lastCandleStatus;
@@ -130,7 +141,7 @@ async function sync(){
 function queueSync(delay=650){clearTimeout(scheduled);scheduled=setTimeout(sync,delay);}
 function schedule(candles=false){changeCounter++;if(candles===true)candleRequested=true;if(sessionUser)setStatus(navigator.onLine?'Saved locally • sync pending':'Offline • saved locally');queueSync();}
 function handoff(){candleRequested=true;queueSync(50);}
-async function acceptSession(session){const user=session?.user?.id;if(!user){sessionUser=null;receivedCandleChunks.clear();candleOwner=null;if(ui?.candles)ui.candles.textContent='Market candles: local copy retained; sign in to sync';setStatus('Local only • sign in to sync');ui.signed.hidden=true;ui.login.hidden=false;return;}const old=localStorage.getItem(ownerKey);if(old&&old!==user){sessionUser=null;setStatus('Different account: local history is protected. Sign in with the original account.');await client.auth.signOut();return;}if(!old&&(localRows(api.get()).length||api.hasLocalDraft?.()||(api.getCandles&&(await api.getCandles().catch(()=>[])).length))&&!confirm('Link existing local journal and candle data on this device to this account?')){await client.auth.signOut();return;}localStorage.setItem(ownerKey,user);sessionUser=user;ui.login.hidden=true;ui.signed.hidden=false;ui.who.textContent=session.user.email||'Signed in';handoff();}
+async function acceptSession(session){const user=session?.user?.id;if(!user){sessionUser=null;receivedCandleChunks.clear();remoteIndices.clear();candleOwner=null;if(ui?.candles)ui.candles.textContent='Market candles: local copy retained; sign in to sync';setStatus('Local only • sign in to sync');ui.signed.hidden=true;ui.login.hidden=false;return;}const old=localStorage.getItem(ownerKey);if(old&&old!==user){sessionUser=null;remoteIndices.clear();setStatus('Different account: local history is protected. Sign in with the original account.');await client.auth.signOut();return;}if(!old&&(localRows(api.get()).length||api.hasLocalDraft?.()||(api.getCandles&&(await api.getCandles().catch(()=>[])).length))&&!confirm('Link existing local journal and candle data on this device to this account?')){await client.auth.signOut();return;}localStorage.setItem(ownerKey,user);sessionUser=user;ui.login.hidden=true;ui.signed.hidden=false;ui.who.textContent=session.user.email||'Signed in';handoff();}
 async function init(a){api=a;const section=document.createElement('section');section.className='dk-card';section.innerHTML='<h2>Cloud sync (beta)</h2><p id="dkCloudStatus" class="dk-status">Local only • sign in to sync</p><p id="dkCloudCandles" class="dk-muted">Market candles: saved on this device until signed in and synced.</p><div id="dkCloudLogin" class="dk-form"><label>Email<input id="dkCloudEmail" type="email" autocomplete="email"></label><label>Password<input id="dkCloudPassword" type="password" autocomplete="current-password"></label><div class="dk-actions dk-wide"><button id="dkCloudSignIn">Sign in</button><button id="dkCloudRegister">Create account</button><button id="dkCloudResend">Resend confirmation</button></div></div><div id="dkCloudSigned" hidden><p id="dkCloudWho"></p><div class="dk-actions"><button id="dkCloudSync">Sync now</button><button id="dkCloudOut">Sign out</button></div></div><p class="dk-muted">Same account on iPad and computer. Journal revisions, plans, capture-draft backups, levels and state history sync automatically. Incoming versions never replace your active editor. Imported NQ and SPX candles sync separately as immutable, owner-protected chunks. Existing local copies are retained. Signing out does not erase your local history; use only your own devices.</p>';a.mount.prepend(section);const $=id=>document.getElementById(id);ui={status:$('dkCloudStatus'),login:$('dkCloudLogin'),signed:$('dkCloudSigned'),who:$('dkCloudWho'),candles:$('dkCloudCandles')};
  async function connect(){if(!client){const lib=await sdk();client=lib.createClient(endpoint,publicKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});client.auth.onAuthStateChange((event,session)=>{setTimeout(()=>acceptSession(session).catch(e=>setStatus(e.message)),0);});}return client;}
  async function auth(create){try{await connect();const email=$('dkCloudEmail').value.trim(),password=$('dkCloudPassword').value;if(!email||password.length<8)throw Error('Enter email and a password of at least 8 characters.');const res=create?await client.auth.signUp({email,password,options:{emailRedirectTo:'https://k-market-state.vercel.app/'}}):await client.auth.signInWithPassword({email,password});$('dkCloudPassword').value='';if(res.error)throw res.error;if(res.data.session)await acceptSession(res.data.session);else setStatus('Check your email to confirm your account, then sign in.');}catch(e){setStatus(e.message||String(e));}}

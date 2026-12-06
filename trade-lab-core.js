@@ -117,30 +117,41 @@ function activeLevels(events,cutoffMs){
  return [...latest.values()].filter(x=>!x.retired&&(x.kind!=='Secret Sauce'||etDate(x.effectiveAt)===etDate(cutoffMs)));
 }
 function priceSymbol(price){return price>=10000&&price<100000?'NQ':price>=1000&&price<10000?'SPX':null;}
+
+function underlyingSymbol(raw){const s=String(raw||'').trim().toUpperCase();return /^[A-Z][A-Z0-9.-]{0,14}$/.test(s)?s:null;}
+function optionKey(o){if(!o)return null;const root=underlyingSymbol(o.underlying||o.root),expiry=String(o.expiry||''),right=String(o.right||'').toUpperCase(),strike=Number(o.strike);if(!root||!['C','P'].includes(right)||!Number.isFinite(strike)||strike<=0||!/^\d{4}-\d{2}-\d{2}$/.test(expiry))return null;const t=Date.parse(expiry+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===expiry?'OPT:'+root+':'+expiry+':'+right+':'+strike:null;}
+function optionFromKey(key){const m=String(key||'').match(/^OPT:([A-Z][A-Z0-9.-]{0,14}):(\d{4}-\d{2}-\d{2}):([CP]):(\d+(?:\.\d+)?)$/);if(!m)return null;const o={underlying:m[1],expiry:m[2],right:m[3],strike:Number(m[4])};return optionKey(o)===key?o:null;}
+function optionFromText(raw){const name=String(raw||'').trim().toUpperCase(),canonical=optionFromKey(name);if(canonical)return canonical;const occ=name.match(/^([A-Z][A-Z0-9.-]{0,14})\s+(\d{6})([CP])(\d{8})$/),tv=name.match(/^OPRA[:_]([A-Z][A-Z0-9.-]*?)(\d{6})([CP])(\d+(?:\.\d+)?)(?=$|[,\s_])/),m=occ||tv;if(!m)return null;const o={underlying:m[1],expiry:'20'+m[2].slice(0,2)+'-'+m[2].slice(2,4)+'-'+m[2].slice(4,6),right:m[3],strike:occ?Number(m[4])/1000:Number(m[4])};return optionKey(o)?o:null;}
+function optionLabel(symbol){const o=optionFromKey(symbol);return o?o.underlying+' '+o.expiry+' '+o.strike+o.right:symbol==='OPT:UNKNOWN'?'Option premium (contract unknown)':symbol||'Underlying unavailable';}
+function validMarketSymbol(symbol){return !!optionFromKey(symbol)||underlyingSymbol(symbol)===symbol&&!!symbol;}
+function validMarketPrice(symbol,price){return Number.isFinite(price)&&(['NQ','SPX'].includes(symbol)?priceSymbol(price)===symbol:optionFromKey(symbol)?price>=0:underlyingSymbol(symbol)===symbol&&price>0);}
+function optionForRecord(r){const t=r?.brokerMatch?.trade,f=r?.plan?.fields||r?.fields||{};return t?.option&&optionKey(t.option)?t.option:optionFromText(t?.contract||f.contract);}
+function tradeLayout(r){const t=r?.brokerMatch?.trade,f=r?.plan?.fields||r?.fields||{};if(!['0DTE','Options'].includes(t?.instrument||f.instrument))return {mode:'futures',panes:[['main','NQ','1m'],['spx','SPX','1m'],['context','NQ','5m']]};const option=optionForRecord(r),premium=optionKey(option)||'OPT:UNKNOWN',root=option?.underlying||null;return {mode:'option',option,panes:[['main',premium,'1m'],['spx',root==='QQQ'?'NQ':['SPXW','SPX'].includes(root)?'SPX':root,'1m'],['context',root==='QQQ'?'SPX':['SPXW','SPX'].includes(root)?'NQ':root,['QQQ','SPX','SPXW'].includes(root)?'1m':'5m']]};}
+function executionPoints(r,symbol){const t=r?.brokerMatch?.trade,f=r?.fills,dir=t?.direction||r?.fields?.direction,o=optionForRecord(r),isOption=['0DTE','Options'].includes(t?.instrument||r?.fields?.instrument);if(isOption){if(!o||!t||t.unresolved||!t.fills?.length)return [];const key=optionKey(o),context=['QQQ','SPX','SPXW'].includes(o.underlying)?['NQ','SPX']:[o.underlying];if(symbol!==key&&!context.includes(symbol))return [];const open=t.fills[0].side;return t.fills.map(x=>{const entry=x.side===open;return {at:x.at,price:symbol===key?x.price:null,entry,qty:Math.abs(x.quantity),up:symbol===key?x.side==='BUY':entry?dir==='Long':dir!=='Long',label:(entry?'Entry':'Exit')+' '+Math.abs(x.quantity)+(symbol===key?'':' · time'),uncertain:!!t.uncertainStart};});}if(symbol!=='NQ'||t&&!/^(MNQ|NQ)/i.test(t.contract||'')||!t&&!f)return [];const long=dir==='Long',at=t?.entryAt??f?.entryAt,price=t?.entryPrice??f?.entryPrice,exits=t?(t.exitAt?[{at:t.exitAt,price:t.exitPrice,qty:t.quantity}]:[]):f.exits||[];return [{at,price,entry:true,up:long,label:'Entry'},...exits.map(x=>{const result=(x.price-price)*(long?1:-1);return {at:x.at,price:x.price,entry:false,up:!long,qty:x.qty,label:!Number.isFinite(result)||result===0?'Exit':result>0?'TP':'Stop'};})];}
 function parseLevels(text,symbol,kind){
- const rows=[],errors=[],warnings=[];let sym=symbol,mode=kind;
+ const rows=[],errors=[],warnings=[];let sym=underlyingSymbol(symbol),mode=kind;if(!sym)return {rows,errors:['Choose a valid ticker.'],warnings};
  function add(label,a,b,market,k){if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0){errors.push('Invalid price: '+label);return;}
-  const sa=priceSymbol(a),sb=priceSymbol(b);if(!sa||!sb||sa!==sb){errors.push('Unrecognized or mixed instrument price: '+label+' '+a+'-'+b);return;}
+  const indices=['NQ','SPX'].includes(market),sa=indices?priceSymbol(a):underlyingSymbol(market),sb=indices?priceSymbol(b):sa;if(!sa||!sb||sa!==sb){errors.push('Unrecognized or mixed instrument price: '+label+' '+a+'-'+b);return;}
   if(market!==sa)warnings.push('Price-based instrument: '+label+' → '+sa+' (rather than '+market+')');
   rows.push({symbol:sa,kind:k,label:k==='DK'?'DK '+Number(a):label,low:Math.min(a,b),high:Math.max(a,b)});
  }
  for(const raw of String(text).replace(/^\uFEFF/,'').split(/\r?\n/)){
   const line=raw.trim();if(!line)continue;
-  const heading=line.match(/^(NQ|SPX)\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)?\s*(?:below)?\s*:?\s*$/i);
+  const heading=line.match(/^([A-Z][A-Z0-9.-]{0,14})\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)\s*(?:below)?\s*:?\s*$/i)||line.match(/^([A-Z][A-Z0-9.-]{0,14})\s*:\s*$/)||line.match(/^\[([A-Z][A-Z0-9.-]{0,14})\]$/)||line.match(/^(NQ|SPX)\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)?\s*(?:below)?\s*:?\s*$/i);
   if(heading){sym=heading[1].toUpperCase();if(heading[2])mode=['DK','My Level','Secret Sauce','Personal S/R'].find(k=>k.toLowerCase()===heading[2].toLowerCase())||mode;continue;}
   if(/^Below are DK|^you can use them/i.test(line))continue;
   if(['DK','My Level','Secret Sauce','Personal S/R'].includes(mode)&&/^[\d.,\s|]+$/.test(line)){
    for(const token of line.split(/[,\s|]+/).filter(Boolean)){
-    if(!/^\d{4,5}(?:\.\d{1,2})?$/.test(token)){errors.push('Malformed level: '+token);continue;}
+    if(!/^\d+(?:\.\d{1,8})?$/.test(token)){errors.push('Malformed level: '+token);continue;}
     const a=Number(token);add(mode+' '+a,a,a,sym,mode);
    }continue;
   }
   const range=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/),single=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)$/),m=range||single;
   if(!m){errors.push('Unparsed line: '+line);continue;}
   let label=m[1].trim(),k=mode,market=sym;
-  if(/^(NQ|SPX)\s/i.test(label)){market=label.split(/\s/)[0].toUpperCase();label=label.replace(/^(NQ|SPX)\s+/i,'');}
+  const prefix=label.match(/^([A-Z][A-Z0-9.-]{0,14})\s+/);if(prefix&&(prefix[1]===sym||['NQ','SPX'].includes(prefix[1]))){market=prefix[1];label=label.slice(prefix[0].length);}
   if(/^RTH\s+AOI/i.test(label))k='RTH AOI';else if(/^OVN\s+AOI/i.test(label))k='OVN AOI';else if(/^HTF\s+AOI/i.test(label))k='HTF AOI';else if(/^65m/i.test(label))k='65m';else if(/^DK\b/i.test(label))k='DK';else if(/^IH\b/i.test(label))k='IH';else if(/^IL\b/i.test(label))k='IL';
-  const a=+m[2],b=range?+m[3]:a;if(k==='DK'&&a!==b){errors.push('DK levels must be individual prices: '+line);continue;}add(label,a,b,market,k);
+  const a=+m[2],b=range?+m[3]:a;if(label===sym||!label)label=mode+' '+a+(a!==b?'–'+b:'');if(k==='DK'&&a!==b){errors.push('DK levels must be individual prices: '+line);continue;}add(label,a,b,market,k);
  }
  const unique=new Map();for(const r of rows)unique.set([r.symbol,r.kind,r.kind==='DK'?r.low:r.label,r.low,r.high].join('|'),r);
  return {rows:[...unique.values()],errors,warnings:[...new Set(warnings)]};
@@ -150,7 +161,7 @@ function blindPacket(record,datasets,levels){
  // Manual fill timestamps are useful for replay, but never used to shift a later capture earlier.
  const entry=record.brokerMatch?.trade?.entryAt||record.fills?.entryAt||record.reportedEntryAt;const verifiedCut=entry?Math.min(cut,entry):cut;
  const candleSources=datasets.map(d=>({symbol:d.symbol,source:d.source,timeframe:d.timeframe||'1m',files:d.files,bars:d.bars.filter(b=>!b.edge&&b.time+frameSeconds(d.timeframe||'1m')<=verifiedCut/1000)}));
- return {schema:'dk-trade-lab-blind-v1',id:record.id,cutoffUtc:new Date(verifiedCut).toISOString(),cutoffBasis:record.retrospective?'historical broker or reported entry; observation recorded retrospectively':record.plan?'explicit plan snapshot (or earlier reported fill)':'journal-recorded time (or earlier reported fill)',direction:record.fields.direction,instrument:record.fields.instrument,candleSources,levels:activeLevels(levels,verifiedCut),warning:'No journal labels, subjective notes, future candles, fills, exits or P/L. Level provenance and capture-time limitations remain visible.'};
+ return {schema:'dk-trade-lab-blind-v1',id:record.id,cutoffUtc:new Date(verifiedCut).toISOString(),cutoffBasis:record.retrospective?'historical broker or reported entry; observation recorded retrospectively':record.plan?'explicit plan snapshot (or earlier reported fill)':'journal-recorded time (or earlier reported fill)',direction:record.fields.direction,instrument:record.fields.instrument,candleSources,levels:activeLevels(levels.filter(x=>Number.isFinite(x.recordedAt)&&x.recordedAt<=verifiedCut),verifiedCut),warning:'No journal labels, subjective notes, future candles, fills, exits or P/L. Level provenance and capture-time limitations remain visible.'};
 }
 function relation(state,direction){
  const sign=direction==='Long'?1:direction==='Short'?-1:0;
@@ -172,6 +183,6 @@ function accountLabel(key){return key==='Main'?'Topstep Main':key==='Combine'?'T
 
 function markerBar(bars,atMs,seconds){if(!Number.isFinite(atMs))return null;const time=atMs/1000;let l=0,h=bars.length;while(l<h){const m=(l+h)>>1;if(bars[m].time<=time)l=m+1;else h=m;}const b=bars[l-1];return b&&time<b.time+seconds?b:null;}
 function tickET(t,type,frame){if(typeof t!=='number')return null;const s=etInput(t*1000);return type===0?s.slice(0,4):type===1?s.slice(0,7):type===2?s.slice(5,10):frame==='5s'?s.slice(11,19):s.slice(11,16);}
-const api={markerBar,tickET,priceSymbol,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+const api={markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
