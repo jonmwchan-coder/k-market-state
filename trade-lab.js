@@ -565,7 +565,7 @@ $('dkChart').addEventListener('pointerdown',e=>{if(!e.target.closest('button,sel
 document.addEventListener('keydown',e=>{
  if(panels.replay.hidden||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
  const target=e.target;if(target?.closest?.('input,textarea,select,button,[contenteditable=true],[role=combobox],dialog'))return;
- e.preventDefault();stopPlay();step(e.key==='ArrowLeft'?-1:1);
+ e.preventDefault();e.stopPropagation();stopPlay();step(e.key==='ArrowLeft'?-1:1);
 },true);
 $('dkPause').onclick=stopPlay;$('dkPlay').onclick=()=>{if(playing)return;if(focusedReview)goEntry(true);if(cursor===null){goEntry();if(cursor===null)return;}if(!completedTimes().some(t=>t>cursor)){tell('dkReplayStatus','Already at the end. Go to entry to replay again.');return;}playing=setInterval(()=>step(1),900);updatePlayControls();};
 $('dkReveal').onclick=()=>{stopPlay();focusedReview=false;const times=completedTimes();if(!times.length)return goEntry();cursor=times.at(-1);renderChart(true,true);};
@@ -597,7 +597,9 @@ function makeFillMarks(ch,ser,marks){
 function savedMapLevels(at,current){
  if(!current)return C.activeLevels(store.levels.filter(x=>x.recordedAt<=at),at);
  const map=new Map();
- for(const e of [...store.levels].sort((a,b)=>a.effectiveAt-b.effectiveAt||a.recordedAt-b.recordedAt))if(e.effectiveAt<=at)map.set(e.key,e);
+ for(const e of [...store.levels].filter(x=>!x.projectionDate).sort((a,b)=>a.effectiveAt-b.effectiveAt||a.recordedAt-b.recordedAt))if(e.effectiveAt<=at)map.set(e.key,e);
+ // A corrected retrospective projection supersedes the previous saved revision, even if it has an earlier effective time.
+ for(const e of [...store.levels].filter(x=>x.projectionDate).sort((a,b)=>a.recordedAt-b.recordedAt))if(e.recordedAt<=at)map.set(e.key,e);
  return [...map.values()].filter(e=>!e.retired);
 }
 function makeWatermark(label){
@@ -682,9 +684,10 @@ function projectionRows(day,high,low,minutes,verified=false){
   return {symbol:'NQ',kind:'Secret Sauce',label:'OR model '+tag+' '+day,low:price,high:price,key:['NQ','OR projection',day,tag].join('|'),projectionDate:day,projectionModel:'half-range-v1',projectionWindow:minutes,projectionHigh:high,projectionLow:low,projectionVerifiedRange:verified,effectiveAt};
  });
 }
+function projectionDataset(day){const selected=selectedSource('NQ');return datasets.filter(x=>x.symbol==='NQ'&&sourceCanFrame(x,'1m')&&sourceCoverage(x,day)>0).sort((a,b)=>Number(b.source===selected?.source)-Number(a.source===selected?.source)||Number(b.timeframe==='1m')-Number(a.timeframe==='1m')||sourceCoverage(b,day)-sourceCoverage(a,day))[0]||null;}
 function projectionInput(){
  const day=$('dkORDate').value,high=parseQuickPrice($('dkORHigh').value,'Opening high','NQ'),low=parseQuickPrice($('dkORLow').value,'Opening low','NQ'),minutes=Number($('dkORMinutes').value);
- const d=sourceForPane('NQ','1m',$('dkNqPick').value),range=openingRange(d,day,minutes),verified=!!range&&range.high===high&&range.low===low;
+ const d=projectionDataset(day),range=openingRange(d,day,minutes),verified=!!range&&range.high===high&&range.low===low;
  return {day,high,low,minutes,verified,rows:projectionRows(day,high,low,minutes,verified),range};
 }
 function projectionDescription(p){return 'Half range '+((p.high-p.low)/2).toFixed(2)+' pts · '+p.rows.length+' lines · '+(p.verified?'Opening range matches uploaded '+p.minutes+'m candles.':p.range?'Supplied range differs from uploaded '+p.minutes+'m candles; user-provided reference only.':'Opening range not verified; '+p.minutes+'m timing assumed.')+' Not the original indicator.';}
@@ -695,14 +698,14 @@ function previewOR(){
 $('dkORDate').value=replayDay()||C.etDate();
 $('dkORRead').onclick=()=>{try{
  const day=$('dkORDate').value,minutes=Number($('dkORMinutes').value);
- const d=sourceChoice('NQ',$('dkNqPick').value),source=datasets.find(x=>x.symbol==='NQ'&&x.source===d?.source&&sourceCanFrame(x,'1m'));
+ const source=projectionDataset(day);
  const range=openingRange(source,day,minutes);if(!range)throw Error('Complete non-edge 1m opening range is unavailable. Upload overlapping NQ candles or enter the supplied bounds.');
  $('dkORHigh').value=range.high;$('dkORLow').value=range.low;previewOR();
 }catch(e){tell('dkORStatus',e.message);}};
 $('dkORPreview').onclick=previewOR;
 $('dkORSave').onclick=()=>{const p=previewOR();if(!p)return;const now=Date.now(),old=currentProjectionRows(p.day),keys=new Set(p.rows.map(x=>x.key));
  const events=[...old.filter(x=>!keys.has(x.key)).map(x=>({...version(x,now,true),projectionDate:p.day})),...p.rows.map(x=>({...version(x,x.effectiveAt),projectionDate:p.day,projectionModel:x.projectionModel,projectionWindow:p.minutes,projectionHigh:p.high,projectionLow:p.low,projectionVerifiedRange:p.verified,timing:'reconstructed_user_confirmed'}))];
- if(persist({...store,levels:[...store.levels,...events]})){previewProjection=null;tell('dkORStatus','Saved for '+p.day+'. '+projectionDescription(p));refreshLevels();if(cursor!==null)refreshReplayOverlays();}
+ if(persist({...store,levels:[...store.levels,...events]})){previewProjection=null;if(location.hash.startsWith('#or='))history.replaceState(null,'',location.pathname+location.search);tell('dkORStatus','Saved for '+p.day+'. '+projectionDescription(p));refreshLevels();if(cursor!==null)refreshReplayOverlays();}
 };
 $('dkORClear').onclick=()=>{const day=$('dkORDate').value,old=currentProjectionRows(day);if(!old.length){previewProjection=null;tell('dkORStatus','No saved projection for '+day);refreshReplayOverlays();return;}if(persist({...store,levels:[...store.levels,...old.map(x=>version(x,Date.now(),true))]})){previewProjection=null;tell('dkORStatus','Projection retired; prior versions retained.');refreshLevels();refreshReplayOverlays();}};
 function loadProjectionLink(){
@@ -710,7 +713,7 @@ function loadProjectionLink(){
  const [day,high,low,minutes]=decodeURIComponent(raw.slice(3)).split(',');
  if(!/^\d{4}-\d\d-\d\d$/.test(day)||!Number.isFinite(Number(high))||!Number.isFinite(Number(low))||![10,15,60].includes(Number(minutes)))return;
  $('dkORPanel').open=true;$('dkORDate').value=day;$('dkORHigh').value=high;$('dkORLow').value=low;$('dkORMinutes').value=minutes;
- show('replay');previewOR();tell('dkORStatus','Supplied opening range loaded. Preview only until you press Save day’s projections. '+$('dkORStatus').textContent);$('dkORPanel').scrollIntoView({block:'start'});
+ show('replay');const source=projectionDataset(day),matches=[10,15].filter(n=>{const r=openingRange(source,day,n);return r&&r.high===Number(high)&&r.low===Number(low);});if(matches.length===1)$('dkORMinutes').value=String(matches[0]);previewOR();tell('dkORStatus','Supplied opening range loaded. Preview only until you press Save day’s projections. '+$('dkORStatus').textContent);$('dkORPanel').scrollIntoView({block:'start'});
 }
 function replayOverlayContext(r,cutoff){
  const levelCut=focusedReview&&r?cutoffOf(r):cutoff*1000,currentMap=$('dkOverlayMode').value!=='historical';
@@ -797,12 +800,12 @@ $('dkBlind').onclick=()=>{const r=selectedRecord(),d=selectedDatasets();if(!r||!
 $('dkExportCandles').onclick=()=>{const d=selectedDatasets();if(!d.length)return tell('dkReplayStatus','No selected datasets.');download(fileFor({schema:'dk-trade-lab-candles-v1',sources:d},'DK-candle-sources.json'));};
 function show(id){if(id==='journal')checkJournalDate();saveDailyNote();for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay')stopPlay();if(id==='journal'){refreshAccounts();refreshSnapshot();refreshRecords();if(!noteDirty)loadDailyNote();renderCaptureArchive();}if(id==='settings'){refreshAccounts();refreshBroker();}if(id==='levels'){refreshLevels();updateQuickKind();loadStyle();}if(id==='replay'){refreshDataPicks();$('dkReplayDay').value=preferredReplayDay();refreshReplayPick();autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);}
 recoverOwnPending();refreshAccounts();loadDraft();loadDailyNote();renderCaptureArchive();refreshRecords();refreshLevels();updateQuickKind();loadStyle();refreshSnapshot();refreshBroker();
-if(window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,replace:next=>{if(!persist(next,true))return false;refreshAccounts();refreshRecords();refreshLevels();refreshBroker();if(!noteDirty&&document.activeElement!==$('dkDailyNote'))loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){const selected=selectedRecord();if(!selected){$('dkReplayDay').value=preferredReplayDay();refreshReplayPick();autoSelectDatasets();$('dkReveal').onclick();}else if(cursor!==null){autoSelectDatasets();renderChart();}}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
+if(window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,replace:next=>{if(!persist(next,true))return false;refreshAccounts();refreshRecords();refreshLevels();refreshBroker();if(!noteDirty&&document.activeElement!==$('dkDailyNote'))loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart();else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
 if(storageFault)tell('dkJStatus','Existing journal storage could not be read. Export or inspect storage before recording.');
 else logState('app_open_baseline');
 window.addEventListener('dk:statechange',()=>{try{logState('change');}catch(e){console.warn('Trade Lab state log failed',e);}});
 getDatasets().then(x=>{datasets=x;refreshDataPicks();if(!panels.replay.hidden){$('dkReplayDay').value=preferredReplayDay();refreshReplayPick();autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}}).catch(e=>tell('dkDataStatus','Candle storage unavailable: '+e.message));
 window.addEventListener('hashchange',()=>{try{loadProjectionLink();}catch(e){tell('dkORStatus',e.message);}});
-if(location.hash.startsWith('#or='))getDatasets().then(()=>loadProjectionLink()).catch(e=>tell('dkORStatus',e.message));
+if(location.hash.startsWith('#or='))getDatasets().then(x=>{datasets=x;refreshDataPicks();loadProjectionLink();}).catch(e=>tell('dkORStatus',e.message));
 
 })();
