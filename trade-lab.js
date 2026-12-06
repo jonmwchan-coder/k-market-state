@@ -573,7 +573,7 @@ function loadStyle(){const symbol=$('dkStyleSymbol').value,k=$('dkStyleKind').va
 $('dkStyleSymbol').onchange=loadStyle;$('dkStyleKind').onchange=loadStyle;
 for(const id of ['dkStyleColor','dkStyleOpacity','dkStyleWidth','dkStylePattern'])$(id).addEventListener('input',updateStyleSample);
 $('dkStyleSave').onclick=()=>{const r={id:uid(),symbol:$('dkStyleSymbol').value,kind:$('dkStyleKind').value,color:$('dkStyleColor').value,opacity:Number($('dkStyleOpacity').value)/100,width:Number($('dkStyleWidth').value),pattern:Number($('dkStylePattern').value),hidden:$('dkStyleHide').checked,recordedAt:Date.now()};if(persist({...store,styles:[...(store.styles||[]),r]}))tell('dkStyleStatus','Saved. Replay uses these styles.');};
-panels.replay.innerHTML="<section id=\"dkReplayWorkspace\" class=\"dk-card\"><div id=\"dkReplaySticky\"><div class=\"dk-replay-selectors\"><label>Replay date (ET)<input id=\"dkReplayDay\" type=\"date\"></label><label>Trade to replay<select id=\"dkReplayPick\"></select></label></div><div hidden><select id=\"dkOverlayMode\"><option value=\"current\" selected>Latest saved levels</option><option value=\"historical\">Known at replay time</option></select><select id=\"dkOverlayScope\"><option value=\"all\" selected>All</option><option value=\"persistent\">Persistent</option><option value=\"trade\">Trade-specific</option><option value=\"none\">None</option></select></div><div class=\"dk-replay-info\"><span id=\"dkMarketStatus\">NQ / SPX: no data selected</span><span id=\"dkReplayStatus\" role=\"status\"></span></div><span id=\"dkOverlayStatus\" hidden></span><span id=\"dkReplayImports\" hidden></span><span id=\"dkReplayTradeInfo\" hidden></span></div><div id=\"dkChart\" class=\"dk-chart\" aria-label=\"Independent NQ and SPX replay charts\"></div><div id=\"dkReplayBottom\"><div id=\"dkReplayToolbar\" role=\"group\" aria-label=\"Replay controls\"><div class=\"dk-transport-row\"><button type=\"button\" id=\"dkPrev\" title=\"Previous candle\" aria-label=\"Previous candle\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 5v14M19 5l-11 7 11 7z\"/></svg></button><button type=\"button\" id=\"dkPlay\" title=\"Play replay\" aria-label=\"Play replay\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5v14l12-7z\" fill=\"currentColor\" stroke=\"none\"/></svg></button><button type=\"button\" id=\"dkPause\" title=\"Pause replay\" aria-label=\"Pause replay\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5v14M16 5v14\" stroke-width=\"4\"/></svg></button><button type=\"button\" id=\"dkNext\" title=\"Next candle\" aria-label=\"Next candle\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m7 5 11 7-11 7zM20 5v14\"/></svg></button></div><div class=\"dk-transport-row dk-jump-row\"><button type=\"button\" id=\"dkAtEntry\" title=\"Restart replay at entry\" aria-label=\"Restart replay at entry\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8a9 9 0 1 1 0 8M3 3v5h5\"/><path d=\"M10 8v8l7-4z\" fill=\"currentColor\" stroke=\"none\"/></svg></button><button type=\"button\" id=\"dkAtExit\" title=\"Go to last exit\" aria-label=\"Go to last exit\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 4H4v16h7M11 12h10m-5-5 5 5-5 5\"/></svg></button><button type=\"button\" id=\"dkReveal\" aria-label=\"Full session\" title=\"Full session\">Full session</button></div></div></div></section><details class=\"dk-card\"><summary>Replay information &amp; exports</summary><p class=\"dk-chart-note\">All charts share the replay clock but their time and price viewports are independent. Replay advances one completed 1m candle at a time. Higher-timeframe candles develop from the revealed contiguous 1m candles; missing prefixes or gaps remain unknown. First/last export-edge candles are withheld until validated by overlapping data. Green entry and red exit markers; TP/Stop labels indicate favorable/adverse futures price movement, not verified order type. Latest level drawings may postdate the trade; choose Known at replay time for contemporaneous drawings. Option premiums are not plotted on an underlying price axis. Chart engine: <a href=\"https://www.tradingview.com/\" target=\"_blank\" rel=\"noopener\">TradingView Lightweight Charts™</a>.</p><details><summary>Advanced review exports (optional)</summary><p class=\"dk-muted\">Blind evidence contains candles before the decision, without subsequent outcome or your subjective notes. Candle export saves the loaded source prices. For normal reviews use Export Daily Review in Settings.</p><div class=\"dk-actions\"><button id=\"dkBlind\">Export pre-entry evidence only</button><button id=\"dkExportCandles\">Export selected candles</button></div></details></details><details id=\"dkORPanel\" class=\"dk-card\"><summary>Opening-range projections (experimental)</summary><p class=\"dk-muted\">Independent half-range model from the supplied example, not DK's original indicator. Use a complete opening range or enter the day's known high/low. Lines are scoped to the selected date and appear only after the assumed range has completed.</p><div class=\"dk-form\"><label>Projection date (ET)<input id=\"dkORDate\" type=\"date\"></label><label>Range window<select id=\"dkORMinutes\"><option value=\"10\">First 10 minutes</option><option value=\"15\" selected>First 15 minutes (assumed)</option><option value=\"60\">Initial balance (60 min)</option></select></label><label>Opening high<input id=\"dkORHigh\" type=\"text\" inputmode=\"decimal\" placeholder=\"NQ high\"></label><label>Opening low<input id=\"dkORLow\" type=\"text\" inputmode=\"decimal\" placeholder=\"NQ low\"></label></div><div class=\"dk-actions\"><button id=\"dkORRead\">Read from candles</button><button id=\"dkORPreview\">Preview projection</button><button id=\"dkORSave\" class=\"dk-primary\">Save day's projections</button><button id=\"dkORClear\">Clear saved projection</button></div><p id=\"dkORStatus\" class=\"dk-status\"></p></details><details id=\"dkCandleImport\" class=\"dk-card\"><summary id=\"dkCandleImportSummary\">Market data uploads</summary><p class=\"dk-muted\">Upload original TradingView CSVs. Timeframe is inferred from candle timestamps; recognized source symbols come from the original filename or CSV symbol metadata. A 1m source builds complete higher-timeframe candles automatically.</p><div class=\"dk-form\"><label>NQ CSV<input id=\"dkNqFile\" type=\"file\" accept=\".csv,text/csv\"><span id=\"dkNqUploadStatus\" class=\"dk-import-status\">No NQ data selected.</span></label><label>SPX CSV<input id=\"dkSpxFile\" type=\"file\" accept=\".csv,text/csv\"><span id=\"dkSpxUploadStatus\" class=\"dk-import-status\">No SPX data selected.</span></label></div><div hidden><select id=\"dkNqPick\"></select><select id=\"dkSpxPick\"></select></div><p id=\"dkDataStatus\" class=\"dk-status\"></p><div hidden><details><summary>Manual correction / underlying markers (optional)</summary><div class=\"dk-form\"><label>Entry time (ET, manual)<input id=\"dkEntryTime\" type=\"datetime-local\" step=\"1\"></label><label>NQ underlying entry price (manual)<input id=\"dkEntryPx\" type=\"number\" step=\"any\" inputmode=\"decimal\"></label><label class=\"dk-wide\">Manual exits — one per line (ET time, NQ price, optional qty)<textarea id=\"dkExits\" rows=\"3\" placeholder=\"2026-12-04T11:34:10,27068.75,1\"></textarea></label></div><div class=\"dk-actions\"><button id=\"dkSaveFills\">Save manual fills</button></div></details></div></details>";
+panels.replay.innerHTML="<section id=\"dkReplayWorkspace\" class=\"dk-card\"><div id=\"dkReplaySticky\"><div class=\"dk-replay-selectors\"><label>Replay date (ET)<input id=\"dkReplayDay\" type=\"date\"></label><label>Trade to replay<select id=\"dkReplayPick\"></select></label></div><div hidden><select id=\"dkOverlayMode\"><option value=\"current\" selected>Latest saved levels</option><option value=\"historical\">Known at replay time</option></select><select id=\"dkOverlayScope\"><option value=\"all\" selected>All</option><option value=\"persistent\">Persistent</option><option value=\"trade\">Trade-specific</option><option value=\"none\">None</option></select></div><div class=\"dk-replay-info\"><span id=\"dkMarketStatus\">NQ / SPX: no data selected</span><span id=\"dkReplayStatus\" role=\"status\"></span></div><span id=\"dkOverlayStatus\" hidden></span><span id=\"dkReplayImports\" hidden></span><span id=\"dkReplayTradeInfo\" hidden></span></div><div id=\"dkChart\" class=\"dk-chart\" aria-label=\"Independent NQ and SPX replay charts\"></div><div id=\"dkReplayBottom\"><div id=\"dkReplayToolbar\" role=\"group\" aria-label=\"Replay controls\"><div class=\"dk-transport-row\"><button type=\"button\" id=\"dkPrev\" title=\"Previous candle\" aria-label=\"Previous candle\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 5v14M19 5l-11 7 11 7z\"/></svg></button><button type=\"button\" id=\"dkPlay\" title=\"Play replay\" aria-label=\"Play replay\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5v14l12-7z\" fill=\"currentColor\" stroke=\"none\"/></svg></button><button type=\"button\" id=\"dkPause\" title=\"Pause replay\" aria-label=\"Pause replay\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5v14M16 5v14\" stroke-width=\"4\"/></svg></button><button type=\"button\" id=\"dkNext\" title=\"Next candle\" aria-label=\"Next candle\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m7 5 11 7-11 7zM20 5v14\"/></svg></button></div><div class=\"dk-transport-row dk-jump-row\"><button type=\"button\" id=\"dkAtEntry\" title=\"Restart replay at entry\" aria-label=\"Restart replay at entry\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8a9 9 0 1 1 0 8M3 3v5h5\"/><path d=\"M10 8v8l7-4z\" fill=\"currentColor\" stroke=\"none\"/></svg></button><button type=\"button\" id=\"dkAtExit\" title=\"Go to last exit\" aria-label=\"Go to last exit\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 4H4v16h7M11 12h10m-5-5 5 5-5 5\"/></svg></button><button type=\"button\" id=\"dkReveal\" aria-label=\"Full session\" title=\"Full session\">Full session</button></div></div></div></section><details id=\"dkORPanel\" class=\"dk-card\"><summary>Secret Sauce · opening-range projections (test)</summary><p class=\"dk-muted\">Uses the selected replay date and NQ source. First 10 complete minutes, 9:30–9:40 ET. Pink dotted lines start at 9:40. Reconstructed target grid, not the original indicator.</p><div class=\"dk-actions\"><button type=\"button\" id=\"dkORRead\">Read from candles</button><button type=\"button\" id=\"dkORPreview\" disabled>Preview</button><button type=\"button\" id=\"dkORSave\" class=\"dk-primary\" disabled>Save day’s projections</button></div><p id=\"dkORStatus\" class=\"dk-status\" role=\"status\"></p></details><details class=\"dk-card\"><summary>Replay information &amp; exports</summary><p class=\"dk-chart-note\">All charts share the replay clock but their time and price viewports are independent. Replay advances one completed 1m candle at a time. Higher-timeframe candles develop from the revealed contiguous 1m candles; missing prefixes or gaps remain unknown. First/last export-edge candles are withheld until validated by overlapping data. Green entry and red exit markers; TP/Stop labels indicate favorable/adverse futures price movement, not verified order type. Latest level drawings may postdate the trade; choose Known at replay time for contemporaneous drawings. Option premiums are not plotted on an underlying price axis. Chart engine: <a href=\"https://www.tradingview.com/\" target=\"_blank\" rel=\"noopener\">TradingView Lightweight Charts™</a>.</p><details><summary>Advanced review exports (optional)</summary><p class=\"dk-muted\">Blind evidence contains candles before the decision, without subsequent outcome or your subjective notes. Candle export saves the loaded source prices. For normal reviews use Export Daily Review in Settings.</p><div class=\"dk-actions\"><button id=\"dkBlind\">Export pre-entry evidence only</button><button id=\"dkExportCandles\">Export selected candles</button></div></details></details><details id=\"dkCandleImport\" class=\"dk-card\"><summary id=\"dkCandleImportSummary\">Market data uploads</summary><p class=\"dk-muted\">Upload original TradingView CSVs. Timeframe is inferred from candle timestamps; recognized source symbols come from the original filename or CSV symbol metadata. A 1m source builds complete higher-timeframe candles automatically.</p><div class=\"dk-form\"><label>NQ CSV<input id=\"dkNqFile\" type=\"file\" accept=\".csv,text/csv\"><span id=\"dkNqUploadStatus\" class=\"dk-import-status\">No NQ data selected.</span></label><label>SPX CSV<input id=\"dkSpxFile\" type=\"file\" accept=\".csv,text/csv\"><span id=\"dkSpxUploadStatus\" class=\"dk-import-status\">No SPX data selected.</span></label></div><div hidden><select id=\"dkNqPick\"></select><select id=\"dkSpxPick\"></select></div><p id=\"dkDataStatus\" class=\"dk-status\"></p><div hidden><details><summary>Manual correction / underlying markers (optional)</summary><div class=\"dk-form\"><label>Entry time (ET, manual)<input id=\"dkEntryTime\" type=\"datetime-local\" step=\"1\"></label><label>NQ underlying entry price (manual)<input id=\"dkEntryPx\" type=\"number\" step=\"any\" inputmode=\"decimal\"></label><label class=\"dk-wide\">Manual exits — one per line (ET time, NQ price, optional qty)<textarea id=\"dkExits\" rows=\"3\" placeholder=\"2026-12-04T11:34:10,27068.75,1\"></textarea></label></div><div class=\"dk-actions\"><button id=\"dkSaveFills\">Save manual fills</button></div></details></div></details>";
 if(typeof ResizeObserver==='function'){const sticky=$('dkReplaySticky'),bottom=$('dkReplayBottom');const measure=()=>panels.replay.style.setProperty('--dk-replay-sticky-height',Math.ceil(sticky.getBoundingClientRect().height+bottom.getBoundingClientRect().height)+12+'px');const ro=new ResizeObserver(measure);ro.observe(sticky);ro.observe(bottom);}
 function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB)return reject(Error('IndexedDB unavailable.'));const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('datasets',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return dbPromise;}
 async function getDatasets(){let d=await db();return new Promise((resolve,reject)=>{let r=d.transaction('datasets').objectStore('datasets').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
@@ -721,7 +721,7 @@ function refreshMarketStatus(){
  }
  tell('dkMarketStatus',parts.join(' · '));tell('dkCandleImportSummary','Market data uploads · '+summary.join(' · '));
 }
-function autoSelectDatasets(){lastReplayDay=replayDay();for(const sym of ['NQ','SPX']){const p=$(sym==='NQ'?'dkNqPick':'dkSpxPick'),d=sourceChoice(sym,p.value);p.value=d?.id||'';}refreshMarketStatus();}
+function autoSelectDatasets(){lastReplayDay=replayDay();for(const sym of ['NQ','SPX']){const p=$(sym==='NQ'?'dkNqPick':'dkSpxPick'),d=sourceChoice(sym,p.value);p.value=d?.id||'';}refreshMarketStatus();refreshProjectionControls();}
 function selectedDatasets(){return [...new Map([...paneSpecs().filter(p=>p.source).map(p=>p.source),...['NQ','SPX'].map(sym=>sourceForPane(sym,'1m',$(sym==='NQ'?'dkNqPick':'dkSpxPick').value)).filter(Boolean)].map(p=>[p.id,p])).values()];}
 function replayDay(){return $('dkReplayDay').value;}
 function replayDateOf(r){return C.etDate(cutoffOf(r));}
@@ -807,8 +807,17 @@ function makeWatermark(label){
 }
 const replayCharts=new Map();
 function clearReplayCharts(){for(const p of replayCharts.values())p.chart.remove();replayCharts.clear();$('dkChart').replaceChildren();}
-function makeLevelLayer(ser){
- let items=[],requestUpdate=()=>{};
+function projectionStartX(times,scale,at){
+ if(!times.length)return null;
+ let lo=0,hi=times.length;while(lo<hi){const mid=(lo+hi)>>1;if(times[mid]<at)lo=mid+1;else hi=mid;}
+ if(lo===times.length)return null;
+ const right=scale.timeToCoordinate(times[lo]);if(right==null)return null;
+ if(!lo||times[lo]===at)return right;
+ const left=scale.timeToCoordinate(times[lo-1]);if(left==null)return right;
+ return left+(right-left)*(at-times[lo-1])/(times[lo]-times[lo-1]);
+}
+function makeLevelLayer(ser,chart){
+ let items=[],timeline=[],requestUpdate=()=>{};
  const view={zOrder:()=> 'normal',renderer:()=>({draw:target=>target.useMediaCoordinateSpace(({context:ctx,mediaSize:size})=>{
   const w=size.width,h=size.height;ctx.save();
   for(const x of items){
@@ -816,12 +825,12 @@ function makeLevelLayer(ser){
    if(low==null||high==null||Math.min(low,high)>h||Math.max(low,high)<0)continue;
    ctx.strokeStyle=x.color;ctx.fillStyle=x.color;ctx.lineWidth=x.width;ctx.setLineDash(x.pattern===1?[2,3]:x.pattern===2?[7,5]:x.pattern===3?[12,6]:[]);
    if(x.zone&&x.low!==x.high){const top=Math.min(low,high),height=Math.max(1,Math.abs(low-high));ctx.globalAlpha=x.opacity;ctx.fillRect(0,top,w,height);ctx.globalAlpha=0.8;ctx.strokeRect(0,top,w,height);if(x.label&&top>=0&&top<h-12){ctx.globalAlpha=1;ctx.font='11px sans-serif';ctx.fillText(x.label,8,top+12);}}
-   else {ctx.globalAlpha=0.85;for(const y of x.low===x.high?[low]:[high,low]){if(y<0||y>h)continue;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}}
+   else {const start=x.projectionDate?projectionStartX(timeline,chart.timeScale(),x.effectiveAt/1000):0;if(start==null||start>=w)continue;ctx.globalAlpha=0.85;for(const y of x.low===x.high?[low]:[high,low]){if(y<0||y>h)continue;ctx.beginPath();ctx.moveTo(Math.max(0,start),y);ctx.lineTo(w,y);ctx.stroke();}}
    if(x.trade&&x.label){ctx.globalAlpha=1;ctx.font='11px sans-serif';if(high>=12&&high<h)ctx.fillText(x.label+(x.high!==x.low?' UB':''),8,high-4);if(x.high!==x.low&&low>=12&&low<h)ctx.fillText(x.label+' LB',8,low-4);}
   }
   ctx.restore();
  })})};
- return {attached:p=>{requestUpdate=()=>p.requestUpdate();},detached:()=>{requestUpdate=()=>{};},paneViews:()=>[view],setItems:next=>{items=next;requestUpdate();}};
+ return {attached:p=>{requestUpdate=()=>p.requestUpdate();},detached:()=>{requestUpdate=()=>{};},paneViews:()=>[view],setItems:(next,times)=>{items=next;if(times)timeline=times;requestUpdate();}};
 }
 function chartPane(L,spec){
  const key=spec.slot+'|'+spec.frame,existing=replayCharts.get(key);if(existing)return existing;
@@ -830,7 +839,7 @@ function chartPane(L,spec){
  const host=el('div',undefined,'dk-chart-host');wrap.append(head,host);$('dkChart').append(wrap);
  const chart=L.createChart(host,{autoSize:true,layout:{background:{type:'solid',color:'#0e0b15'},textColor:'#c9bedb',attributionLogo:true},grid:{vertLines:{color:'#211a2b'},horzLines:{color:'#211a2b'}},timeScale:{timeVisible:true,secondsVisible:spec.frame==='5s',rightOffset:5,shiftVisibleRangeOnNewBar:false,allowShiftVisibleRangeOnWhitespaceReplacement:false,lockVisibleTimeRangeOnResize:true,tickMarkFormatter:(t,type)=>C.tickET(t,type,spec.frame)},localization:{timeFormatter:t=>typeof t==='number'?C.etInput(t*1000).replace('T',' ')+' ET':String(t)}});
  const series=chart.addSeries(L.CandlestickSeries,{upColor:'#22c55e',downColor:'#ef4444',wickUpColor:'#22c55e',wickDownColor:'#ef4444',borderVisible:false,priceFormat:{type:'price',precision:2,minMove:spec.symbol==='NQ'?0.25:0.01}});
- const layer=makeLevelLayer(series);series.attachPrimitive(makeWatermark(spec.symbol+' '+spec.frame));series.attachPrimitive(layer);
+ const layer=makeLevelLayer(series,chart);series.attachPrimitive(makeWatermark(spec.symbol+' '+spec.frame));series.attachPrimitive(layer);
  const state={chart,series,layer,wrap,title,framePick,frameChoiceKey:null,full:[],minutes:[],timeline:[],source:null,minuteSource:null,day:null,lastRenderKey:null,markKey:null,fillPrimitive:null,executionLines:[],initialized:false};
  framePick.onchange=()=>{const next=framePick.value;if(next===paneFrames[spec.slot])return;stopPlay();paneFrames[spec.slot]=next;renderChart(false,false);};
  fit.onclick=()=>chart.priceScale('right').setAutoScale(true);
@@ -845,6 +854,7 @@ function refreshPaneFrameChoices(p,spec){
  opt(p.framePick,frames.map(v=>({label:v,value:v})));p.framePick.value=spec.frame;
 }
 function styleLevel(x,trade=false){
+ if(x.projectionDate)return {...x,trade:false,zone:false,color:'#f472b6',width:1.5,pattern:1,opacity:1};
  const style=styleFor(x.symbol,x.kind);if(style.hidden)return null;
  return {...x,trade,zone:isZone(x.kind),color:style.color||colors[x.kind]||'#94a3b8',width:Math.min(4,Math.max(1,style.width||1)),pattern:style.pattern??(x.kind==='Personal S/R'?1:2),opacity:style.opacity??0.2};
 }
@@ -879,54 +889,91 @@ function selectedTradeLevels(r,source,levelCut,currentMap,cutoff){
  }
  return list;
 }
-let previewProjection=null;
-const OR_OFFSETS=[-6,-5,-3,-2,-1,0,1,2,3,5,6];
-function openingRange(dataset,day,minutes){
- if(!dataset||!/^(\d{4})-\d\d-\d\d$/.test(day)||![10,15,60].includes(minutes))return null;
- const start=C.fromET(day+'T09:30:00')/1000,end=start+minutes*60;
- const bars=paneBars(dataset,'1m',end).filter(b=>b.time>=start&&b.time<end);
- if(bars.length!==minutes||!bars.every((b,i)=>b.time===start+i*60))return null;
+let preparedProjection=null,previewProjection=null,projectionNotice='';
+const OR_MINUTES=10,OR_OFFSETS=[-6,-5,-3,-2,-1,0,1,2,3,5,6],OR_MODEL='half-range-v2-10m';
+function openingRange(dataset,day){
+ if(!dataset||!/^(\d{4})-\d\d-\d\d$/.test(day)||day>C.etDate())return null;
+ const start=C.fromET(day+'T09:30:00')/1000,end=start+OR_MINUTES*60;
+ if(Date.now()<end*1000)return null;
+ const slice={...dataset,bars:dataset.bars.filter(b=>b.time>=start&&b.time<end)};
+ const bars=paneBars(slice,'1m',end);
+ if(bars.length!==OR_MINUTES||!bars.every((b,i)=>b.time===start+i*60&&!b.edge&&Number.isFinite(b.high)&&Number.isFinite(b.low)&&b.high>=b.low))return null;
  return {high:Math.max(...bars.map(b=>b.high)),low:Math.min(...bars.map(b=>b.low)),effectiveAt:end*1000};
 }
-function projectionRows(day,high,low,minutes,verified=false){
- if(!/^\d{4}-\d\d-\d\d$/.test(day)||day>C.etDate()||![10,15,60].includes(minutes)||C.priceSymbol(high)!=='NQ'||C.priceSymbol(low)!=='NQ'||high<=low)throw Error('Enter a valid NQ opening range and date.');
- const width=high-low,mid=(high+low)/2,increment=width/2,effectiveAt=C.fromET(day+'T09:30:00')+minutes*60000;
+function projectionRows(day,high,low,source){
+ if(!/^\d{4}-\d\d-\d\d$/.test(day)||day>C.etDate()||C.priceSymbol(high)!=='NQ'||C.priceSymbol(low)!=='NQ'||high<=low||!source)throw Error('Invalid opening-range data.');
+ const mid=(high+low)/2,increment=(high-low)/2,effectiveAt=C.fromET(day+'T09:40:00');
  return OR_OFFSETS.map(k=>{
-  // Round to the NQ quarter-point tick; supplied example has exact quarter-point spacing.
   const price=Math.round((mid+k*increment)*4)/4,tag=k===0?'mid':k===1?'ORH':k===-1?'ORL':(k>0?'+':'')+k;
-  return {symbol:'NQ',kind:'Secret Sauce',label:'OR model '+tag+' '+day,low:price,high:price,key:['NQ','OR projection',day,tag].join('|'),projectionDate:day,projectionModel:'half-range-v1',projectionWindow:minutes,projectionHigh:high,projectionLow:low,projectionVerifiedRange:verified,effectiveAt};
+  return {symbol:'NQ',kind:'Secret Sauce',label:'OR model '+tag+' '+day,low:price,high:price,key:['NQ','OR projection',day,tag].join('|'),projectionDate:day,projectionModel:OR_MODEL,projectionWindow:OR_MINUTES,projectionSource:source,projectionHigh:high,projectionLow:low,projectionVerifiedRange:true,effectiveAt};
  });
 }
-function projectionDataset(day){const selected=selectedSource('NQ');return datasets.filter(x=>x.symbol==='NQ'&&sourceCanFrame(x,'1m')&&sourceCoverage(x,day)>0).sort((a,b)=>Number(b.source===selected?.source)-Number(a.source===selected?.source)||Number(b.timeframe==='1m')-Number(a.timeframe==='1m')||sourceCoverage(b,day)-sourceCoverage(a,day))[0]||null;}
-function projectionInput(){
- const day=$('dkORDate').value,high=parseQuickPrice($('dkORHigh').value,'Opening high','NQ'),low=parseQuickPrice($('dkORLow').value,'Opening low','NQ'),minutes=Number($('dkORMinutes').value);
- const d=projectionDataset(day),range=openingRange(d,day,minutes),verified=!!range&&range.high===high&&range.low===low;
- return {day,high,low,minutes,verified,rows:projectionRows(day,high,low,minutes,verified),range};
+function projectionDataset(day){
+ const selected=selectedSource('NQ');if(!selected)return null;
+ const choices=datasets.filter(x=>x.symbol==='NQ'&&x.source===selected.source&&sourceCanFrame(x,'1m')&&sourceCoverage(x,day)>0).sort((a,b)=>Number(b.timeframe==='1m')-Number(a.timeframe==='1m'));
+ // Do not mix different contracts or providers to reconstruct the opening range.
+ for(const dataset of choices){const range=openingRange(dataset,day);if(range)return {dataset,range};}
+ return null;
 }
-function projectionDescription(p){return 'Half range '+((p.high-p.low)/2).toFixed(2)+' pts · '+p.rows.length+' lines · '+(p.verified?'Opening range matches uploaded '+p.minutes+'m candles.':p.range?'Supplied range differs from uploaded '+p.minutes+'m candles; user-provided reference only.':'Opening range not verified; '+p.minutes+'m timing assumed.')+' Not the original indicator.';}
+function readProjection(){
+ const day=replayDay();if(!/^\d{4}-\d\d-\d\d$/.test(day)||day>C.etDate())throw Error('Select a valid replay date.');
+ const effectiveAt=C.fromET(day+'T09:40:00');if(Date.now()<effectiveAt)throw Error('The opening range is not complete until 9:40 ET.');
+ const match=projectionDataset(day);
+ if(!match)throw Error('Need all ten complete NQ 1m candles from 9:30 to 9:39 ET for '+day+' (or complete 5s data). Missing/edge bars cannot be guessed.');
+ const {dataset,range}=match,high=range.high,low=range.low,source=dataset.source;
+ return {day,high,low,source,effectiveAt,rows:projectionRows(day,high,low,source)};
+}
 function currentProjectionRows(day){return savedMapLevels(Date.now(),true).filter(x=>x.projectionDate===day);}
-function previewOR(){
- try{const p=projectionInput();previewProjection=p; $('dkORDate').value=p.day;tell('dkORStatus',projectionDescription(p));if(replayDay()!==p.day){$('dkReplayDay').value=p.day;$('dkReplayDay').onchange();}else if(cursor!==null)refreshReplayOverlays();return p;}catch(e){tell('dkORStatus',e.message);return null;}
+function projectionSignature(p){return p?[p.day,p.source,p.high,p.low,p.effectiveAt].join('|'):'';}
+function sameProjectionSelection(p){return !!p&&p.day===replayDay()&&p.source===selectedSource('NQ')?.source;}
+function projectionIsVisible(x,source,cutoff,day){
+ return x.projectionDate===day&&x.projectionWindow===OR_MINUTES&&(!x.projectionSource||x.projectionSource===source.source)&&x.effectiveAt<=cutoff*1000;
 }
-$('dkORDate').value=replayDay()||C.etDate();
-$('dkORRead').onclick=()=>{try{
- const day=$('dkORDate').value,minutes=Number($('dkORMinutes').value);
- const source=projectionDataset(day);
- const range=openingRange(source,day,minutes);if(!range)throw Error('Complete non-edge 1m opening range is unavailable. Upload overlapping NQ candles or enter the supplied bounds.');
- $('dkORHigh').value=range.high;$('dkORLow').value=range.low;previewOR();
-}catch(e){tell('dkORStatus',e.message);}};
-$('dkORPreview').onclick=previewOR;
-$('dkORSave').onclick=()=>{const p=previewOR();if(!p)return;const now=Date.now(),old=currentProjectionRows(p.day),keys=new Set(p.rows.map(x=>x.key));
- const events=[...old.filter(x=>!keys.has(x.key)).map(x=>({...version(x,now,true),projectionDate:p.day})),...p.rows.map(x=>({...version(x,x.effectiveAt),projectionDate:p.day,projectionModel:x.projectionModel,projectionWindow:p.minutes,projectionHigh:p.high,projectionLow:p.low,projectionVerifiedRange:p.verified,timing:'reconstructed_user_confirmed'}))];
- if(persist({...store,levels:[...store.levels,...events]})){previewProjection=null;if(location.hash.startsWith('#or='))history.replaceState(null,'',location.pathname+location.search);tell('dkORStatus','Saved for '+p.day+'. '+projectionDescription(p));refreshLevels();if(cursor!==null)refreshReplayOverlays();}
+function projectionDescription(p){
+ const ready=cursor!==null&&cursor*1000>=p.effectiveAt;
+ return ready?'ORH '+p.high.toFixed(2)+' · ORL '+p.low.toFixed(2)+' · half-range '+((p.high-p.low)/2).toFixed(2)+' pts · '+p.rows.length+' pink levels.':'Opening range prepared for '+p.day+'. Prices and lines are hidden until replay reaches 9:40 ET.';
+}
+function refreshProjectionControls(){
+ const day=replayDay(),selected=selectedSource('NQ');
+ if(preparedProjection&&!sameProjectionSelection(preparedProjection)){preparedProjection=null;previewProjection=null;projectionNotice='';}
+ if(previewProjection&&!sameProjectionSelection(previewProjection))previewProjection=null;
+ $('dkORPreview').disabled=!preparedProjection;$('dkORSave').disabled=!previewProjection;
+ const saved=currentProjectionRows(day),matching=saved.filter(x=>x.projectionWindow===OR_MINUTES&&(!x.projectionSource||x.projectionSource===selected?.source));
+ const status=preparedProjection?(previewProjection?'Preview · ':'Read complete · ')+projectionDescription(preparedProjection):matching.length?'Saved for '+day+' · '+matching.length+' pink levels; visible from 9:40 ET.':saved.length?'Older/different-source projection retained. Read from candles to rebuild the 10-minute grid for this NQ source.':'Select replay date, then Read from candles.';
+ tell('dkORStatus',projectionNotice?projectionNotice+' '+status:status);
+}
+$('dkORRead').onclick=()=>{
+ try{preparedProjection=readProjection();previewProjection=null;projectionNotice='';refreshReplayOverlays();refreshProjectionControls();}
+ catch(e){preparedProjection=null;previewProjection=null;projectionNotice=e.message;refreshReplayOverlays();refreshProjectionControls();}
 };
-$('dkORClear').onclick=()=>{const day=$('dkORDate').value,old=currentProjectionRows(day);if(!old.length){previewProjection=null;tell('dkORStatus','No saved projection for '+day);refreshReplayOverlays();return;}if(persist({...store,levels:[...store.levels,...old.map(x=>version(x,Date.now(),true))]})){previewProjection=null;tell('dkORStatus','Projection retired; prior versions retained.');refreshLevels();refreshReplayOverlays();}};
+$('dkORPreview').onclick=()=>{
+ if(!preparedProjection||!sameProjectionSelection(preparedProjection))return;
+ try{
+  const fresh=readProjection();if(projectionSignature(fresh)!==projectionSignature(preparedProjection))throw Error('Opening-range data changed. Read from candles again.');
+  previewProjection=preparedProjection;projectionNotice='';refreshReplayOverlays();refreshProjectionControls();
+  if(cursor!==null)$('dkReplayWorkspace').scrollIntoView({block:'start',behavior:'smooth'});
+ }catch(e){preparedProjection=null;previewProjection=null;projectionNotice=e.message;refreshReplayOverlays();refreshProjectionControls();}
+};
+$('dkORSave').onclick=()=>{
+ if(!previewProjection||!sameProjectionSelection(previewProjection))return;
+ try{
+  const p=readProjection();if(projectionSignature(p)!==projectionSignature(previewProjection))throw Error('Opening-range data changed. Read and preview again.');
+  const old=currentProjectionRows(p.day),keys=new Set(p.rows.map(x=>x.key));
+  const already=old.length===p.rows.length&&p.rows.every(x=>old.some(y=>y.key===x.key&&y.low===x.low&&y.high===x.high&&y.effectiveAt===x.effectiveAt&&y.projectionSource===x.projectionSource&&y.projectionModel===OR_MODEL&&y.projectionVerifiedRange));
+  if(!already){
+   const now=Date.now(),events=[...old.filter(x=>!keys.has(x.key)).map(x=>version(x,now,true)),...p.rows.map(x=>({...version(x,x.effectiveAt),timing:'reconstructed_from_complete_opening_candles'}))];
+   if(!persist({...store,levels:[...store.levels,...events]}))return;
+  }
+  preparedProjection=null;previewProjection=null;projectionNotice='Saved. Earlier versions retained; sync automatic.';
+  if(location.hash.startsWith('#or='))history.replaceState(null,'',location.pathname+location.search);
+  refreshLevels();refreshReplayOverlays();refreshProjectionControls();
+ }catch(e){projectionNotice=e.message;refreshProjectionControls();}
+};
+// Preserve old projection links, but never treat URL-provided prices as verified candles.
 function loadProjectionLink(){
  const raw=location.hash.slice(1);if(!raw.startsWith('or='))return;
- const [day,high,low,minutes]=decodeURIComponent(raw.slice(3)).split(',');
- if(!/^\d{4}-\d\d-\d\d$/.test(day)||!Number.isFinite(Number(high))||!Number.isFinite(Number(low))||![10,15,60].includes(Number(minutes)))return;
- $('dkORPanel').open=true;$('dkORDate').value=day;$('dkORHigh').value=high;$('dkORLow').value=low;$('dkORMinutes').value=minutes;
- show('replay');const source=projectionDataset(day),matches=[10,15].filter(n=>{const r=openingRange(source,day,n);return r&&r.high===Number(high)&&r.low===Number(low);});if(matches.length===1)$('dkORMinutes').value=String(matches[0]);previewOR();tell('dkORStatus','Supplied opening range loaded. Preview only until you press Save day’s projections. '+$('dkORStatus').textContent);$('dkORPanel').scrollIntoView({block:'start'});
+ const [day]=decodeURIComponent(raw.slice(3)).split(',');if(!/^\d{4}-\d\d-\d\d$/.test(day))return;
+ show('replay');$('dkReplayDay').value=day;$('dkReplayDay').onchange();$('dkORPanel').open=true;$('dkORRead').onclick();$('dkORPanel').scrollIntoView({block:'start'});
 }
 function replayOverlayContext(r,cutoff){
  const levelCut=focusedReview&&r?cutoffOf(r):cutoff*1000,currentMap=$('dkOverlayMode').value!=='historical';
@@ -936,15 +983,22 @@ function replayOverlayContext(r,cutoff){
 function replayDrawings(source,ctx){
  if(!source||ctx.scope==='none')return [];
  const drawings=[];
- if(ctx.scope==='all'||ctx.scope==='persistent'){const candidates=ctx.levels.filter(x=>x.symbol===source.symbol&&C.priceSymbol(x.low)===source.symbol&&C.priceSymbol(x.high)===source.symbol&&(!x.projectionDate||x.projectionDate===replayDay()&&x.effectiveAt<=ctx.cutoff*1000));if(ctx.currentMap&&previewProjection?.day===replayDay()&&source.symbol==='NQ'){for(let i=candidates.length-1;i>=0;i--)if(candidates[i].projectionDate===replayDay())candidates.splice(i,1);candidates.push(...previewProjection.rows.filter(x=>x.effectiveAt<=ctx.cutoff*1000));}for(const x of uniqueActive(candidates)){const item=styleLevel(x);if(item)drawings.push(item);}}
+ if(ctx.scope==='all'||ctx.scope==='persistent'){
+  const candidates=ctx.levels.filter(x=>x.symbol===source.symbol&&C.priceSymbol(x.low)===source.symbol&&C.priceSymbol(x.high)===source.symbol&&(!x.projectionDate||projectionIsVisible(x,source,ctx.cutoff,replayDay())));
+  if(ctx.currentMap&&previewProjection?.day===replayDay()&&previewProjection.source===source.source&&source.symbol==='NQ'){
+   for(let i=candidates.length-1;i>=0;i--)if(candidates[i].projectionDate===replayDay())candidates.splice(i,1);
+   candidates.push(...previewProjection.rows.filter(x=>projectionIsVisible(x,source,ctx.cutoff,replayDay())));
+  }
+  for(const x of uniqueActive(candidates)){const item=styleLevel(x);if(item)drawings.push(item);}
+ }
  if(ctx.scope==='all'||ctx.scope==='trade')drawings.push(...selectedTradeLevels(ctx.r,source,ctx.levelCut,ctx.currentMap,ctx.cutoff));
  return drawings;
 }
-function overlaySummary(ctx,count){const el=$('dkOverlayStatus');if(el)el.textContent='';}
+function overlaySummary(ctx,count){const el=$('dkOverlayStatus');if(el)el.textContent='';refreshProjectionControls();}
 function refreshReplayOverlays(){
  if(cursor===null)return;
  const ctx=replayOverlayContext(selectedRecord(),cursor);let count=0;
- for(const p of replayCharts.values()){const drawings=replayDrawings(p.source,ctx);p.layer.setItems(drawings);count+=drawings.length;}
+ for(const p of replayCharts.values()){const drawings=replayDrawings(p.source,ctx);p.layer.setItems(drawings,p.timeline);count+=drawings.length;}
  overlaySummary(ctx,count);
 }
 function setReplayMarks(p,marks,selected){
@@ -998,7 +1052,7 @@ async function renderChart(fullSession=false,resetView=false){
     if(price&&!reset)ps.setVisibleRange(price);
    }
    const drawings=replayDrawings(source,overlayCtx);
-   p.layer.setItems(drawings);overlayCount+=drawings.length;
+   p.layer.setItems(drawings,p.timeline);overlayCount+=drawings.length;
    const marks=[];
    if(source)for(const record of executionRecords){
     const bt=record.brokerMatch?.trade,manual=record.fills,option=bt&&bt.instrument!=='Futures',target=option&&/^SPX/.test(bt.contract)?'SPX':'NQ';
