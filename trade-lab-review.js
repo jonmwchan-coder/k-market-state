@@ -1,7 +1,7 @@
 /* Review helpers: original decision provenance, export evidence, finite projection styling. */
 (function(root){'use strict';
 function makeReview(C){
- const decisionDefinitions={
+ const previousDecisionDefinitions={
   "version": "jon-thesis-effort-2026-12-06-v1",
   "marketState": {
     "htf": "Higher-timeframe structural context (existing 65m framework).",
@@ -27,6 +27,49 @@ function makeReview(C){
   "precedence": "Choose the primary move intended before entry, not the eventual outcome. 5m continuation takes priority over its 1m pullback reversal; select 5m regime reversal only when a new opposite 5m directional sequence is intended. Range rotation versus breakout depends on whether acceptance outside the range is required. Reaction only means a bounded response, not all trades with short holding periods.",
   "legacy": "Historical Continuation, LTF reversal, Regime reversal, Reaction / scalp, Demonstrated, Partial and Not demonstrated are preserved verbatim; never automatically infer a failing side or retroactively relabel a trade. This is Jon's prospective classification, not DK's formal taxonomy or a validated edge."
 };
+ const decisionDefinitions={
+  "version": "jon-thesis-effort-2026-12-06-v2",
+  "marketState": {
+    "htf": "Higher-timeframe structural context (existing 65m framework).",
+    "regime": "5-minute structural trend or state. Bullish trend = meaningful higher highs and higher lows; bearish trend = meaningful lower lows and lower highs. One minor swing does not establish a flip.",
+    "leg": "Current 1-minute directional or rotational leg.",
+    "transition": "Expected 1m/5m behavior of the prior bullish or bearish regime is no longer holding; buyer/seller control is becoming unclear, often with overlap or chop. Not necessarily an established range or opposite trend.",
+    "range": "Recognizable, defended two-sided boundaries; directional progress remains contained. Distinct from unresolved transition."
+  },
+  "theses": {
+    "Trend continuation": "Expect an already established 5m directional trend to continue. A counter-direction 1m pullback or its reversal is compatible with continuation.",
+    "Regime reversal / transition": "Expect a meaningful change in 5m directional control: bullish to bearish (lower lows/lower highs), or bearish to bullish (higher highs/higher lows). Can be attempted during transition; an established opposite trend is not required at entry.",
+    "Leg reversal": "Expect the existing 1m leg to reverse, without requiring a reversal of the 5m regime. If the intended move resumes an established 5m trend, use Trend continuation instead.",
+    "Leg continuation": "Expect an already established 1m directional leg to continue without requiring continuation or reversal of a 5m trend. Particularly useful for a counter-regime recovery/decline or a directional leg within transition. If the intended move resumes an established aligned 5m trend, use Trend continuation instead; if the objective is a defined range rotation or release, use that thesis.",
+    "Range rotation": "Expect a move away from a defended boundary while the established range remains intact.",
+    "Range breakout / release": "Expect price to gain acceptance outside an established range/compression and expand. In an already established 5m trend, a release intended to resume it is primarily Trend continuation.",
+    "Reaction only": "Expect a bounded response at a relevant level; no sustained 1m leg, 5m trend or range-boundary-to-boundary move required."
+  },
+  "effort": {
+    "Buyers": "Observed attempts to advance or maintain acceptance above a structurally relevant reference are failing.",
+    "Sellers": "Observed attempts to decline or maintain acceptance below a structurally relevant reference are failing.",
+    "Neutral": "No clear one-sided failure established at the decision time. May include contested or balanced effort; not proof that neither side is active."
+  },
+  "effortNotes": "Specify reference, observed attempts and lack of progress/acceptance, opposite response, timeframe and whether the evidence is still relevant. Structural level failure and local 1m failed acceptance/retest are distinct possible scales. No fixed candle count, no compulsory sweep, no inference from later candles. An anticipated failure is not observed failure; use Neutral or leave unrecorded and describe the conditional plan.",
+  "precedence": "Choose the primary intended move before entry, not the eventual result. Established aligned 5m continuation takes priority over its 1m pullback/reversal/continuation. A new opposite 5m directional sequence is Regime reversal / transition. Otherwise Leg reversal changes current 1m direction; Leg continuation follows it. Use range rotation/release when that boundary behavior is the primary thesis. Reaction only is a bounded response without requiring a sustained leg. Expected move is a separate target/management intention.",
+  "legacy": "Historical Continuation, LTF reversal, Regime reversal, Reaction / scalp, Demonstrated, Partial and Not demonstrated are preserved verbatim; never automatically infer a failing side or retroactively relabel a trade. This is Jon's prospective classification, not DK's formal taxonomy or a validated edge.",
+  "expectedMove": {
+    "Bounded move": "Expect a finite structural move toward a named opposing reference, without relying on sustained directional expansion. Size of move is relative to structure, not a fixed point count.",
+    "Directional expansion": "Expect sustained directional progress through intermediate structure toward a larger structural destination. A runner is conditional on subsequent price action; not a guarantee or permission to ignore the first obstruction."
+  },
+  "effortScope": {
+    "Structural battle": "Failed progress or acceptance at a consequential AOI, DK level, original swing or other active structural reference across the relevant battle. Assess meaningful attempts, results and current control; duration alone does not establish failure.",
+    "Local PA": "Observed execution-scale 1m failure to advance or maintain acceptance, e.g. sweep/fail/return or failed retest of an original reference, including the first shoulder line. No compulsory sweep or candle count.",
+    "Both": "The same failing side is supported by BOTH a relevant structural battle and local PA at the decision time. Do not select merely because both timeframes were viewed; conflicting sides require notes and Neutral if no clear common assessment."
+  },
+  "entryBasis": {
+    "Planned retest": "A relevant response or failed effort has already been observed and remains valid. Plan a limit at a subsequent structural retest; reassess if intervening acceptance/control changes before fill. The retest itself is still prospective.",
+    "Anticipatory entry": "Plan to enter in expectation of a response that is not yet established by the relevant price-action evidence. A preplanned price or confluence alone does not make this a demonstrated retest."
+  },
+  "entryBasisNotes": "These choices describe the evidence basis at the time of arming, not the order type or eventual outcome. Leave unrecorded when neither fits (e.g. direct qualified release without a retest), and explain in notes. Anticipatory is a descriptive tag, not an automatic grade or approval.",
+  "reviewStandard": "Record the user's original state and thesis unchanged. Independently reconstruct relevant complete 5m/1m bars, structural swings, references and response before the arm/fill cutoff, without using later candles, P/L or user labels to anchor the independent read. Compare after reconstruction; distinguish user intent from independently supported market structure. Record agreement, disagreement, ambiguous, or insufficient evidence, with exact timestamps/references and rationale. One-minute data cannot establish precise within-minute ordering or every discretionary read. Imported independent reviews and tags never replace original labels."
+};
+ const definitionsCatalog={[previousDecisionDefinitions.version]:previousDecisionDefinitions,[decisionDefinitions.version]:decisionDefinitions};
  const effortSide=value=>Object.hasOwn(decisionDefinitions.effort,value)?value:null;
  const effortDescription=value=>value==='Buyers'?'Buyers failing':value==='Sellers'?'Sellers failing':value==='Neutral'?'No clear failing side':({'Demonstrated':'Legacy: demonstrated opposing failure (side unrecorded)','Partial':'Legacy: partial opposing failure (side unrecorded)','Not demonstrated':'Legacy: failure not demonstrated'}[value]||value||null);
  function thesis(r){
@@ -51,12 +94,12 @@ function makeReview(C){
   const location=[f.location,f.reference].filter(Boolean).join(' · ');
   const spx=f.spx?'SPX: '+f.spx:null;
   const context=s.regime==='TrendBull'?'Bullish trend':s.regime==='TrendBear'?'Bearish trend':s.regime||null;
-  const steps=[context,location||null,effort,spx,dir?dir+' idea':null].filter(Boolean);
-  const facts=[f.room?'Room: '+f.room:null,f.invalidation?'Invalidation: '+f.invalidation:null,Array.isArray(f.confluence)&&f.confluence.length?'Confluence: '+f.confluence.join(', '):null].filter(Boolean);
+  const steps=[context,location||null,effort,f.effortScope?'Scope: '+f.effortScope:null,f.entryBasis?'Entry: '+f.entryBasis:null,spx,dir?dir+' idea':null,f.expectedMove?'Expected: '+f.expectedMove:null].filter(Boolean);
+  const facts=[f.expectedMove?'Expected: '+f.expectedMove:null,f.room?'Room: '+f.room:null,f.entryBasis?'Entry: '+f.entryBasis:null,f.invalidation?'Invalidation: '+f.invalidation:null,Array.isArray(f.confluence)&&f.confluence.length?'Confluence: '+f.confluence.join(', '):null].filter(Boolean);
   const notes=String(f.notes||'').trim(),excerpt=notes.replace(/\s+/g,' ').slice(0,180);
-  const statement=(dir?dir+' · ':'')+title+(location?' at '+location:'')+(effort?' · '+effort:'')+(spx?' · '+spx:'')+'.';
+  const statement=(dir?dir+' · ':'')+title+(location?' at '+location:'')+(effort?' · '+effort:'')+(spx?' · '+spx:'')+(f.effortScope?' · '+f.effortScope:'')+(f.entryBasis?' · '+f.entryBasis:'')+(f.expectedMove?' · '+f.expectedMove:'')+'.';
   const summary=excerpt?statement+' Note: “'+excerpt+(notes.replace(/\s+/g,' ').length>180?'…':'')+'”':statement;
-  return {recordId:r.id,basis,title,strategy,strategyBasis,direction:dir,decisionDefinitionsVersion:f.decisionDefinitionsVersion||null,effortSide:effortSide(f.effort),effortDescription:effort,at,entryAt,entrySource:r.brokerMatch?'broker-linked':r.fills?'manual':r.reportedEntryAt?'reported':'unavailable',preEntryVerified:prospective&&entryAt!==null&&!!r.brokerMatch,states,steps,facts,summary,notes,originalFields:f,market,gate:prospective?p.gate:r.gateAtRecord||null,warning:'Original user read / rule-based description only, not independent price-action verification.'};
+  return {recordId:r.id,basis,title,strategy,strategyBasis,direction:dir,decisionDefinitionsVersion:f.decisionDefinitionsVersion||null,effortSide:effortSide(f.effort),effortDescription:effort,effortScope:f.effortScope||null,entryBasis:f.entryBasis||null,expectedMove:f.expectedMove||null,at,entryAt,entrySource:r.brokerMatch?'broker-linked':r.fills?'manual':r.reportedEntryAt?'reported':'unavailable',preEntryVerified:prospective&&entryAt!==null&&!!r.brokerMatch,states,steps,facts,summary,notes,originalFields:f,market,gate:prospective?p.gate:r.gateAtRecord||null,warning:'Original user read / rule-based description only, not independent price-action verification.'};
  }
  function candleEvidence(datasets,day){
   const previous=new Date(Date.parse(day+'T12:00:00Z')-3*86400000).toISOString().slice(0,10),next=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10);
@@ -77,14 +120,29 @@ function makeReview(C){
   const or=tag==='ORH'||tag==='ORL',mid=tag==='mid',n=Number(tag),color=or?'#ffffff':style.color||(mid?'#facc15':Math.abs(n)<=3?'#22d3ee':'#a78bfa');
   return {...x,trade:false,zone:false,projectionTag:tag,color,width:or?2:Math.max(1,Math.min(4,style.width||1.5)),pattern:or?0:style.pattern??0,opacity:Math.max(0,Math.min(1,style.opacity??0.7)),finite:true,priceLabel:x.low.toFixed(2),endAt:x.effectiveAt+6*3600000+20*60000};
  }
- function reviewNote(x,record,now,id){
-  const allowed=['htf','regime','leg','lean','pressure','location','effort','spx','strategy'],statuses=['agreement','disagreement','ambiguous','insufficient_evidence'];
-  if(!x||x.recordId!==record.id||!Array.isArray(x.findings)||!x.findings.length)throw Error('Review must reference this exact journal record and include findings.');
-  const findings=x.findings.map(f=>{if(!allowed.includes(f.dimension)||!statuses.includes(f.status)||typeof f.explanation!=='string'||!f.explanation.trim())throw Error('Invalid review dimension, status or explanation.');return {dimension:f.dimension,status:f.status,assessment:String(f.assessment??''),explanation:f.explanation};});
-  if(new Set(findings.map(f=>f.dimension)).size!==findings.length)throw Error('Duplicate review dimensions.');
-  return {id,at:now,kind:'independent_review',text:'Imported independent review — '+findings.map(f=>f.dimension+': '+f.status+' — '+f.explanation).join('\n'),review:{schema:'dk-trade-lab-independent-review-v1',recordId:record.id,findings,source:String(x.source||'external reviewer; imported by user'),reviewedAt:x.reviewedAt||null,evidenceCutoff:x.evidenceCutoff||null,importedAt:now}};
+ function tagsForFindings(findings){
+  const tags=[];
+  for(const f of findings||[]){
+   if(f.status==='disagreement'){
+    const tag=f.dimension==='strategy'?'thesis_mismatch':['htf','regime','leg','lean','pressure'].includes(f.dimension)?'market_state_mismatch':f.dimension==='effortScope'?'effort_scope_mismatch':f.dimension==='expectedMove'?'expected_move_mismatch':f.dimension==='entryBasis'?'entry_basis_mismatch':f.dimension+'_mismatch';
+    tags.push({tag,dimension:f.dimension,status:f.status,assessment:f.assessment||'',explanation:f.explanation});
+   }else if(f.status==='ambiguous'||f.status==='insufficient_evidence')tags.push({tag:'review_'+f.status,dimension:f.dimension,status:f.status,assessment:f.assessment||'',explanation:f.explanation});
+  }
+  return tags;
  }
- return {thesis,candleEvidence,projectionStyle,reviewNote,decisionDefinitions,effortSide,effortDescription};
+ function reviewTags(record){
+  const reviews=(record?.notes||[]).filter(n=>n.kind==='independent_review'&&n.review&&Array.isArray(n.review.findings)).sort((a,b)=>(a.at||0)-(b.at||0)||String(a.id).localeCompare(String(b.id)));
+  const latestByDimension=new Map();for(const n of reviews)for(const f of n.review.findings)latestByDimension.set(f.dimension,{finding:f,reviewId:n.id,at:n.at});
+  return [...latestByDimension.values()].flatMap(x=>tagsForFindings([x.finding]).map(t=>({...t,reviewId:x.reviewId,reviewAt:x.at})));
+ }
+ function reviewNote(x,record,now,id){
+  const allowed=['htf','regime','leg','lean','pressure','location','effort','effortScope','spx','strategy','expectedMove','entryBasis','room','invalidation'],statuses=['agreement','disagreement','ambiguous','insufficient_evidence'];
+  if(!x||x.recordId!==record.id||!Array.isArray(x.findings)||!x.findings.length)throw Error('Review must reference this exact journal record and include findings.');
+  const findings=x.findings.map(input=>{const f={...input,dimension:input.dimension==='thesis'?'strategy':input.dimension};if(!allowed.includes(f.dimension)||!statuses.includes(f.status)||typeof f.explanation!=='string'||!f.explanation.trim())throw Error('Invalid review dimension, status or explanation.');return {dimension:f.dimension,status:f.status,assessment:String(f.assessment??''),explanation:f.explanation};});
+  if(new Set(findings.map(f=>f.dimension)).size!==findings.length)throw Error('Duplicate review dimensions.');
+  return {id,at:now,kind:'independent_review',text:'Imported independent review — '+findings.map(f=>f.dimension+': '+f.status+' — '+f.explanation).join('\n'),review:{schema:'dk-trade-lab-independent-review-v1',recordId:record.id,findings,tags:tagsForFindings(findings),source:String(x.source||'external reviewer; imported by user'),reviewedAt:x.reviewedAt||null,evidenceCutoff:x.evidenceCutoff||null,importedAt:now}};
+ }
+ return {thesis,candleEvidence,projectionStyle,reviewNote,reviewTags,tagsForFindings,decisionDefinitions,definitionsCatalog,effortSide,effortDescription};
 }
 const C=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeReview(C);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabReview=api;
