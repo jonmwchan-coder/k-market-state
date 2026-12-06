@@ -652,7 +652,7 @@ function positionReplayPane(p,bars,r,cutoff,frame,bounds,fullSession){
 }
 async function renderChart(fullSession=false,resetView=false){
  const run=++renderSeq,specs=paneSpecs(),r=selectedRecord();
- if(!specs.some(x=>x.symbol==='NQ'&&x.source))return tell('dkReplayStatus','Import/select NQ candle data first.');
+ if(!specs.some(x=>x.source)){clearReplayCharts();return tell('dkReplayStatus','No matching candle data. Use Market data uploads below.');}
  if(cursor===null)return;
  try{
   const L=await getChartLib();if(run!==renderSeq||panels.replay.hidden)return;
