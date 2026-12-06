@@ -26,7 +26,7 @@ function mergeEvents(local,rows){
   const map=maps.get(e.kind),x=e.payload;if(!map||!x||typeof x.id!=='string')continue;
   try{
    const previous=map.get(x.id);
-   if(e.kind==='record')map.set(x.id,mergeRecord(previous,x));
+   if(e.kind==='record'){if(!previous||canonical(previous)!==canonical(x))map.set(x.id,mergeRecord(previous,x));}
    else if(!previous)map.set(x.id,x);
    else if(canonical(previous)!==canonical(x))throw Error('Different immutable versions for '+x.id);
   }catch(err){
@@ -94,7 +94,7 @@ async function syncCandles(user){
  ui.candles.textContent='Market candles: '+local.length+' datasets · '+bars.toLocaleString()+' bars on this device · '+pushed+' chunks uploaded · '+pulled+' received'+(failures.length?' · '+failures.length+' conflict(s) / incomplete: '+failures.slice(0,3).join('; '):' · synced');
  return failures.length?' • Candle sync needs attention':' • Candles synced';
 }
-let lastCandleSync=0,candleRequested=true,changeCounter=0,savedCounter=0;
+let lastCandleSync=0,candleRequested=true,changeCounter=0,savedCounter=0,lastCandleStatus='';
 async function sync(){
  clearTimeout(scheduled);
  if(busy){rerun=true;return;}
@@ -102,7 +102,7 @@ async function sync(){
  if(!navigator.onLine){setStatus('Offline • saved on this device');return;}
  busy=true;const user=sessionUser;
  try{
-  requireOwner(user);api.flushLocal?.();const saving=changeCounter;setStatus('Syncing • local copies retained');let journalError=null;
+  requireOwner(user);const localOk=api.flushLocal?.()!==false,saving=changeCounter;setStatus('Syncing • local copies retained');let journalError=null;
   try{
    const remote=await readEvents(user);requireOwner(user);
    // Upload this device's immutable variants before merging. Even a conflict
@@ -113,14 +113,15 @@ async function sync(){
    if(canonical(merged)!==canonical(api.get())&&!api.replace(merged))throw Error('Local storage full — export before continuing');
    syncedAt=new Date();savedCounter=saving;
   }catch(e){journalError=e.message||String(e);}
-  requireOwner(user);let candleStatus='';
+  requireOwner(user);let candleStatus=lastCandleStatus;
   if(candleRequested||Date.now()-lastCandleSync>=45000){
    candleRequested=false;
-   try{candleStatus=await syncCandles(user);lastCandleSync=Date.now();}
-   catch(e){if(sessionUser===user)ui.candles.textContent='Market candles: sync incomplete; local copies retained · '+(e.message||String(e));candleStatus=' • Candle sync incomplete';}
+   try{candleStatus=await syncCandles(user);lastCandleSync=Date.now();lastCandleStatus=candleStatus;}
+   catch(e){if(sessionUser===user)ui.candles.textContent='Market candles: sync incomplete; local copies retained · '+(e.message||String(e));candleStatus=' • Candle sync incomplete';lastCandleStatus=candleStatus;}
   }
   requireOwner(user);const conflicts=api.get().syncConflicts?.length||0;
   if(changeCounter!==saving){setStatus('Saved locally • more changes pending');rerun=true;}
+  else if(!localOk)setStatus('Local draft checkpoint incomplete • existing copies retained'+candleStatus);
   else if(journalError)setStatus('Journal sync incomplete • local copy retained • '+journalError+candleStatus);
   else setStatus('Cloud synced '+syncedAt.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' • '+api.get().records.length+' records'+(conflicts?' • '+conflicts+' preserved conflict version(s) in Settings':'')+candleStatus);
  }catch(e){if(sessionUser===user)setStatus('Sync incomplete • local copy retained • '+(e.message||String(e)));}
