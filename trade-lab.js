@@ -889,7 +889,7 @@ function selectedTradeLevels(r,source,levelCut,currentMap,cutoff){
  }
  return list;
 }
-let preparedProjection=null,previewProjection=null,projectionNotice='';
+let preparedProjection=null,previewProjection=null,projectionNotice='',projectionSelectionKey='';
 const OR_MINUTES=10,OR_OFFSETS=[-6,-5,-3,-2,-1,0,1,2,3,5,6],OR_MODEL='half-range-v2-10m';
 function openingRange(dataset,day){
  if(!dataset||!/^(\d{4})-\d\d-\d\d$/.test(day)||day>C.etDate())return null;
@@ -934,7 +934,8 @@ function projectionDescription(p){
  return ready?'ORH '+p.high.toFixed(2)+' · ORL '+p.low.toFixed(2)+' · half-range '+((p.high-p.low)/2).toFixed(2)+' pts · '+p.rows.length+' pink levels.':'Opening range prepared for '+p.day+'. Prices and lines are hidden until replay reaches 9:40 ET.';
 }
 function refreshProjectionControls(){
- const day=replayDay(),selected=selectedSource('NQ');
+ const day=replayDay(),selected=selectedSource('NQ'),selectionKey=day+'|'+(selected?.source||'');
+ if(projectionSelectionKey&&selectionKey!==projectionSelectionKey)projectionNotice='';projectionSelectionKey=selectionKey;
  if(preparedProjection&&!sameProjectionSelection(preparedProjection)){preparedProjection=null;previewProjection=null;projectionNotice='';}
  if(previewProjection&&!sameProjectionSelection(previewProjection))previewProjection=null;
  $('dkORPreview').disabled=!preparedProjection;$('dkORSave').disabled=!previewProjection;
