@@ -128,7 +128,13 @@ layout.textContent+=`
 .dk-journal-table .dk-journal-num{text-align:right}
 .dk-journal-table .dk-journal-muted{color:#a99db7}
 .dk-journal-table .dk-trade-status{font-size:10px;color:#93879f;font-weight:400;margin-left:3px}
-.dk-journal-table .dk-market-compact{font-size:10px;color:#c7bbd8}
+.dk-journal-table .dk-market-compact{font-size:11px;color:#c7bbd8}
+.dk-state-good{color:#4ade80!important;font-weight:650}
+.dk-state-bad{color:#fb7185!important;font-weight:650}
+.dk-state-amber{color:#fbbf24!important;font-weight:600}
+.dk-state-neutral{color:#a99db7!important}
+.dk-state-separator{color:#756781;font-weight:400}
+.dk-market-compact .dk-state-good,.dk-market-compact .dk-state-bad,.dk-market-compact .dk-state-amber{font-weight:650}
 .dk-journal-table .dk-journal-link{padding:3px 4px!important;min-height:26px!important;font-size:12px!important;background:transparent!important;border:0!important;color:#c4b5fd!important}
 .dk-journal-table .dk-journal-link:hover{text-decoration:underline}
 .dk-journal-table .dk-journal-replay{min-height:27px!important;padding:3px 6px!important;font-size:11px!important}
@@ -358,7 +364,7 @@ function frozenPlanHistory(r){
  const box=el('details',undefined,'dk-details-history');box.append(el('summary','Frozen plan history · '+(prior.length+(r.plan?1:0))+' snapshot(s)'));
  for(const p of [...prior,...(r.plan?[r.plan]:[])]){
   const cell=el('div',undefined,'dk-record'),s=p.market?.state||{},fields=p.fields||{};
-  cell.append(el('strong',C.etInput(p.at).replace('T',' ')+' ET · '+(p.unfrozenAt?'Unfrozen '+C.etInput(p.unfrozenAt).replace('T',' ')+' ET':'Active at submission')),el('p',[s.htf,stateLabel(s.regime),s.leg,s.lean,s.pressure].map(v=>v||'Not set').join(' → '),'dk-muted'));
+  cell.append(el('strong',C.etInput(p.at).replace('T',' ')+' ET · '+(p.unfrozenAt?'Unfrozen '+C.etInput(p.unfrozenAt).replace('T',' ')+' ET':'Active at submission')),appendStateValues(el('p',undefined,'dk-muted'),[['HTF',s.htf],['Regime',s.regime],['Leg',s.leg],['Lean',s.lean],['Pressure',s.pressure]].map(([label,value])=>({text:label+' '+stateLabel(value),value})), ' · '));
   if(fields.thesis||fields.direction)cell.append(el('p',[fields.direction,fields.thesis].filter(Boolean).join(' · '),'dk-muted'));
   if(gexWallLabel(fields))cell.append(el('p','GEX wall · '+gexWallLabel(fields),'dk-muted'));if(fields.notes)cell.append(el('p',fields.notes));box.append(cell);
  }
@@ -371,7 +377,20 @@ function journalHistory(r){
  for(const n of rows.slice().reverse()){const line=el('div',undefined,'dk-record'),btn=el('button','Open this version');btn.onclick=()=>editJournalDetails(r.id,n.id);line.append(el('p',C.etInput(n.at).replace('T',' ')+' ET'+(n.id===latestDetails(r)?.id?' · displayed version':'')),el('p',n.fields.notes||n.fields.reference||n.fields.thesis||'Journal revision','dk-muted'),btn);box.append(line);}
  return box;
 }
-function tone(v){return ['Bullish','TrendBull','Up','Long'].includes(v)?'dk-good':['Bearish','TrendBear','Down','Short'].includes(v)?'dk-bad':'dk-neutral';}
+// One shared semantic palette for live and historical market-state displays.
+function marketStateTone(value){
+ const v=String(value??'').trim().toLowerCase();
+ if(['bullish','trendbull','bullish trend','trend ↑','trend up','up','long','↑'].includes(v))return 'good';
+ if(['bearish','trendbear','bearish trend','trend ↓','trend down','down','short','↓','no trade'].includes(v))return 'bad';
+ if(['transition','trans.','range','rotational','↔'].includes(v))return 'amber';
+ return 'neutral';
+}
+function tone(v){return 'dk-state-'+marketStateTone(v);}
+function stateFieldTone(label,value){return ['HTF','Regime','Leg','Lean','Pressure','Filter','Underlying direction'].includes(label)?tone(value):'';}
+function appendStateValues(root,parts,separator=' · '){
+ for(const [i,part] of parts.entries()){if(i)root.append(el('span',separator,'dk-state-separator'));const item=el('span',part.text,tone(part.value));item.title=part.title||String(part.value??'Not recorded');root.append(item);}
+ return root;
+}
 function stateLabel(v){return v==='TrendBull'?'Bullish trend':v==='TrendBear'?'Bearish trend':v||'Not set';}
 function planContext(value,live){return value?.retro?.enabled?null:value?.plan?.market||live;}
 function releaseFrozenPlan(value,at){if(!value?.plan)return value;return {...value,plan:null,planHistory:[...(value.planHistory||[]),{...structuredClone(value.plan),unfrozenAt:at}]};}
@@ -647,9 +666,9 @@ function openJournalTrade(r,e){
  head.append(el('h3','Trade '+name.label+' · '+x.side+' · '+x.contract),close);
  journalDialog.replaceChildren(head,el('p',[x.day+' ET',name.account,status.label].filter(Boolean).join(' · '),'dk-muted'));
  const execution=el('section',undefined,'dk-journal-note-block');execution.append(el('h4','Execution details'));
- function facts(root,items){const grid=el('div',undefined,'dk-journal-popup-grid');for(const [label,value,cls,tip] of items){const cell=el('div');cell.append(el('small',label,'dk-muted'),el('strong',value==null||value===''?'—':String(value),cls||''));if(tip)cell.title=tip;grid.append(cell);}root.append(grid);}
+ function facts(root,items){const grid=el('div',undefined,'dk-journal-popup-grid');for(const [label,value,cls,tip] of items){const cell=el('div');cell.append(el('small',label,'dk-muted'),el('strong',value==null||value===''?'—':String(value),cls||stateFieldTone(label,value)));if(tip)cell.title=tip;grid.append(cell);}root.append(grid);}
  facts(execution,[
-  ['Side',x.side,'',x.sideDetail],['Underlying direction',name.direction],['Quantity',x.qty],
+  ['Side',x.side,tone(name.direction),x.sideDetail],['Underlying direction',name.direction],['Quantity',x.qty],
   ['Entry (ET)',journalClock(x.inAt)+(x.sourceVerified?'':'*')],['Exit (ET)',journalClock(x.exit)+(Number.isFinite(x.exit)&&!x.sourceVerified?'*':x.open&&Number.isFinite(x.exit)?'†':'')],['Net P&L',journalMoney(x.net,x.currency,true),x.net>0?'dk-good':x.net<0?'dk-bad':''],
   ['Entry price',journalPrice(x.entryPx)],['Exit price',journalPrice(x.exitPx)],['Account',x.account],
   ...(x.option?[['Option type',x.option.right==='P'?'Put':'Call'],['Strike',x.option.strike],['Expiry',x.option.expiry]]:[])
@@ -694,9 +713,10 @@ function journalThesisInfo(r){
  const direction={Bullish:'↑',Bearish:'↓',Up:'↑',Down:'↓',Long:'↑',Short:'↓',Neutral:'—',Rotational:'↔',Range:'Range',Transition:'Trans.','Trend ↑':'Trend ↑','Trend ↓':'Trend ↓'};
  const short=v=>v==null?'?':direction[v]||String(v);
  const hasState=['HTF','Regime','Leg','Lean','Pressure'].some(k=>values[k]!=null);
- const summary=hasState?['HTF '+short(values.HTF),short(values.Regime),'Leg '+short(values.Leg),'Lean '+short(values.Lean),'P '+short(values.Pressure),...(values.Filter==='NO TRADE'?['NO TRADE']:[])].join(' · '):'—';
+ const parts=hasState?[['HTF','HTF '],['Regime',''],['Leg','Leg '],['Lean','Lean '],['Pressure','P '],...(values.Filter==='NO TRADE'?[['Filter','']]:[])].map(([label,prefix])=>({text:prefix+short(values[label]),value:values[label],title:label+': '+(values[label]??'Unknown')})):[];
+ const summary=hasState?parts.map(p=>p.text).join(' · '):'—';
  const timing=t.basis==='frozen_before_reported_entry'?'Frozen before entry':t.basis==='recorded_before_reported_entry'?'Recorded before reported entry':retrospective?'Retrospective':t.basis==='no_journal'?'No original journal':'Timing not verified / late';
- return {group,strategy,display:known?strategy+(retrospective?' (retro)':''):'—',regime:values.Regime||'Unknown',summary,hasState,timing,preEntry:t.basis==='frozen_before_reported_entry'||t.basis==='recorded_before_reported_entry',detail:[timing,...(t.states||[]).map(x=>x.label+': '+(x.value??'Unknown'))].join(' · ')};
+ return {group,strategy,display:known?strategy+(retrospective?' (retro)':''):'—',regime:values.Regime||'Unknown',summary,parts,hasState,timing,preEntry:t.basis==='frozen_before_reported_entry'||t.basis==='recorded_before_reported_entry',detail:[timing,...(t.states||[]).map(x=>x.label+': '+(x.value??'Unknown'))].join(' · ')};
 }
 function journalRowInfo(x){
  const {r,e}=x,n=journalTitle(r,e),t=e?.trade||r.brokerMatch?.trade||null,f=currentDetails(r),thesis=journalThesisInfo(r),status=journalStatus(r,e);
@@ -732,7 +752,7 @@ function journalTable(host,rows,{daily=false}={}){
   if(!daily)cell(x.day,'dk-journal-muted');
   const tradeCell=cell(undefined),link=el('button',name.label,'dk-journal-link');link.type='button';link.setAttribute('aria-label','Open trade '+name.label+' notes');link.onclick=()=>openJournalTrade(r,e);
   const statusText=(status.label==='Manual · unmatched'?'Manual':status.label)+(x.open?' · open/exit missing':'');tradeCell.append(link,el('span','('+statusText.toLowerCase()+')','dk-trade-status'));
-  cell(x.side,x.name.direction==='Long'?'dk-good':x.name.direction==='Short'?'dk-bad':'',x.sideDetail);
+  cell(x.side,tone(x.name.direction),x.sideDetail);
   tr.addEventListener('click',event=>{if(!event.target.closest('button,a,select,input'))openJournalTrade(r,e);});tr.style.cursor='pointer';
   const entry=cell(journalClock(x.inAt)+(!x.sourceVerified?'*':''),'dk-journal-muted',C.etInput(x.inAt).replace('T',' ')+' ET'+(!x.sourceVerified?' · decision or reported time; not broker verified':''));
   cell(journalClock(x.exit)+(Number.isFinite(x.exit)&&!x.sourceVerified?'*':x.open&&Number.isFinite(x.exit)?'†':''),'dk-journal-muted',Number.isFinite(x.exit)?C.etInput(x.exit).replace('T',' ')+' ET'+(!x.sourceVerified?' · unverified':x.open?' · last recorded exit, not confirmed closed':''):'Exit unavailable');
@@ -742,7 +762,8 @@ function journalTable(host,rows,{daily=false}={}){
   if(!daily){cell(journalPrice(x.entryPx),'dk-journal-num',x.sourceVerified?'Broker entry price':'Manual or unavailable');cell(journalPrice(x.exitPx),'dk-journal-num','Broker average exit price, if available');}
   cell(journalMoney(x.net,x.currency,true),'dk-journal-num '+(x.net>0?'dk-good':x.net<0?'dk-bad':'dk-journal-muted'),x.closed?'Closed broker execution; net as imported':'Unknown / ineligible; not breakeven');
   cell(thesis.display,'',thesis.timing);
-  cell(thesis.summary+(thesis.hasState&&!thesis.preEntry?' *':''),'dk-market-compact',thesis.detail);
+  const stateCell=cell(undefined,'dk-market-compact',thesis.detail);
+  if(thesis.hasState){appendStateValues(stateCell,thesis.parts);if(!thesis.preEntry)stateCell.append(el('span',' *','dk-state-neutral'));}else stateCell.append(el('span','—','dk-state-neutral'));
   const actions=cell(undefined,'dk-journal-actions-cell'),notes=el('button','Notes','dk-journal-link'),replay=el('button','▶','dk-journal-replay');notes.type=replay.type='button';notes.onclick=()=>openJournalTrade(r,e);replay.title='Replay at entry';replay.setAttribute('aria-label','Replay trade '+name.label+' at entry');replay.onclick=()=>show('replay',{day:replayDateOf(r),id:r.id});actions.append(notes,replay);body.append(tr);
  }
  table.append(head,body);wrap.append(table);host.append(wrap);
@@ -1061,7 +1082,7 @@ panels.replay.innerHTML="<section id=\"dkReplayWorkspace\" class=\"dk-card\"><di
   node(head,strategy,{hero:true,tone:heroTone,icon:dir==='Long'?'↑':dir==='Short'?'↓':'◇',full:strategy+' | '+basis+(inferred?' | Inferred strategy':'')});
   if(t.basis!=='no_journal'){
    const stateSymbols={Bullish:'↑',Bearish:'↓','Trend ↑':'↑','Trend ↓':'↓',Up:'↑',Down:'↓',Long:'↑',Short:'↓',Neutral:'↔',Range:'↔',Rotational:'↔',Transition:'⇄'};
-   const stateTone=v=>['Bullish','Trend ↑','Up','Long'].includes(v)?'good':['Bearish','Trend ↓','Down','Short'].includes(v)?'bad':['Transition','Range','Rotational'].includes(v)?'amber':'neutral';
+   const stateTone=marketStateTone;
    const stateNode=state=>{const name=state.label,value=state.value;node(name,value,{icon:stateSymbols[value]||(value==='NO TRADE'?'×':'·'),tone:value==='NO TRADE'?'bad':stateTone(value)});};
    const tags=R.reviewTags(r);if(tags.length){const mismatches=tags.filter(x=>x.status==='disagreement'),text=mismatches.length?[...new Set(mismatches.map(x=>x.tag==='thesis_mismatch'?'Thesis':x.tag==='market_state_mismatch'?'State':x.dimension))].join(' / ')+' mismatch':'Ambiguous / insufficient';node('Independent review',text,{icon:'!',tone:mismatches.length?'amber':'neutral',full:tags.map(x=>x.dimension+': '+x.status+' — '+x.explanation).join('\n')});}
    const regime=t.states.find(x=>x.label==='Regime');if(regime)stateNode(regime);
@@ -1073,7 +1094,7 @@ panels.replay.innerHTML="<section id=\"dkReplayWorkspace\" class=\"dk-card\"><di
   const notes=el('button','⋯');notes.type='button';notes.title='View original notes and evidence';notes.setAttribute('aria-label','View original notes and evidence');notes.onclick=()=>{
    const header=el('div',undefined,'dk-head'),close=el('button','✕');close.type='button';close.setAttribute('aria-label','Close trade details');close.onclick=()=>ideaDialog.close();header.append(el('h3',label+' · '+dir+' · '+strategy),close);
    const grid=el('div',undefined,'dk-idea-details-grid'),cells=[...t.states.map(x=>[x.label,x.value]),['Selected strategy',t.strategy],['Expected move',f.expectedMove],['Entry basis',f.entryBasis],['Location',f.location],['Reference',f.reference],['Failing side / original effort',R.effortDescription(f.effort)],['Failure scope',f.effortScope],['SPX',C.spxSummary(f)],['Room',f.room],['Invalidation',f.invalidation],['Confluence',f.confluence?.join(', ')],...(gexWallLabel(f)?[['GEX wall',gexWallLabel(f)]]:[])];
-   for(const [name,value] of cells){const cell=el('div');cell.append(el('small',name),el('strong',value||'Not recorded'));grid.append(cell);}
+   for(const [name,value] of cells){const cell=el('div');cell.append(el('small',name),el('strong',value||'Not recorded',stateFieldTone(name,value)));grid.append(cell);}
    ideaDialog.replaceChildren(header,el('p',basis+(inferred?' · Inferred strategy':''),'dk-muted'),grid,el('p',t.summary),el('h3','Original notes'),el('p',t.notes||'No original freestyle notes.'),el('p',t.warning||'Original reasoning unavailable.','dk-muted'));
    appendAdditionalTradeNotes(ideaDialog,r,t);
    for(const n of reviews){const d=el('details');d.append(el('summary','Independent review · '+C.etInput(n.at).replace('T',' ')+' ET'),el('p',n.text));if(n.review.findings?.length){for(const f of n.review.findings)d.append(el('p',f.dimension+' · '+f.status+(f.assessment?' · '+f.assessment:'')+'\n'+f.explanation));}ideaDialog.append(d);}
