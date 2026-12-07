@@ -108,9 +108,9 @@ async function syncCandles(user){
 let lastCandleSync=0,candleRequested=true,changeCounter=0,savedCounter=0,lastCandleStatus='';
 async function sync(){
  clearTimeout(scheduled);
- if(busy){rerun=true;return;}
- if(!api||!client||!sessionUser){setStatus('Local only • sign in to sync');return;}
- if(!navigator.onLine){setStatus('Offline • saved on this device');return;}
+ if(busy){rerun=true;return {complete:false,reason:'Sync already running'};}
+ if(!api||!client||!sessionUser){setStatus('Local only • sign in to sync');return {complete:false,reason:'Not signed in'};}
+ if(!navigator.onLine){setStatus('Offline • saved on this device');return {complete:false,reason:'Offline'};}
  busy=true;const user=sessionUser;
  try{
   requireOwner(user);const localOk=api.flushLocal?.()!==false,saving=changeCounter;setStatus('Syncing • local copies retained');let journalError=null;
@@ -135,7 +135,9 @@ async function sync(){
   else if(!localOk)setStatus('Local draft checkpoint incomplete • existing copies retained'+candleStatus);
   else if(journalError)setStatus('Journal sync incomplete • local copy retained • '+journalError+candleStatus);
   else setStatus('Cloud synced '+syncedAt.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' • '+api.get().records.length+' records'+(conflicts?' • '+conflicts+' preserved conflict version(s) in Settings':'')+candleStatus);
- }catch(e){if(sessionUser===user)setStatus('Sync incomplete • local copy retained • '+(e.message||String(e)));}
+  const complete=localOk&&!journalError&&changeCounter===saving&&(!api.getCandles||candleStatus===' • Candles synced');
+  return {complete,reason:complete?'Journal and candles synchronized':journalError||(!localOk?'Local draft checkpoint incomplete':changeCounter!==saving?'More local changes pending':candleStatus||'Candle synchronization not confirmed'),at:complete?new Date().toISOString():null};
+ }catch(e){if(sessionUser===user)setStatus('Sync incomplete • local copy retained • '+(e.message||String(e)));return {complete:false,reason:e.message||String(e)};}
  finally{busy=false;if(rerun){rerun=false;queueSync(450);}}
 }
 function queueSync(delay=650){clearTimeout(scheduled);scheduled=setTimeout(sync,delay);}
@@ -151,5 +153,6 @@ async function init(a){api=a;const section=document.createElement('section');sec
  try{await connect();const {data,error}=await client.auth.getSession();if(error)throw error;await acceptSession(data.session);}catch(e){setStatus('Cloud unavailable • local records retained • '+e.message);}
 }
 async function dictationToken(){if(!client||!sessionUser)throw Error('Sign in to Cloud sync to use AI dictation.');const {data,error}=await client.auth.getSession();if(error||!data.session?.access_token||data.session.user?.id!==sessionUser)throw Error('Your cloud session has expired. Sign in again.');return data.session.access_token;}
-window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken};
+async function syncForBackup(){candleRequested=true;return await sync();}
+window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken,syncForBackup};
 })();
