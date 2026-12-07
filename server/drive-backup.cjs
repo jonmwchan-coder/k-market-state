@@ -46,7 +46,7 @@ async function owner(c,req){
 async function db(c,table,params={},opts={}){
  const h={apikey:c.db,'Content-Type':'application/json',...(opts.headers||{})};if(opts.prefer)h.Prefer=opts.prefer;
  const r=await request(SUPABASE+'/rest/v1/'+table+'?'+qs(params),{method:opts.method||'GET',headers:h,body:opts.body===undefined?undefined:JSON.stringify(opts.body),timeout:opts.timeout||20000},'Backup database');
- return r.status===204?[]:await r.json();
+ const body=await r.text();return body?JSON.parse(body):[];
 }
 async function connection(c,id){
  const rows=await db(c,CONN,{select:'*',user_id:'eq.'+id,limit:1});return rows[0]||null;
@@ -83,6 +83,9 @@ async function folderFor(token,previous){
 }
 async function finishConnection(c,s,code){
  if(typeof code!=='string'||!code||code.length>4096)throw fail('Google authorization code missing.');
+ // Revalidate the owner's identity at callback time, not just at authorization start.
+ const admin=await request(SUPABASE+'/auth/v1/admin/users/'+encodeURIComponent(s.id),{headers:{apikey:c.db}},'Backup owner verification');
+ const current=await admin.json();if(current.id!==s.id||current.email?.trim().toLowerCase()!==c.allowed||!current.email_confirmed_at)throw fail('Backup account is no longer authorized.',403);
  const t=await tokenRequest(c,{code,code_verifier:s.verifier,redirect_uri:c.redirect,grant_type:'authorization_code'});
  if(!t.refresh_token||!String(t.scope||'').split(' ').includes(SCOPE))throw fail('Google did not grant persistent drive.file access. Reconnect and approve access.',400);
  const info=await google(t.access_token,'about',{fields:'user(permissionId,emailAddress)'}),g=info.user;
@@ -157,6 +160,8 @@ async function runBackup(c,conn,mode){
  const ownLease={user_id:'eq.'+conn.user_id,lease_id:'eq.'+id};
  try{
   await db(c,RUNS,{}, {method:'POST',prefer:'return=minimal',body:{id,user_id:conn.user_id,folder_id:conn.folder_id,started_at:started,mode,status:'running'}});inserted=true;
+  const admin=await request(SUPABASE+'/auth/v1/admin/users/'+encodeURIComponent(conn.user_id),{headers:{apikey:c.db}},'Backup owner verification');
+  const current=await admin.json();if(current.id!==conn.user_id||current.email?.trim().toLowerCase()!==c.allowed||!current.email_confirmed_at)throw fail('Backup account is no longer authorized.',403);
   const refresh=unseal(c,conn.encrypted_refresh,'refresh-token',conn.user_id),t=await tokenRequest(c,{refresh_token:refresh,grant_type:'refresh_token'});
   const [events,chunks]=await Promise.all([collect(c,conn.user_id,'trade_lab_events','event_id','received_at',started,'events',100),collect(c,conn.user_id,'trade_lab_candle_chunks','chunk_id','created_at',started,'candles',8)]);
   const archive=buildArchive(conn.user_id,started,events,chunks),uploaded=await upload(t.access_token,archive,conn.folder_id);
@@ -174,9 +179,10 @@ async function runBackup(c,conn,mode){
 async function publicStatus(c,u){
  const x=await connection(c,u.id);
  if(!x)return {configured:true,connected:false,schedule:'Nightly, 04:00 UTC'};
- const history=await db(c,RUNS,{user_id:'eq.'+u.id,select:'id,folder_id,started_at,finished_at,mode,status,file_id,file_name,bytes,event_count,chunk_count,sha256,error',order:'started_at.desc',limit:50});
- const lastAuto=history.find(r=>r.mode==='automatic'&&r.status==='verified'&&r.folder_id===x.folder_id);
- const latest=history.find(r=>r.folder_id===x.folder_id&&r.status==='verified');
+ const fields='id,folder_id,started_at,finished_at,mode,status,file_id,file_name,bytes,event_count,chunk_count,sha256,error';
+ const common={user_id:'eq.'+u.id,folder_id:'eq.'+x.folder_id,select:fields};
+ const [history,automatic,verified]=await Promise.all([db(c,RUNS,{...common,order:'started_at.desc',limit:50}),db(c,RUNS,{...common,mode:'eq.automatic',status:'eq.verified',order:'finished_at.desc',limit:1}),db(c,RUNS,{...common,status:'eq.verified',order:'finished_at.desc',limit:1})]);
+ const lastAuto=automatic[0],latest=verified[0];
  return {configured:true,connected:true,googleEmail:x.google_email,folderId:x.folder_id,connectedAt:x.connected_at,lastSuccess:latest?.finished_at||null,lastAutomatic:lastAuto?.finished_at||null,lastAttempt:x.last_attempt_at,lastError:x.last_error,running:!!x.lease_until&&Date.parse(x.lease_until)>Date.now(),schedule:'Nightly, 04:00 UTC',history};
 }
 async function handle(action,req,res){
