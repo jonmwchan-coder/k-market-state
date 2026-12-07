@@ -173,7 +173,7 @@ function relation(state,direction){
 
 function labelNumber(label){if(!/^[A-Z]+$/.test(label||''))return 0;let n=0;for(const c of label)n=n*26+c.charCodeAt(0)-64;return n;}
 function letterLabel(n){let out='';while(n>0){n--;out=String.fromCharCode(65+n%26)+out;n=Math.floor(n/26);}return out;}
-function nextLabel(records,day,status){const rows=records.filter(r=>r.calendarDate===day&&r.status===status);if(status==='live'){const max=Math.max(0,...rows.map(r=>labelNumber(r.fields?.label)),rows.length);return letterLabel(max+1);}const prefix=status==='missed'?'M':'C';const max=Math.max(0,rows.length,...rows.map(r=>{const v=r.fields?.label||'';return v.startsWith(prefix)&&/^\d+$/.test(v.slice(1))?Number(v.slice(1)):0;}));return prefix+(max+1);}
+function nextLabel(records,day,status){const rows=records.filter(r=>r.calendarDate===day&&r.status===status);if(status==='live'){const max=Math.max(0,...rows.map(r=>labelNumber(r.fields?.label)),rows.length);return letterLabel(max+1);}const prefix=status==='missed'?'M':status==='unfilled'?'U':'C';const max=Math.max(0,rows.length,...rows.map(r=>{const v=r.fields?.label||'';return v.startsWith(prefix)&&/^\d+$/.test(v.slice(1))?Number(v.slice(1)):0;}));return prefix+(max+1);}
 function newest(events){return [...events].sort((a,b)=>a.recordedAt-b.recordedAt||a.id.localeCompare(b.id)).at(-1)||null;}
 function isRemoved(recordId,events){return newest((events||[]).filter(e=>e.recordId===recordId))?.removed===true;}
 function noteHeads(events,day){const rows=(events||[]).filter(e=>e.day===day),parents=new Set(rows.flatMap(e=>e.parents||[]));return rows.filter(e=>!parents.has(e.id)).sort((a,b)=>a.recordedAt-b.recordedAt||a.id.localeCompare(b.id));}
