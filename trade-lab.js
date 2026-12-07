@@ -523,7 +523,7 @@ function capture(status){
  draft.fields=readFields();if(!saveDraft()||!checkpointDraft(draft,'before_'+status))return;
   const rec={id:uid(),recordedAt:now,calendarDate:day,status,fields,plan:retro?null:draft.plan||null,...(!retro&&draft.planHistory?.length?{planHistory:structuredClone(draft.planHistory)}:{}),marketAtRecord:market,gateAtRecord:retro?null:gate(fields,market),notes:[],fills:null,provenance:retro?'retrospective user observation; not contemporaneous': 'user observation; execution not broker-verified',...(retro?{retrospective:true,reportedEntryAt}:{}),...(match?{brokerMatch:match}:{})};
  if(!persist({...store,records:[...store.records,rec]}))return;
- const receipt=receiptForRecord(rec);showCaptureReceipt(receipt.title,receipt.detail);tell('dkJStatus',receipt.title+' · '+receipt.detail);
+ clearSavedJournalEdit();const receipt=receiptForRecord(rec);showCaptureReceipt(receipt.title,receipt.detail);tell('dkJStatus',receipt.title+' · '+receipt.detail);
  try{rememberAction({recordId:rec.id,before:true,after:false});}catch(e){console.warn('Undo state not saved',e);}draft={};if(!saveDraft()){const warning='Record saved, but draft reset failed. Do not submit again; recover or clear the draft after storage is available.';tell('dkJStatus',warning);showCaptureReceipt(receipt.title,warning,'warning');return;}loadDraft();$('dkRetroPanel').open=false;refreshSnapshot();switchOrderDay(rec.calendarDate);refreshRecords();refreshBroker();tell('dkJStatus',receipt.title+' · '+receipt.detail);
 }
 $('dkSubmit').onclick=()=>capture('live');$('dkMiss').onclick=()=>capture('missed');$('dkUnfilled').onclick=()=>capture('unfilled');$('dkCancel').onclick=()=>capture('cancelled');
