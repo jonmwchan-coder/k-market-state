@@ -209,10 +209,10 @@ function validateRelevantRange(fields){
  if(lower===null)return {ok:false,field:'rangeLower',message:'Lower Bound (LB) is missing.'};
  if(!Number.isFinite(upper))return {ok:false,field:'rangeUpper',message:'Upper Bound (UB) must be a positive price (e.g. 28,500.25).'};
  if(!Number.isFinite(lower))return {ok:false,field:'rangeLower',message:'Lower Bound (LB) must be a positive price (e.g. 28,450.00).'};
- if(upper<=lower)return {ok:false,field:'rangeUpper',message:'Upper Bound (UB) must be greater than Lower Bound (LB).'};
+ if(upper===lower)return {ok:false,field:'rangeUpper',message:'Upper Bound (UB) and Lower Bound (LB) cannot be equal.'};
  const symbol=underlyingSymbol(fields?.rangeSymbol||'NQ');
  if(!symbol)return {ok:false,field:'rangeSymbol',message:'Select a valid instrument for the range.'};
- return {ok:true,range:{symbol,upper,lower}};
+ return {ok:true,swapped:upper<lower,range:{symbol,upper:Math.max(upper,lower),lower:Math.min(upper,lower)}};
 }
 function normalizeRelevantRange(fields){const result=validateRelevantRange(fields);if(!result.ok||!result.range)return {...fields};const {symbol,upper,lower}=result.range;return {...fields,rangeSymbol:symbol,rangeUpper:String(upper),rangeLower:String(lower)};}
 // Latest same-day user-entered range; never use retrospective edits to set live defaults.
