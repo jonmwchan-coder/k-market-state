@@ -143,7 +143,8 @@ layout.textContent+=`
 .dk-journal-chart{display:block;width:100%;height:155px;margin:6px 0;background:#100d17;border-radius:8px}
 @media(max-width:650px){#dk-dailyJournal .dk-card{padding:10px}.dk-journal-table td{height:34px;padding:3px 6px}.dk-journal-table th{padding:6px}.dk-journal-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `;
-const journalDialog=el('dialog',undefined,'dk-modal');journalDialog.id='dkJournalTradeDialog';journalDialog.setAttribute('aria-label','Trade notes');panels.dailyJournal.append(journalDialog);
+const journalDialog=el('dialog',undefined,'dk-modal');journalDialog.id='dkJournalTradeDialog';journalDialog.setAttribute('aria-label','Trade details');panels.dailyJournal.append(journalDialog);
+layout.textContent+='#dkJournalTradeDialog{width:min(640px,calc(100% - 24px))}#dkJournalTradeDialog .dk-journal-popup-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 10px;margin:9px 0}.dk-journal-popup-grid>div{min-width:0;padding:5px 0;border-bottom:1px solid #352a43}.dk-journal-popup-grid small,.dk-journal-popup-grid strong{display:block;overflow-wrap:anywhere}.dk-journal-popup-grid strong{font-size:13px;margin-top:3px}.dk-journal-popup-actions{position:sticky;bottom:0;background:#17121f;padding:9px 0 0;border-top:1px solid #3a2e49;margin-top:12px}@media(max-width:380px){#dkJournalTradeDialog .dk-journal-popup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}';
 const orderDateLabel=el('label','Record date (ET)','dk-field'),orderDate=el('input');orderDate.type='date';orderDate.id='dkOrderDay';orderDate.value=C.etDate();orderDateLabel.append(orderDate);$('dkRecords').before(orderDateLabel);
 orderDate.onchange=()=>{if(!/^\d{4}-\d\d-\d\d$/.test(orderDate.value))orderDate.value=C.etDate();refreshRecords();};
 function switchOrderDay(day){if(/^\d{4}-\d\d-\d\d$/.test(day))orderDate.value=day;refreshRecords();}
@@ -642,17 +643,35 @@ function appendAdditionalTradeNotes(root,r,t){
  for(const n of (r.notes||[]).filter(n=>!['journal_details_revision','manual_exit_time','independent_review'].includes(n.kind)&&typeof n.text==='string'&&n.text.trim()).sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id))))addTradeNoteBlock(root,'Follow-up note',n.text,Number.isFinite(n.at)?C.etInput(n.at).replace('T',' ')+' ET · follow-up, not original entry evidence':'Follow-up · time unknown');
 }
 function openJournalTrade(r,e){
- const name=journalTitle(r,e),status=journalStatus(r,e),t=R.thesis(r),head=el('div',undefined,'dk-head'),close=el('button','✕');close.type='button';close.setAttribute('aria-label','Close trade notes');close.onclick=()=>journalDialog.close();
- head.append(el('h3',name.label+' · '+name.direction+' · '+name.instrument),close);
- journalDialog.replaceChildren(head,el('p',[journalTime(r),name.account,status.label].filter(Boolean).join(' · '),'dk-muted'));
- if(r.rawBroker){journalDialog.append(el('p','Imported execution only. No linked trade notes.','dk-muted'));if(e?.status==='suggested'||e?.status==='ambiguous'||e?.status==='conflict')journalDialog.append(el('p','Review proposed or conflicting links in Settings. No match is confirmed automatically.','dk-muted'));}
- else{
+ const x=journalRowInfo({r,e}),name=x.name,status=x.status,t=R.thesis(r),f=t.originalFields||{},head=el('div',undefined,'dk-head'),close=el('button','✕');close.type='button';close.setAttribute('aria-label','Close trade details');close.onclick=()=>journalDialog.close();
+ head.append(el('h3','Trade '+name.label+' · '+x.side+' · '+x.contract),close);
+ journalDialog.replaceChildren(head,el('p',[x.day+' ET',name.account,status.label].filter(Boolean).join(' · '),'dk-muted'));
+ const execution=el('section',undefined,'dk-journal-note-block');execution.append(el('h4','Execution details'));
+ function facts(root,items){const grid=el('div',undefined,'dk-journal-popup-grid');for(const [label,value,cls,tip] of items){const cell=el('div');cell.append(el('small',label,'dk-muted'),el('strong',value==null||value===''?'—':String(value),cls||''));if(tip)cell.title=tip;grid.append(cell);}root.append(grid);}
+ facts(execution,[
+  ['Side',x.side,'',x.sideDetail],['Underlying direction',name.direction],['Quantity',x.qty],
+  ['Entry (ET)',journalClock(x.inAt)+(x.sourceVerified?'':'*')],['Exit (ET)',journalClock(x.exit)+(Number.isFinite(x.exit)&&!x.sourceVerified?'*':x.open&&Number.isFinite(x.exit)?'†':'')],['Net P&L',journalMoney(x.net,x.currency,true),x.net>0?'dk-good':x.net<0?'dk-bad':''],
+  ['Entry price',journalPrice(x.entryPx)],['Exit price',journalPrice(x.exitPx)],['Account',x.account],
+  ...(x.option?[['Option type',x.option.right==='P'?'Put':'Call'],['Strike',x.option.strike],['Expiry',x.option.expiry]]:[])
+ ]);
+ execution.append(el('p',x.sourceVerified?(x.closed?'Closed broker execution; net P&L as imported.':x.open?'Open or missing final exit; † last recorded exit is not confirmed closed.':'Broker execution linked, but closed net P&L is unavailable.'):'* Entry/exit times and prices may be reported or manual, not verified broker fills. Missing fields remain unknown.','dk-muted'));
+ if(x.sideDetail)execution.append(el('p',x.sideDetail,'dk-muted'));
+ journalDialog.append(execution);
+ if(r.rawBroker){
+  journalDialog.append(el('p','Imported execution only. No linked trade notes or saved market state.','dk-muted'));
+  if(e?.status==='suggested'||e?.status==='ambiguous'||e?.status==='conflict')journalDialog.append(el('p','Review proposed or conflicting links in Settings. No match is confirmed automatically.','dk-muted'));
+ }else{
   const basis=t.basis==='frozen_before_reported_entry'?'Frozen plan before entry':t.basis==='retrospective_or_late'?'Retrospective or late — not original pre-entry evidence':t.basis==='frozen_plan_fill_unverified'?'Frozen plan · fill time unverified':t.basis==='recorded_before_reported_entry'?'Recorded before reported entry':t.basis==='at_opportunity_decision'?'Opportunity observation':'Saved entry observation · timing unverified';
+  const context=el('section',undefined,'dk-journal-note-block');context.append(el('h4','Original trade thesis & market state'),el('p',basis,'dk-muted'));
+  facts(context,[['Thesis',t.strategy],...(t.states||[]).map(state=>[state.label,state.value])]);
+  const setup=el('details');setup.append(el('summary','Entry setup & confluence'));
+  facts(setup,[['Location',f.location],['Reference',f.reference],['Entry basis',f.entryBasis],['Expected move',f.expectedMove],['Failing effort',R.effortDescription(f.effort)],['Failure scope',f.effortScope],['SPX',C.spxSummary(f)],['Room',f.room],['Invalidation',f.invalidation],['Confluence',f.confluence?.join(', ')],...(gexWallLabel(f)?[['GEX wall',gexWallLabel(f)]]:[])]);
+  context.append(setup);journalDialog.append(context);
   addTradeNoteBlock(journalDialog,'Original trade notes',t.notes,basis);appendAdditionalTradeNotes(journalDialog,r,t);
  }
- const actions=el('div',undefined,'dk-actions'),replay=el('button','Open in Replay','dk-primary');replay.type='button';replay.onclick=()=>{if(!saveDailyNote())return;journalDialog.close();show('replay',{day:replayDateOf(r),id:r.id});};actions.append(replay);
- if(r.rawBroker&&e?.status==='unlogged'){const add=el('button','Add journal details');add.onclick=()=>{if(!saveDailyNote())return;journalDialog.close();journalBrokerTrade(e.trade);};actions.append(add);}
- else if(!r.rawBroker){const edit=el('button','Edit trade details');edit.onclick=()=>{if(!saveDailyNote())return;journalDialog.close();editJournalDetails(r.id);};actions.append(edit);}
+ const actions=el('div',undefined,'dk-actions dk-journal-popup-actions'),replay=el('button','Open in Replay →','dk-primary');replay.type='button';replay.onclick=()=>{if(!saveDailyNote())return;journalDialog.close();show('replay',{day:replayDateOf(r),id:r.id});};actions.append(replay);
+ if(r.rawBroker&&e?.status==='unlogged'){const add=el('button','Add journal details');add.type='button';add.onclick=()=>{if(!saveDailyNote())return;journalDialog.close();journalBrokerTrade(e.trade);};actions.append(add);}
+ else if(!r.rawBroker){const edit=el('button','Edit trade details');edit.type='button';edit.onclick=()=>{if(!saveDailyNote())return;journalDialog.close();editJournalDetails(r.id);};actions.append(edit);}
  journalDialog.append(actions);journalDialog.showModal();
 }
 // Canonical history: one row per linked record or unlinked broker campaign. No guessed fills.
@@ -688,12 +707,14 @@ function journalRowInfo(x){
  const closed=sourceVerified&&Number.isFinite(t.exitAt)&&Number.isFinite(t.net)&&(t.broker==='Topstep'||t.status==='closed')&&!!currency;
  const round=v=>Math.round((v+Math.sign(v)*Number.EPSILON)*100)/100;
  const net=closed?round(t.net):null,qty=t?.quantity??t?.entryQuantity??null;
- const option=t?.option,contract=option?option.underlying+' '+option.strike+option.right:t?.contract||f.contract||f.instrument||'—';
- const side=option?((t.fills?.[0]?.side==='SELL'?'Sell ':'Buy ')+(option.right==='P'?'Put':'Call')):n.direction;
+ const option=t?.option||C.optionForRecord(r)||C.optionFromText(f.contract),contract=option?option.underlying+' '+option.strike+option.right:t?.contract||f.contract||f.instrument||'—';
+ const isOption=!!option||['0DTE','Options'].includes(t?.instrument||f.instrument),openingSide=t?.fills?.[0]?.side,knownDirection=['Long','Short'].includes(n.direction),right=option?.right==='C'?'CALL':option?.right==='P'?'PUT':null;
+ const side=isOption?(right?(openingSide==='SELL'?'SELL '+right:openingSide==='BUY'?right:right+'*'):(knownDirection?n.direction.toUpperCase()+' bias':'—')):knownDirection?n.direction.toUpperCase():'—';
+ const sideDetail=isOption?(right?(openingSide==='SELL'?'Sold to open':openingSide==='BUY'?'Bought to open':'Opening buy/sell side not verified')+' · '+right+(knownDirection?' · recorded '+n.direction.toLowerCase()+' underlying direction':''):'Call/put and opening buy/sell side unknown; showing recorded underlying direction only'):'Recorded futures direction'+(!t?' · not broker verified':'');
  const exit=t&&Number.isFinite(t.exitAt)?t.exitAt:C.manualExitAt(r)??r.fills?.exits?.at(-1)?.at??null;
  const accountKey=t?.accountLabel||t?.account||f.account||'';
  const inAt=cutoffOf(r);
- return {...x,day:x.day||C.etDate(inAt),name:n,status,thesis,accountKey,account:n.account||'—',contract,option,side,inAt,exit,qty,entryPx:t?.entryPrice??r.fills?.entryPrice??null,exitPx:t?.exitPrice??null,net,currency,closed,open:t?.status==='open_or_missing_exit',sourceVerified,executionId:e?.tradeId||null,instrument:t?.instrument||f.instrument||'Unknown'};
+ return {...x,day:x.day||C.etDate(inAt),name:n,status,thesis,accountKey,account:n.account||'—',contract,option,side,sideDetail,inAt,exit,qty,entryPx:t?.entryPrice??r.fills?.entryPrice??null,exitPx:t?.exitPrice??null,net,currency,closed,open:t?.status==='open_or_missing_exit',sourceVerified,executionId:e?.tradeId||null,instrument:t?.instrument||f.instrument||'Unknown'};
 }
 function journalMoney(value,currency,withCode=false){if(!Number.isFinite(value))return '—';const prefix=value<0?'−':value>0?'+':'';return prefix+'$'+Math.abs(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+(withCode&&currency?' '+currency:'');}
 function journalPrice(v){return Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4}):'—';}
@@ -702,7 +723,7 @@ function journalTable(host,rows,{daily=false}={}){
  host.replaceChildren();
  if(!rows.length){host.append(el('p','No matching saved trade records.','dk-muted'));return;}
  const wrap=el('div',undefined,'dk-journal-table-scroll'),table=el('table',undefined,'dk-journal-table'),head=el('thead'),header=el('tr'),body=el('tbody');
- const headers=[...(!daily?['Date']:[]),'Trade','In (ET)','Out (ET)','Account','Instrument','Side','Qty',...(!daily?['Entry','Exit price']:[]),'Net P&L','Thesis','Market state','Actions'];
+ const headers=[...(!daily?['Date']:[]),'Trade','Side','In (ET)','Out (ET)','Account','Instrument','Qty',...(!daily?['Entry','Exit price']:[]),'Net P&L','Thesis','Market state','Actions'];
  for(const h of headers){const c=el('th',h);c.scope='col';if(['Qty','Entry','Exit price','Net P&L'].includes(h))c.className='dk-journal-num';header.append(c);}
  head.append(header);
  for(const x of rows){
@@ -711,12 +732,12 @@ function journalTable(host,rows,{daily=false}={}){
   if(!daily)cell(x.day,'dk-journal-muted');
   const tradeCell=cell(undefined),link=el('button',name.label,'dk-journal-link');link.type='button';link.setAttribute('aria-label','Open trade '+name.label+' notes');link.onclick=()=>openJournalTrade(r,e);
   const statusText=(status.label==='Manual · unmatched'?'Manual':status.label)+(x.open?' · open/exit missing':'');tradeCell.append(link,el('span','('+statusText.toLowerCase()+')','dk-trade-status'));
+  cell(x.side,x.name.direction==='Long'?'dk-good':x.name.direction==='Short'?'dk-bad':'',x.sideDetail);
   tr.addEventListener('click',event=>{if(!event.target.closest('button,a,select,input'))openJournalTrade(r,e);});tr.style.cursor='pointer';
   const entry=cell(journalClock(x.inAt)+(!x.sourceVerified?'*':''),'dk-journal-muted',C.etInput(x.inAt).replace('T',' ')+' ET'+(!x.sourceVerified?' · decision or reported time; not broker verified':''));
   cell(journalClock(x.exit)+(Number.isFinite(x.exit)&&!x.sourceVerified?'*':x.open&&Number.isFinite(x.exit)?'†':''),'dk-journal-muted',Number.isFinite(x.exit)?C.etInput(x.exit).replace('T',' ')+' ET'+(!x.sourceVerified?' · unverified':x.open?' · last recorded exit, not confirmed closed':''):'Exit unavailable');
   cell(x.account,'dk-journal-muted');
   cell(x.contract,'',x.option?'Expiry: '+x.option.expiry:x.contract);
-  cell(x.side,x.name.direction==='Long'?'dk-good':x.name.direction==='Short'?'dk-bad':'');
   cell(x.qty==null?'—':String(x.qty),'dk-journal-num',x.qty==null?'Quantity unavailable':'Total opening quantity');
   if(!daily){cell(journalPrice(x.entryPx),'dk-journal-num',x.sourceVerified?'Broker entry price':'Manual or unavailable');cell(journalPrice(x.exitPx),'dk-journal-num','Broker average exit price, if available');}
   cell(journalMoney(x.net,x.currency,true),'dk-journal-num '+(x.net>0?'dk-good':x.net<0?'dk-bad':'dk-journal-muted'),x.closed?'Closed broker execution; net as imported':'Unknown / ineligible; not breakeven');
