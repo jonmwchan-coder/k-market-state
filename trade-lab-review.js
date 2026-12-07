@@ -92,7 +92,7 @@ function makeReview(C){
   if(typeof s.noTrade==='boolean')states.push({label:'Filter',value:s.noTrade?'NO TRADE':'CHOP / not blocked'});
   const effort=effortDescription(f.effort);
   const location=[f.location,f.reference].filter(Boolean).join(' · ');
-  const spx=f.spx?'SPX: '+f.spx:null;
+  const spxText=C.spxSummary(f),spx=spxText?'SPX: '+spxText:null;
   const context=s.regime==='TrendBull'?'Bullish trend':s.regime==='TrendBear'?'Bearish trend':s.regime||null;
   const steps=[context,location||null,effort,f.effortScope?'Scope: '+f.effortScope:null,f.entryBasis?'Entry: '+f.entryBasis:null,spx,dir?dir+' idea':null,f.expectedMove?'Expected: '+f.expectedMove:null].filter(Boolean);
   const facts=[f.expectedMove?'Expected: '+f.expectedMove:null,f.room?'Room: '+f.room:null,f.entryBasis?'Entry: '+f.entryBasis:null,f.invalidation?'Invalidation: '+f.invalidation:null,Array.isArray(f.confluence)&&f.confluence.length?'Confluence: '+f.confluence.join(', '):null,Array.isArray(f.confluence)&&f.confluence.includes('GEX')&&f.gexWallPrice&&Number.isFinite(Number(f.gexWallPrice))&&Number(f.gexWallPrice)>0?'GEX wall (user recorded): '+(f.gexWallSymbol||'SPX')+' '+f.gexWallPrice:null].filter(Boolean);
