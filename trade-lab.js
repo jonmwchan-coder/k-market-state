@@ -8,9 +8,10 @@ const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random()
 const snapshot=()=>({at:Date.now(),...window.dkMarketStateSnapshot()});
 const initial={schema:'dk-trade-lab-v1',records:[],states:[],levels:[]};
 let store,draft={},datasets=[],dbPromise,levelPreview=[],cursor=null,playing=null,chartLoader=null;
-let storageFault=false;
+let storageFault=false,restoreInProgress=false;
 try{const value=JSON.parse(localStorage.getItem(K)||'null');store=value?.schema===initial.schema?value:structuredClone(initial);draft=JSON.parse(localStorage.getItem(DRAFT)||'{}');}catch(e){store=structuredClone(initial);storageFault=true;}
 function persist(next,fromCloud=false){
+ if(restoreInProgress)return false;
  try{
   const disk=JSON.parse(localStorage.getItem(K)||'null');
   if(disk?.schema===initial.schema){
@@ -22,6 +23,7 @@ function persist(next,fromCloud=false){
  }catch(e){alert('Could not save. Device storage is full or unavailable. Export your existing data before retrying.');return false;}
 }
 function saveDraft(){
+ if(restoreInProgress)return false;
  try{
   const previous=JSON.parse(localStorage.getItem(DRAFT)||'{}');
   if(meaningfulCapture(draft)&&!draft.handoffId)draft.handoffId=uid();
@@ -155,7 +157,7 @@ const orderDateLabel=el('label','Record date (ET)','dk-field'),orderDate=el('inp
 orderDate.onchange=()=>{if(!/^\d{4}-\d\d-\d\d$/.test(orderDate.value))orderDate.value=C.etDate();refreshRecords();};
 function switchOrderDay(day){if(/^\d{4}-\d\d-\d\d$/.test(day))orderDate.value=day;refreshRecords();}
 layout.textContent+='.dk-journal-date-row{grid-template-columns:auto minmax(120px,1fr) auto auto;align-items:end;gap:6px}.dk-journal-date-row button{min-width:40px;padding:7px 10px}.dk-journal-trade-rows{display:grid;gap:6px;margin:10px 0}.dk-panel .dk-journal-trade{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:7px;align-items:center;text-align:left;width:100%;background:#191520;border:1px solid #3a2e49;padding:10px 12px;border-radius:10px}.dk-journal-trade strong,.dk-journal-trade small{display:block;overflow-wrap:anywhere}.dk-journal-trade small{font-size:12px;margin-top:3px}.dk-journal-trade .dk-journal-state{font-size:11px;color:#b8aec7;text-align:right;max-width:112px}.dk-journal-trade[data-tone=good] .dk-journal-state{color:#86efac}.dk-journal-trade[data-tone=warn] .dk-journal-state{color:#fbbf24}.dk-journal-chevron{color:#a78bfa}.dk-journal-note-text{white-space:pre-wrap;overflow-wrap:anywhere}.dk-journal-note-block{padding:10px;border:1px solid #3a2e49;border-radius:10px;margin:9px 0}.dk-journal-note-block p{margin:6px 0 0}.dk-journal-note-block h4{margin:0;font-size:13px;color:#d9ceef}#dkJournalTradeDialog h3{margin:0}#dkJournalOtherRecords{margin-top:12px}@media(max-width:420px){.dk-journal-date-row{grid-template-columns:auto minmax(0,1fr) auto auto}.dk-journal-date-row button{min-width:34px;padding:6px}.dk-journal-trade .dk-journal-state{max-width:85px}}';
-panels.settings.innerHTML='<details id="dkSyncConflicts" class="dk-card" hidden><summary id="dkSyncConflictSummary">Preserved sync versions</summary><p class="dk-muted">Conflicting immutable records are never silently replaced. All variants remain in your account or local backup. Export the versions for reconciliation.</p><div id="dkSyncConflictList" class="dk-list"></div><button id="dkExportConflicts" type="button">Export conflicting versions</button></details><section class="dk-card"><h2>Trading accounts</h2><div id="dkAccountList" class="dk-list"></div><div class="dk-form"><label>Account label<input id="dkNewAccount" placeholder="New account name"></label><label>Broker<select id="dkNewBroker"><option>Topstep</option><option>IBKR</option></select></label></div><button id="dkAccountAdd" style="margin-top:10px">Add account</button><p id="dkAccountStatus" class="dk-status"></p></section><section class="dk-card"><h2>Daily review &amp; backup</h2><label class="dk-field">Export / reconciliation date (ET)<input id="dkDay" type="date"></label><div class="dk-actions" style="margin-top:12px"><button id="dkExport" class="dk-primary">Export daily review</button><button id="dkShare">Share daily review</button><button id="dkBackup">Export all history</button></div><label class="dk-field" style="margin-top:12px">Import daily JSON backup<input id="dkImport" type="file" accept=".json,application/json"></label><p id="dkExportStatus" class="dk-status"></p><p class="dk-muted">Daily export includes your journal, original observations, broker fills, account labels, levels and audit history. Attach market CSVs separately for independent review.</p></section>';
+panels.settings.innerHTML='<details id="dkSyncConflicts" class="dk-card" hidden><summary id="dkSyncConflictSummary">Preserved sync versions</summary><p class="dk-muted">Conflicting immutable records are never silently replaced. All variants remain in your account or local backup. Export the versions for reconciliation.</p><div id="dkSyncConflictList" class="dk-list"></div><button id="dkExportConflicts" type="button">Export conflicting versions</button></details><section class="dk-card"><h2>Trading accounts</h2><div id="dkAccountList" class="dk-list"></div><div class="dk-form"><label>Account label<input id="dkNewAccount" placeholder="New account name"></label><label>Broker<select id="dkNewBroker"><option>Topstep</option><option>IBKR</option></select></label></div><button id="dkAccountAdd" style="margin-top:10px">Add account</button><p id="dkAccountStatus" class="dk-status"></p></section><section class="dk-card"><h2>Daily review &amp; backup</h2><label class="dk-field">Export / reconciliation date (ET)<input id="dkDay" type="date"></label><div class="dk-actions" style="margin-top:12px"><button id="dkExport" class="dk-primary">Export daily review</button><button id="dkShare">Share daily review</button><button id="dkBackup">Export full backup</button></div><label class="dk-field" style="margin-top:12px">Restore full backup (fresh browser profile)<input id="dkRestoreFull" type="file" accept=".json,application/json"></label><p id="dkFullBackupStatus" class="dk-status" role="status"></p><p class="dk-muted">Full backup includes this device’s complete saved journal, candle datasets, drafts and supported preferences. Sign in and finish syncing first to include remote records. Restore is only enabled in a fresh, signed-out profile; current data is never replaced.</p><label class="dk-field" style="margin-top:12px">Import daily JSON backup<input id="dkImport" type="file" accept=".json,application/json"></label><p id="dkExportStatus" class="dk-status"></p><p class="dk-muted">Daily export includes your journal, original observations, broker fills, account labels, levels and audit history. Attach market CSVs separately for independent review.</p></section>';
 opt($('dkTradeLabel'),[{label:'Unknown',value:'Unknown'},...Array.from({length:26},(_,i)=>String.fromCharCode(65+i))]);
 const quickCapture=new Map(),confluenceButtons=new Map();
 const captureIcons={
@@ -329,7 +331,7 @@ function renderSyncConflicts(){
  const summary=$('dkSyncConflictSummary');summary.textContent=rows.length+' conflicting version(s) retained — inspect / export';
  const list=$('dkSyncConflictList');if(!root.open)return;list.replaceChildren(...rows.map(e=>{const x=el('div',undefined,'dk-record');x.append(el('strong',e.kind+' · '+e.payload.id),el('p',e.reason,'dk-muted'));return x;}));
 }
-function flushLocalHandoff(){const noteOk=saveDailyNote(),draftOk=checkpointDraft(draft);return noteOk!==false&&draftOk!==false;}
+function flushLocalHandoff(){if(restoreInProgress)return true;const noteOk=saveDailyNote(),draftOk=checkpointDraft(draft);return noteOk!==false&&draftOk!==false;}
 function journalBrokerTrade(t){
  const linked=visibleRecords().find(r=>r.brokerMatch?.sourceIds?.some(id=>brokerIds(t).includes(id)));if(linked)return editJournalDetails(linked.id);
  if(!archiveCaptureDraft())return;
@@ -532,6 +534,7 @@ function appendDailyRevision(text,parents,history,action='edit',id=uid()){
  updateNoteControls();renderNoteConflict();renderNoteHistory();return true;
 }
 function saveDailyNote(){
+ if(restoreInProgress)return true;
  clearTimeout(noteTimer);if(!noteDirty)return true;
  const text=$('dkDailyNote').value,base=displayedVersion();
  if(text===dailyNoteText(base)&&noteParents.length<2){noteDirty=false;clearPending();tell('dkNoteStatus',base?'Saved · '+noteDay+' '+C.etInput(base.recordedAt).slice(11,19)+' ET':'No journal saved for '+noteDay);updateNoteControls();return true;}
@@ -928,7 +931,119 @@ function fileFor(data,name){return new File([JSON.stringify(data,null,2)],name,{
 function download(file){const u=URL.createObjectURL(file),a=el('a');a.href=u;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}
 $('dkExport').onclick=async()=>{const b=$('dkExport');b.disabled=true;try{tell('dkExportStatus','Packaging journal, executions and candles…');const p=await sessionPacket();download(fileFor(p,'DK-daily-'+p.calendarDateET+'.json'));tell('dkExportStatus','Daily package exported · '+p.records.length+' records · '+p.candleEvidence.sources.length+' candle sources'+(p.candleEvidence.missingSymbols.length?' · missing: '+p.candleEvidence.missingSymbols.join(', '):'')+'. Upload to ChatGPT.');}catch(e){tell('dkExportStatus',e.message);}finally{b.disabled=false;}};
 $('dkShare').onclick=async()=>{try{const p=await sessionPacket(),f=fileFor(p,'DK-daily-'+p.calendarDateET+'.json');if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],title:'DK daily review'});}catch(e){if(e.name==='AbortError')return;download(f);tell('dkExportStatus','Share unavailable; daily package downloaded instead.');}}else download(f);}catch(e){if(e.name!=='AbortError')tell('dkExportStatus',e.message);}};
-$('dkBackup').onclick=()=>{if(flushLocalHandoff())download(fileFor({...store,activeCaptureDraft:draft,exportedAtUtc:new Date().toISOString()},'DK-full-history-'+C.etDate()+'.json'));};
+// Versioned portable snapshots. Only explicitly named data/preferences are exported, never credentials.
+const FULL_BACKUP_SCHEMA='dk-market-state-full-backup-v2';
+const FULL_BACKUP_PREFS=['dk-market-state-v1','dk-market-state-edit-until-v1','dk-market-state-lock-until-v1','dk-capture-account','dk-broker-account-label','dk-lab-undo-v3','dk-level-tickers-v1','dk-secret-sauce-display-v15',CAPTURE_ARCHIVE];
+function backupPreferences(){
+ const out={};for(const key of FULL_BACKUP_PREFS){const value=localStorage.getItem(key);if(value!==null)out[key]=value;}
+ for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith(NOTE_PENDING_PREFIX)){const value=localStorage.getItem(key);if(value!==null)out[key]=value;}}
+ return out;
+}
+function backupCounts(payload){
+ return {storeArrays:Object.fromEntries(Object.entries(payload.store).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,v.length])),datasets:payload.datasets.length,bars:payload.datasets.reduce((n,d)=>n+d.bars.length,0),pendingDrafts:Object.keys(payload.preferences).filter(k=>k.startsWith(NOTE_PENDING_PREFIX)).length};
+}
+async function backupHash(payload){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),b=>b.toString(16).padStart(2,'0')).join('');}
+function validBackupObject(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
+function validateBackupPayload(p){
+ if(!validBackupObject(p)||!validBackupObject(p.store)||p.store.schema!==initial.schema||!Array.isArray(p.datasets)||!validBackupObject(p.activeCaptureDraft)||!validBackupObject(p.preferences))throw Error('Invalid full backup payload.');
+ for(const k of ['records','states','levels'])if(!Array.isArray(p.store[k]))throw Error('Missing '+k);
+ for(const k of ['records','states','levels','brokerImports','dailyNotes','styles','visibility','accounts','captureDrafts']){
+  const rows=p.store[k];if(rows===undefined)continue;
+  if(!Array.isArray(rows)||rows.some(x=>!validBackupObject(x)||typeof x.id!=='string'||!x.id)||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error('Invalid or duplicate '+k+' record IDs.');
+ }
+ for(const r of p.store.records){if(!validBackupObject(r.fields)||!Array.isArray(r.notes)||!Number.isFinite(r.recordedAt))throw Error('Invalid trade record '+r.id);}
+ for(const r of p.store.dailyNotes||[]){if(typeof r.text!=='string'||!/^\d{4}-\d\d-\d\d$/.test(r.day)||!Array.isArray(r.parents))throw Error('Invalid daily revision '+r.id);}
+ const ids=new Set();
+ for(const d of p.datasets){
+  if(!validBackupObject(d)||typeof d.id!=='string'||!d.id||ids.has(d.id)||typeof d.symbol!=='string'||typeof d.source!=='string'||!Array.isArray(d.bars)||!Array.isArray(d.files||[]))throw Error('Invalid or duplicate candle dataset.');
+  ids.add(d.id);let prev=-Infinity;
+  for(const b of d.bars){if(!validBackupObject(b)||!Number.isSafeInteger(b.time)||b.time<=prev||['open','high','low','close'].some(k=>!Number.isFinite(b[k]))||b.low>Math.min(b.open,b.close)||b.high<Math.max(b.open,b.close)||b.low>b.high||b.volume!=null&&(!Number.isFinite(b.volume)||b.volume<0))throw Error('Invalid OHLCV in '+d.id+' at '+b?.time);prev=b.time;}
+ }
+ for(const [key,value] of Object.entries(p.preferences)){
+  if(typeof value!=='string'||!FULL_BACKUP_PREFS.includes(key)&&!key.startsWith(NOTE_PENDING_PREFIX))throw Error('Unsupported preference in backup: '+key);
+  if(key.startsWith(NOTE_PENDING_PREFIX)){const v=JSON.parse(value);if(!validBackupObject(v)||typeof v.id!=='string'||typeof v.text!=='string'||!Array.isArray(v.parents)||!/^\d{4}-\d\d-\d\d$/.test(v.day))throw Error('Invalid recovery draft.');}
+ }
+ return p;
+}
+async function makeFullBackup(){
+ if(storageFault)throw Error('Original local storage could not be read. Export aborted; inspect the original storage first.');
+ await candleImportQueue;
+ if(!flushLocalHandoff())throw Error('Could not save the journal and active draft. Full backup aborted.');
+ const savedCandles=await getDatasets(); // Do not silently fall back to an incomplete in-memory list.
+ const disk=JSON.parse(localStorage.getItem(K)||'null');
+ if(!disk||disk.schema!==initial.schema)throw Error('Saved journal store is unavailable.');
+ const payload=JSON.parse(JSON.stringify({store:disk,activeCaptureDraft:draft,datasets:savedCandles,preferences:backupPreferences()}));
+ validateBackupPayload(payload);
+ const counts=backupCounts(payload),sha256=await backupHash(payload);
+ return {schema:FULL_BACKUP_SCHEMA,formatVersion:2,exportedAtUtc:new Date().toISOString(),scope:'This device; cloud-only items require completed sync before export',counts,sha256,payload};
+}
+async function readFullBackup(file){
+ const obj=JSON.parse(await file.text());
+ if(obj?.schema!==FULL_BACKUP_SCHEMA||obj.formatVersion!==2||typeof obj.sha256!=='string')throw Error('Not a full v2 backup. Older history-only JSON lacks candles and requires a separate legacy recovery workflow.');
+ const p=validateBackupPayload(obj.payload),counts=backupCounts(p);
+ if(await backupHash(p)!==obj.sha256||JSON.stringify(counts)!==JSON.stringify(obj.counts))throw Error('Backup checksum or manifest does not match. Nothing restored.');
+ return {payload:p,counts,exportedAtUtc:obj.exportedAtUtc};
+}
+function backupHasHistory(value){
+ if(!validBackupObject(value))return false;
+ for(const [k,v] of Object.entries(value)){if(!Array.isArray(v))continue;if(k==='states'){if(v.some(x=>x.type!=='app_open_baseline'))return true;}else if(v.length)return true;}
+ return false;
+}
+function freshRestoreProfile(){
+ // A logged-in or previously linked browser may automatically merge cloud history. Reject it.
+ if(localStorage.getItem('dk-trade-lab-owner-v1'))return false;
+ for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith(NOTE_PENDING_PREFIX)||key?.startsWith('sb-')&&key.includes('auth-token'))return false;}
+ let disk;try{disk=JSON.parse(localStorage.getItem(K)||'null');}catch(e){return false;}
+ return !storageFault&&!noteDirty&&!meaningfulCapture(draft)&&!backupHasHistory(store)&&!backupHasHistory(disk)&&legacyCaptureArchive().length===0;
+}
+async function restoreDatasetSet(rows,remove=false){
+ const database=await db();return new Promise((resolve,reject)=>{
+  const tx=database.transaction('datasets','readwrite'),os=tx.objectStore('datasets'),req=os.count();let failure=null;
+  req.onsuccess=()=>{try{
+   if(!remove&&req.result!==0)throw Error('Existing candle history detected. Use a fresh browser profile.');
+   for(const row of rows)if(remove)os.delete(row.id);else os.add(row);
+  }catch(e){failure=e;tx.abort();}};
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(failure||tx.error||Error('Candle restore failed.'));tx.onabort=()=>reject(failure||tx.error||Error('Candle restore aborted.'));
+ });
+}
+$('dkBackup').onclick=async()=>{
+ const button=$('dkBackup');button.disabled=true;
+ try{
+  tell('dkFullBackupStatus','Preparing full backup including all saved market candles…');
+  const backup=await makeFullBackup(),stamp=backup.exportedAtUtc.replace(/[:.]/g,'-');
+  download(fileFor(backup,'DK-full-backup-'+stamp+'.json'));
+  tell('dkFullBackupStatus','Backup prepared · '+backup.counts.datasets+' datasets · '+backup.counts.bars.toLocaleString()+' bars · '+(backup.counts.storeArrays.records||0)+' trade records · '+(backup.counts.storeArrays.dailyNotes||0)+' journal revisions · SHA-256 included. Confirm the downloaded file is retained.');
+ }catch(e){tell('dkFullBackupStatus','Backup not completed: '+e.message);}finally{button.disabled=false;}
+};
+$('dkRestoreFull').onchange=async e=>{
+ const input=e.target,file=input.files?.[0];if(!file)return;
+ input.disabled=true;let writtenCandles=false,prior=null,rows=[];
+ try{
+  tell('dkFullBackupStatus','Validating full backup…');
+  const result=await readFullBackup(file),p=result.payload;
+  await candleImportQueue;
+  if(!freshRestoreProfile()||(await getDatasets()).length)throw Error('Restore requires a fresh, signed-out browser profile with no existing journal or candle history. No data changed.');
+  if(!confirm('Restore '+(result.counts.storeArrays.records||0)+' trades, '+(result.counts.storeArrays.dailyNotes||0)+' journal revisions and '+result.counts.bars.toLocaleString()+' bars from '+result.exportedAtUtc+'? The recovery copy stays local until you explicitly sign in.'))return;
+  if(!freshRestoreProfile())throw Error('Local history changed during validation; restore cancelled.');
+  restoreInProgress=true;clearTimeout(noteTimer);clearTimeout(draftBackupTimer);
+  const keys=[K,DRAFT,...FULL_BACKUP_PREFS,...Object.keys(p.preferences)];
+  prior=new Map([...new Set(keys)].map(k=>[k,localStorage.getItem(k)]));rows=p.datasets;
+  await restoreDatasetSet(rows);writtenCandles=true;
+  // Save original IDs and data verbatim, rather than reimporting derived broker/candle rows.
+  localStorage.setItem(K,JSON.stringify(p.store));localStorage.setItem(DRAFT,JSON.stringify(p.activeCaptureDraft));
+  for(const key of FULL_BACKUP_PREFS)if(!(key in p.preferences))localStorage.removeItem(key);
+  for(const [key,value] of Object.entries(p.preferences))localStorage.setItem(key,value);
+  const readback={store:JSON.parse(localStorage.getItem(K)),activeCaptureDraft:JSON.parse(localStorage.getItem(DRAFT)),datasets:await getDatasets(),preferences:backupPreferences()};
+  // IndexedDB sorts by primary key, whereas the backup may have another order. Normalize only that order for comparison.
+  const sort=d=>d.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  if(!same(readback.store,p.store)||!same(readback.activeCaptureDraft,p.activeCaptureDraft)||!same(sort(readback.datasets),sort(p.datasets))||Object.keys(readback.preferences).length!==Object.keys(p.preferences).length||Object.entries(p.preferences).some(([k,v])=>readback.preferences[k]!==v))throw Error('Restored data failed read-back verification.');
+  tell('dkFullBackupStatus','Full backup restored and verified locally. Reloading recovery profile…');location.reload();
+ }catch(err){
+  let rollbackError='';
+  if(prior){try{for(const [k,v] of prior){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}if(writtenCandles)await restoreDatasetSet(rows,true);}catch(ex){rollbackError=' Rollback incomplete: '+ex.message+' — retain the source file and use a new recovery profile.';}}
+  restoreInProgress=false;tell('dkFullBackupStatus','Restore not completed: '+err.message+rollbackError);
+ }finally{input.value='';input.disabled=false;}
+};
 $('dkSyncConflicts').addEventListener('toggle',renderSyncConflicts);$('dkExportConflicts').onclick=()=>download(fileFor({schema:'dk-conflict-recovery-v1',conflicts:store.syncConflicts||[],records:store.records,exportedAtUtc:new Date().toISOString()},'DK-conflict-versions-'+C.etDate()+'.json'));
 function mergeUnique(a,b){const m=new Map(a.map(x=>[x.id,x]));for(const x of b){if(!x.id)throw Error('Missing record id');if(m.has(x.id)){const old=m.get(x.id);if(JSON.stringify(old)!==JSON.stringify(x))throw Error('Existing record differs: '+x.id+'. Nothing imported.');}else m.set(x.id,x);}return [...m.values()];}
 $('dkImport').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(d.schema!=='dk-trade-lab-daily-v1'||!Array.isArray(d.records)||!Array.isArray(d.states)||!Array.isArray(d.levels))throw Error('Not a supported daily export.');
