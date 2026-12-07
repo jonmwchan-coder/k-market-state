@@ -166,5 +166,12 @@ async function syncForBackup(){
  }
  return {complete:false,reason:'More local changes pending; finish cloud sync and retry'};
 }
-window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken,syncForBackup};
+async function backupToken(){
+ if(!client||!sessionUser)throw Error('Sign in to Market State Cloud sync first.');
+ const {data,error}=await client.auth.getSession();
+ if(error||!data.session?.access_token||data.session.user?.id!==sessionUser)throw Error('Cloud session expired. Sign in again.');
+ return data.session.access_token;
+}
+function restoreCloudEvents(rows){return mergeEvents({schema:'dk-trade-lab-v1',records:[],states:[],levels:[]},rows);}
+window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken,syncForBackup,backupToken,restoreCloudEvents};
 })();
