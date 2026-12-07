@@ -1058,15 +1058,16 @@ function brokerDay(){return $('dkJournalDay').value;}
 function daySequence(day){const trades=brokerRows().filter(t=>C.etDate(t.entryAt)===day),records=visibleRecords().filter(r=>r.calendarDate===day||r.brokerMatch?.trade?.entryAt&&C.etDate(r.brokerMatch.trade.entryAt)===day),minutes=Math.min(15,Math.max(1,Number($('dkBrokerTolerance')?.value)||3));return window.DKTradeLabBroker.sequence(trades,records,minutes);}
 $('dkBrokerApply').onclick=()=>{try{const day=brokerDay(),plan=daySequence(day),matches=plan.entries.filter(e=>e.status==='suggested');if(!matches.length)return tell('dkBrokerStatus','No unambiguous matches to confirm. Review individual candidates below.');if(!confirm('Confirm '+matches.length+' one-to-one timestamp matches for '+day+'? Original labels and notes remain preserved.'))return;const byId=new Map(matches.map(e=>[e.suggestedRecordId,e])),next=store.records.map(r=>{const e=byId.get(r.id);if(!e)return r;return {...r,brokerMatch:{sourceIds:e.sourceIds,trade:e.trade,linkedAt:Date.now(),source:'broker CSV; user-confirmed timestamp reconciliation'}};});if(persist({...store,records:next})){refreshRecords();refreshBroker();tell('dkBrokerStatus',matches.length+' matches confirmed. Broker-only trades are retained in the chronological sequence.');}}catch(e){tell('dkBrokerStatus',e.message||String(e));}};
 async function shaText(text){const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');}
-async function saveBrokerCSV(file,broker,account,{eastern=false,flatAtStart=false,raw=null}={}){
+async function saveBrokerCSV(file,broker,account,{eastern=false,flatAtStart=false,raw=null,journalDay=null,allowOtherDate=false}={}){
  const B=window.DKTradeLabBroker;if(!B||!file)throw Error('Select an export file');if(!accounts().some(a=>a.key===account&&a.broker===broker))throw Error('Confirm the correct '+broker+' account.');
  const text=raw??await file.text();let items;if(broker==='Topstep')items=B.topstep(text,account);else{if(!eastern)throw Error('Confirm IBKR timestamps are Eastern (ET).');items=B.ibkr(text,'America/New_York');if(new Set(items.map(x=>x.account)).size>1)throw Error('Multiple IBKR source accounts in one CSV. Export separately and assign each account explicitly.');}
  if(!items.length)throw Error('No execution rows found.');const days=[...new Set(items.map(x=>C.etDate(x.entryAt||x.at)))].sort(),id=await shaText(JSON.stringify([broker,broker==='Topstep'?account:null,items.slice().sort((a,b)=>a.id.localeCompare(b.id))])),before=store.brokerImports||[],repeat=before.find(x=>x.id===id);
+ if(journalDay&&dateMismatch(days,journalDay)&&!allowOtherDate)throw Error(mismatchText(days,journalDay));
  if(repeat){if(repeat.accountLabel!==account)throw Error('Identical execution set already assigned to '+repeat.accountLabel+'. Existing import preserved.');return {status:'duplicate',days,rows:items.length};}
  const existing=new Map(before.filter(x=>x.broker===broker).flatMap(x=>x.items.map(t=>[t.id,{item:t,account:x.accountLabel}])));for(const t of items){const old=existing.get(t.id);if(old&&JSON.stringify(old.item)!==JSON.stringify(t))throw Error('Conflicting execution details. Existing import preserved.');if(old&&old.account!==account)throw Error('Execution already assigned to another account. Existing import preserved.');}
  const imp={id,broker,accountLabel:account,filename:file.name,recordedAt:Date.now(),flatAtStart,calendarDates:days,items};if(!persist({...store,brokerImports:[...before,imp]}))throw Error('Could not save broker import.');return {status:'saved',days,rows:items.length};
 }
-$('dkBrokerImport').onclick=async()=>{try{const f=$('dkBrokerFile').files[0],result=await saveBrokerCSV(f,$('dkBrokerType').value,$('dkBrokerAccount').value,{eastern:$('dkBrokerEastern').checked,flatAtStart:$('dkBrokerFlat').checked});refreshRecords();refreshBroker();tell('dkBrokerStatus',(result.status==='duplicate'?'Identical execution set already imported. ':result.rows+' source rows saved. ')+result.days.join(', ')+' ET. The selected journal date is unchanged.');}catch(e){tell('dkBrokerStatus',e.message||String(e));}};
+$('dkBrokerImport').onclick=async()=>{try{const f=$('dkBrokerFile').files[0],result=await saveBrokerCSV(f,$('dkBrokerType').value,$('dkBrokerAccount').value,{eastern:$('dkBrokerEastern').checked,flatAtStart:$('dkBrokerFlat').checked,journalDay:brokerDay()});refreshRecords();refreshBroker();tell('dkBrokerStatus',(result.status==='duplicate'?'Identical execution set already imported. ':result.rows+' source rows saved. ')+result.days.join(', ')+' ET. The selected journal date is unchanged.');}catch(e){tell('dkBrokerStatus',e.message||String(e));}};
 function refreshBroker(){try{const b=window.DKTradeLabBroker;if(!b)return;const sequence=daySequence(brokerDay()),byTrade=new Map(sequence.entries.map(e=>[e.tradeId,e]));$('dkBrokerApply').disabled=!sequence.entries.some(e=>e.status==='suggested');$('dkBrokerApply').textContent='Confirm '+sequence.entries.filter(e=>e.status==='suggested').length+' suggested matches';$('dkSavedImports').replaceChildren(...(store.brokerImports||[]).slice().sort((a,b)=>b.recordedAt-a.recordedAt).map(imp=>{const card=el('article',undefined,'dk-record'),open=el('button','Open date');const dates=(imp.calendarDates||[]).slice().sort();open.disabled=!dates.length;open.onclick=()=>{switchJournalDay(dates.at(-1));refreshBroker();};card.append(el('strong',imp.filename||'Saved CSV'),el('p',C.accountLabel(imp.accountLabel||imp.items?.[0]?.account||imp.broker)+' · '+dates.join(', ')+' · '+(imp.items||[]).length+' source rows','dk-muted'),open);return card;}));const linked=new Set(visibleRecords().flatMap(r=>r.brokerMatch?.sourceIds||[]));const rows=brokerRows().filter(t=>C.etDate(t.entryAt)===brokerDay()),unmatched=rows.filter(t=>!brokerIds(t).some(id=>linked.has(id)));const matches=b.candidates(unmatched,visibleRecords(),Math.min(15,Math.max(1,Number($('dkBrokerTolerance').value)||3)));$('dkBrokerSummary').textContent=rows.length+' broker trades for '+brokerDay()+' · '+(store.brokerImports||[]).length+' saved CSV imports'+(brokerIssues.length?' · '+brokerIssues.length+' import conflicts — inspect below':'');$('dkBrokerIssues').textContent=brokerIssues.join('\n');$('dkBrokerMatches').replaceChildren(...rows.map(t=>{const card=el('article',undefined,'dk-record'),idList=brokerIds(t),used=idList.some(id=>linked.has(id)),entry=byTrade.get(t.id);const replay=el('button','Replay this trade');replay.onclick=()=>{const rec=visibleRecords().find(r=>r.brokerMatch?.sourceIds?.some(id=>idList.includes(id)));$('dkReplayDay').value=C.etDate(t.entryAt);show('replay');$('dkReplayDay').value=C.etDate(t.entryAt);refreshReplayPick();$('dkReplayPick').value=rec?.id||'raw-broker|'+t.id;loadFills();autoSelectDatasets();focusTrade();};card.append(el('strong',(entry?entry.label+' · ':'')+C.accountLabel(t.accountLabel||t.account)+' · '+t.contract+' · '+t.direction+' · '+C.etInput(t.entryAt).replace('T',' ')+' ET'),el('p',used?'Linked'+(entry?.originalLabel&&entry.originalLabel!==entry.label?' · originally '+entry.originalLabel:'')+'.':entry?.status==='suggested'?'Suggested journal '+(entry.originalLabel||'Unknown')+' → '+entry.label+' ('+Math.round(entry.entryDeltaSeconds)+'s entry difference'+(entry.manualExitDeltaSeconds!=null?', '+Math.round(entry.manualExitDeltaSeconds)+'s manual exit difference':'')+').':entry?.status==='ambiguous'?'Multiple plausible matches — confirm manually.':t.uncertainStart?'Starting inventory unverified. Review source executions.':t.status==='open_or_missing_exit'?'Open or missing exit. Not a closed trade.':t.unresolved?'Unresolved fill allocation.':'Imported execution; confirm match or add unjournaled record.','dk-muted'));if(!t.uncertainStart&&!t.unresolved)card.append(replay);if(used){const rec=visibleRecords().find(r=>r.brokerMatch?.sourceIds?.some(id=>idList.includes(id)));if(rec){const edit=el('button','Edit journal details');edit.onclick=()=>editJournalDetails(rec.id);card.append(edit);}}else if(!t.uncertainStart&&!t.unresolved&&entry?.status==='unlogged'){const add=el('button','Add journal details');add.onclick=()=>journalBrokerTrade(t);card.append(add);}if(used||t.uncertainStart||t.unresolved||t.status==='open_or_missing_exit')return card;const pairs=matches.filter(x=>x.tradeId===t.id);const sel=el('select');opt(sel,[{label:'Select journal record',value:''},...pairs.map(x=>({label:label(store.records.find(r=>r.id===x.recordId))+' · '+Math.round(x.entryDeltaSeconds)+'s entry difference'+(x.manualExitDeltaSeconds!=null?' · '+Math.round(x.manualExitDeltaSeconds)+'s manual exit difference':'')+(x.manualExitConflict?' · exit time mismatch — verify':x.uniqueCandidate?' · unique candidate':' · ambiguous'),value:x.recordId}))]);if(entry?.suggestedRecordId)sel.value=entry.suggestedRecordId;const link=el('button','Confirm link'),create=el('button','Add unjournaled trade');link.onclick=()=>{if(!sel.value)return;linkBroker(t,sel.value);};create.onclick=()=>{if(confirm('Create a separate executed record with no invented pre-entry observations?'))linkBroker(t,null);};const actions=el('div',undefined,'dk-actions');actions.append(link,create);card.append(sel,actions);return card;}));}catch(e){tell('dkBrokerStatus',e.message||String(e));}}
 async function linkBroker(t,id){try{const sourceIds=brokerIds(t),already=visibleRecords().some(r=>r.brokerMatch?.sourceIds?.some(x=>sourceIds.includes(x)));if(already)throw Error('Execution already linked.');const link={sourceIds,trade:t,linkedAt:Date.now(),source:'broker CSV; user-confirmed linkage'};let rows;if(id){const old=store.records.find(r=>r.id===id);if(!old||C.isRemoved(old.id,store.visibility)||old.status!=='live'||old.brokerMatch)throw Error('Record not available for linking');rows=store.records.map(r=>r.id===id?{...r,brokerMatch:link}:r);}else{const newId='broker-'+await shaText(JSON.stringify(sourceIds.slice().sort()));if(store.records.some(r=>r.id===newId))throw Error('Already recorded. Restore the removed record from Trade Journal.');rows=[...store.records,{id:newId,recordedAt:Date.now(),calendarDate:C.etDate(t.entryAt),status:'live',fields:{direction:t.direction,instrument:t.instrument,account:t.accountLabel||C.accountKey(t.account),notes:'',label:'',confluence:[],paReferences:[]},plan:null,marketAtRecord:null,notes:[],fills:null,brokerMatch:link,provenance:'broker-imported; no contemporaneous journal observation'}];}if(persist({...store,records:rows})){refreshRecords();refreshBroker();tell('dkBrokerStatus','Execution linked; original journal fields preserved.');}}catch(e){tell('dkBrokerStatus',e.message||String(e));}}
 $('dkBrokerFile').onchange=()=>{if($('dkBrokerFile').files.length)tell('dkBrokerStatus','File selected. '+($('dkBrokerType').value==='Topstep'&&!$('dkBrokerAccount').value.trim()?'Enter your stable account label (e.g. Combine), then press Import CSV.':'Press Import CSV to load the trades.'));};$('dkReplayImported').onclick=()=>show('replay',{day:brokerDay()});$('dkBrokerRefresh').onclick=refreshBroker;
@@ -1139,6 +1140,107 @@ function refreshDailyImports(day=brokerDay()){
  if(!dayData.length)savedHost.append(el('p','No complete candles saved for this date.','dk-muted'));
  renderDailyBatch();
 }
+let dailyBatch=[],dailyBatchBusy=false,dailyPickHint={};
+function chooseDailyFiles(hint={}){if(dailyBatchBusy)return;dailyPickHint=hint;$('dkDailyFiles').click();}
+function dateMismatch(days,day){return !days.includes(day);}
+function mismatchText(days,day){return 'Wrong date: selected '+day+' ET; file contains '+(days.join(', ')||'no detected dates')+' ET.';}
+function dailyItemIssue(item,day=brokerDay()){
+ if(item.error)return item.error;
+ if(item.state==='saved'||item.state==='duplicate')return '';
+ if(item.hint.kind&&item.kind!==item.hint.kind)return 'Wrong file type: expected '+item.hint.kind+', detected '+item.kind+'.';
+ if(item.kind==='candles'){
+  if(item.hint.symbol&&item.detected.symbol!==item.hint.symbol)return 'Wrong instrument: expected '+C.optionLabel(item.hint.symbol)+', detected '+C.optionLabel(item.detected.symbol)+'.';
+  if(item.hint.session&&C.spxSourceSession(item.detected)!==item.hint.session)return 'Wrong SPX source: expected '+(item.hint.session==='cash'?'SP:SPX cash':'SPX500USD / CFD')+'.';
+ }
+ if(dateMismatch(item.days,day)&&item.otherDateApproved!==day)return mismatchText(item.days,day);
+ if(item.kind==='Topstep'||item.kind==='IBKR'){
+  if(!accounts().some(a=>a.key===item.account&&a.broker===item.kind))return 'Choose the correct trading account.';
+  if(item.kind==='IBKR'&&!item.eastern)return 'Confirm IBKR timestamps are Eastern.';
+ }
+ return '';
+}
+function dailyReady(item){return !['saved','duplicate'].includes(item.state)&&!dailyItemIssue(item);}
+function dailyBatchCheckbox(checked,caption,onChange){
+ const label=el('label'),input=el('input');input.type='checkbox';input.checked=checked;input.disabled=dailyBatchBusy;
+ input.onchange=()=>{onChange(input.checked);renderDailyBatch();};label.append(input,document.createTextNode(' '+caption));return label;
+}
+function renderDailyBatch(){
+ const host=$('dkDailyBatch');if(!host)return;host.replaceChildren();
+ for(const item of dailyBatch){
+  const row=el('div',undefined,'dk-record'),head=el('div',undefined,'dk-data-row'),remove=el('button','Remove');
+  remove.type='button';remove.disabled=dailyBatchBusy;remove.onclick=()=>{dailyBatch=dailyBatch.filter(x=>x!==item);renderDailyBatch();};head.append(el('strong',item.file.name,'dk-data-title'),remove);
+  row.append(head,el('small',[item.kind,item.sourceDescription,item.rows?item.rows+' rows':null,item.days.length?item.days.join(', ')+' ET':null].filter(Boolean).join(' · '),'dk-muted'));
+  if(!item.error&&!['saved','duplicate'].includes(item.state)){
+   const controls=el('div',undefined,'dk-batch-options');
+   if(item.kind==='Topstep'||item.kind==='IBKR'){
+    const label=el('label','Account'),select=el('select');opt(select,[{label:'Choose account',value:''},...accounts().filter(a=>a.broker===item.kind).map(a=>({label:a.label,value:a.key}))]);
+    select.value=item.account||'';select.disabled=dailyBatchBusy;select.onchange=()=>{item.account=select.value;renderDailyBatch();};label.append(select);controls.append(label);
+    if(item.kind==='IBKR'){
+     controls.append(dailyBatchCheckbox(!!item.eastern,'Export timestamps are Eastern (ET)',v=>item.eastern=v),dailyBatchCheckbox(!!item.flatAtStart,'No open starting positions in these contracts',v=>item.flatAtStart=v));
+    }
+   }
+   if(dateMismatch(item.days,brokerDay())){
+    controls.append(dailyBatchCheckbox(item.otherDateApproved===brokerDay(),'I intend to import these other dates (not the selected day).',v=>item.otherDateApproved=v?brokerDay():null));
+    if(item.days.length===1){const open=el('button','Open '+item.days[0]);open.type='button';open.disabled=dailyBatchBusy;open.onclick=()=>switchJournalDay(item.days[0]);controls.append(open);}
+   }
+   row.append(controls);
+  }
+  const issue=dailyItemIssue(item),status=item.state==='saved'?'Saved · '+item.result:item.state==='duplicate'?'Already imported · '+item.result:issue||'Ready to import';
+  const notice=el('p',status,'dk-status');notice.style.color=issue?'#fca5a5':'#86efac';row.append(notice);host.append(row);
+ }
+ const ready=dailyBatch.filter(dailyReady).length,blocked=dailyBatch.filter(x=>!['saved','duplicate'].includes(x.state)&&!dailyReady(x)).length;
+ $('dkDailyImportReady').disabled=dailyBatchBusy||!ready;$('dkDailyClearBatch').disabled=dailyBatchBusy;$('dkDailyChooseFiles').disabled=dailyBatchBusy;$('dkDailyFiles').disabled=dailyBatchBusy;
+ $('dkDailyImportReady').textContent='Import '+ready+' confirmed file'+(ready===1?'':'s');
+ if(!dailyBatchBusy)tell('dkDailyBatchStatus',dailyBatch.length?ready+' ready · '+blocked+' blocked · '+dailyBatch.filter(x=>['saved','duplicate'].includes(x.state)).length+' processed':'Choose or drop CSV files to preview before importing.');
+}
+async function stageDailyFiles(files,hint={}){
+ if(dailyBatchBusy||!files.length)return;dailyBatchBusy=true;renderDailyBatch();
+ try{
+  for(const file of files){
+   const item={file,hint:{...hint},kind:'unknown',days:[],state:'pending',account:'',eastern:false,flatAtStart:false};dailyBatch.push(item);tell('dkDailyBatchStatus','Inspecting '+file.name+'…');
+   try{
+    item.raw=await file.text();item.kind=C.csvImportKind(item.raw);
+    if(item.kind==='candles'){
+     const d=detectCandleImport(item.raw,file.name,null);item.detected=d;item.sourceDescription=d.source+' · '+d.frame;
+     item.days=[...new Set(d.parsed.bars.filter(b=>!b.edge).map(b=>C.etDate(b.time*1000)))].sort();item.rows=d.parsed.bars.length;
+     if(!item.days.length)throw Error('No complete candle dates detected.');
+    }else if(item.kind==='Topstep'||item.kind==='IBKR'){
+     const B=window.DKTradeLabBroker,parsed=item.kind==='Topstep'?B.topstep(item.raw,'PREVIEW_ONLY'):B.ibkr(item.raw,'America/New_York');
+     if(!parsed.length)throw Error('No execution rows detected.');
+     if(item.kind==='IBKR'&&new Set(parsed.map(x=>x.account)).size>1)throw Error('Multiple IBKR source accounts; export separately.');
+     item.rows=parsed.length;item.days=[...new Set(parsed.map(x=>C.etDate(x.entryAt||x.at)))].sort();
+     if(hint.account&&hint.kind===item.kind)item.account=hint.account;
+    }else throw Error('Unrecognized CSV headers. Use original broker or TradingView CSV export.');
+   }catch(e){item.error=e.message||String(e);}
+  }
+ }finally{dailyBatchBusy=false;renderDailyBatch();}
+}
+async function importDailyBatch(){
+ if(dailyBatchBusy)return;const day=brokerDay(),ready=dailyBatch.filter(dailyReady);if(!ready.length)return;dailyBatchBusy=true;renderDailyBatch();
+ try{
+  for(const item of ready){
+   if(brokerDay()!==day){tell('dkDailyBatchStatus','Journal date changed. Review remaining files before importing.');break;}
+   if(dailyItemIssue(item,day))continue;tell('dkDailyBatchStatus','Importing '+item.file.name+'…');
+   try{
+    let result;
+    if(item.kind==='candles'){
+     const run=candleImportQueue.catch(()=>{}).then(()=>importCandles(item.file,null,{stayOnJournal:true,raw:item.raw,journalDay:day,allowOtherDate:item.otherDateApproved===day}));
+     candleImportQueue=run.catch(()=>{});result=await run;if(result.status==='error')throw Error(result.error);
+    }else result=await saveBrokerCSV(item.file,item.kind,item.account,{raw:item.raw,eastern:item.eastern,flatAtStart:item.flatAtStart,journalDay:day,allowOtherDate:item.otherDateApproved===day});
+    item.state=result.status;item.result=result.rows+' rows · '+result.days.join(', ')+' ET';delete item.raw;delete item.detected;refreshRecords();
+   }catch(e){item.error=e.message||String(e);}
+  }
+ }finally{dailyBatchBusy=false;refreshRecords();refreshBroker();renderDailyBatch();}
+}
+function bindDailyImports(){
+ $('dkDailyChooseFiles').onclick=()=>chooseDailyFiles();
+ $('dkDailyFiles').onchange=e=>{const files=[...e.target.files],hint=dailyPickHint;e.target.value='';dailyPickHint={};stageDailyFiles(files,hint);};
+ const drop=$('dkDailyDrop');drop.addEventListener('dragover',e=>{e.preventDefault();drop.dataset.drag='true';});drop.addEventListener('dragleave',()=>{delete drop.dataset.drag;});drop.addEventListener('drop',e=>{e.preventDefault();delete drop.dataset.drag;stageDailyFiles([...e.dataTransfer.files]);});
+ $('dkDailyClearBatch').onclick=()=>{if(!dailyBatchBusy){dailyBatch=[];renderDailyBatch();}};
+ $('dkDailyReplay').onclick=()=>{$('dkReplayPick').value='';show('replay',{day:brokerDay()});};
+ $('dkDailyImportReady').onclick=importDailyBatch;
+}
+
 async function sessionPacket(){
  if(!flushLocalHandoff())throw Error('Save the daily journal and capture draft before exporting.');const day=$('dkDay').value,rows=dayRecords(),start=C.fromET(day+'T00:00:00'),nextDay=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10),end=C.fromET(nextDay+'T00:00:00');
  const states=store.states.filter(s=>C.etDate(s.at)===day);const carry=store.states.filter(s=>s.at<start).at(-1);
@@ -1952,6 +2054,7 @@ async function importCandles(file,symbol,options={}){
  try{
   if(!options.stayOnJournal)stopPlay();tell('dkDataStatus','Reading '+file.name+'…');
   const raw=options.raw??await file.text(),detected=detectCandleImport(raw,file.name,symbol),{source,sourceClass,frame,frameNote,parsed:p}=detected;symbol=detected.symbol;
+  const completeDays=[...new Set(p.bars.filter(b=>!b.edge).map(b=>C.etDate(b.time*1000)))].sort();if(options.journalDay&&dateMismatch(completeDays,options.journalDay)&&!options.allowOtherDate)throw Error(mismatchText(completeDays,options.journalDay));
   const id=symbol+'|'+source+(frame==='1m'?'':'|'+frame),old=(await getDatasets()).find(x=>x.id===id),bars=C.mergeBars(old?.bars||[],p.bars);
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,'0')).join('');
   const provenance=old?.files||[],fileInfo={name:file.name,sha256:hash,importedAt:Date.now(),first:p.bars[0].time,last:p.bars.at(-1).time,rows:p.bars.length,gaps:p.gaps,frameNote},repeat=provenance.some(f=>f.name===file.name&&f.sha256===hash);
@@ -2398,7 +2501,7 @@ async function renderChart(fullSession=false,resetView=false){
 $('dkBlind').onclick=()=>{const r=selectedRecord(),d=selectedDatasets();if(!r||!d.length)return tell('dkReplayStatus','Select a record and import candles first.');const packet=C.blindPacket(r,d,store.levels);download(fileFor(packet,'DK-blind-'+r.id+'.json'));tell('dkReplayStatus','Blind packet exported; no original subjective market-state labels or outcome.');};
 $('dkExportCandles').onclick=()=>{const d=selectedDatasets();if(!d.length)return tell('dkReplayStatus','No selected datasets.');download(fileFor({schema:'dk-trade-lab-candles-v1',sources:d},'DK-candle-sources.json'));};
 function show(id,target=null){if(!saveDailyNote())return false;if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay')stopPlay();if(id==='journal'){refreshAccounts();refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();loadStyle();}if(id==='replay'){refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);return true;}
-recoverOwnPending();migrateCaptureArchive();refreshAccounts();loadDraft();loadDailyNote();renderCaptureArchive();renderSyncConflicts();refreshRecords();refreshLevels();updateQuickKind();loadStyle();refreshSnapshot();refreshBroker();
+bindDailyImports();recoverOwnPending();migrateCaptureArchive();refreshAccounts();loadDraft();loadDailyNote();renderCaptureArchive();renderSyncConflicts();refreshRecords();refreshLevels();updateQuickKind();loadStyle();refreshSnapshot();refreshBroker();
 if(window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,flushLocal:flushLocalHandoff,hasLocalDraft:()=>meaningfulCapture(draft),replace:next=>{if(!persist(next,true))return false;refreshAccounts();refreshIdleRange();refreshRecords();refreshLevels();refreshBroker();syncSSControls();renderCaptureArchive();renderSyncConflicts();if(!noteDirty&&document.activeElement!==$('dkDailyNote'))loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart();else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
 if(storageFault)tell('dkJStatus','Existing journal storage could not be read. Export or inspect storage before recording.');
 else {logState('app_open_baseline');if(meaningfulCapture(draft))checkpointDraft(draft,'app_open');}
