@@ -27,7 +27,7 @@ function makeReview(C){
   "precedence": "Choose the primary move intended before entry, not the eventual outcome. 5m continuation takes priority over its 1m pullback reversal; select 5m regime reversal only when a new opposite 5m directional sequence is intended. Range rotation versus breakout depends on whether acceptance outside the range is required. Reaction only means a bounded response, not all trades with short holding periods.",
   "legacy": "Historical Continuation, LTF reversal, Regime reversal, Reaction / scalp, Demonstrated, Partial and Not demonstrated are preserved verbatim; never automatically infer a failing side or retroactively relabel a trade. This is Jon's prospective classification, not DK's formal taxonomy or a validated edge."
 };
- const decisionDefinitions={
+ const v2DecisionDefinitions={
   "version": "jon-thesis-effort-2026-12-06-v2",
   "marketState": {
     "htf": "Higher-timeframe structural context (existing 65m framework).",
@@ -69,7 +69,8 @@ function makeReview(C){
   "entryBasisNotes": "These choices describe the evidence basis at the time of arming, not the order type or eventual outcome. Leave unrecorded when neither fits (e.g. direct qualified release without a retest), and explain in notes. Anticipatory is a descriptive tag, not an automatic grade or approval.",
   "reviewStandard": "Record the user's original state and thesis unchanged. Independently reconstruct relevant complete 5m/1m bars, structural swings, references and response before the arm/fill cutoff, without using later candles, P/L or user labels to anchor the independent read. Compare after reconstruction; distinguish user intent from independently supported market structure. Record agreement, disagreement, ambiguous, or insufficient evidence, with exact timestamps/references and rationale. One-minute data cannot establish precise within-minute ordering or every discretionary read. Imported independent reviews and tags never replace original labels."
 };
- const definitionsCatalog={[previousDecisionDefinitions.version]:previousDecisionDefinitions,[decisionDefinitions.version]:decisionDefinitions};
+ const decisionDefinitions={...v2DecisionDefinitions,version:'jon-thesis-effort-2026-12-07-v3',entryBasis:{...v2DecisionDefinitions.entryBasis,Reactionary:'Enter in response to developing price action suggesting an imminent move, rather than a previously planned retest. Record the actual observed cue and location, distinguish emerging evidence from expectation, and define invalidation. This describes the decision basis, not confirmation or approval.'},entryBasisNotes:'These choices describe the evidence basis when deciding or arming, not the order type or eventual outcome. Planned retest follows an earlier observed response; anticipatory expects a response not yet established; reactionary acts on a developing price-action cue in real time. Leave unrecorded and explain in notes if none fits. The label is descriptive, not an automatic grade or approval.'};
+ const definitionsCatalog={[previousDecisionDefinitions.version]:previousDecisionDefinitions,[v2DecisionDefinitions.version]:v2DecisionDefinitions,[decisionDefinitions.version]:decisionDefinitions};
  const effortSide=value=>Object.hasOwn(decisionDefinitions.effort,value)?value:null;
  const effortDescription=value=>value==='Buyers'?'Buyers failing':value==='Sellers'?'Sellers failing':value==='Neutral'?'No clear failing side':({'Demonstrated':'Legacy: demonstrated opposing failure (side unrecorded)','Partial':'Legacy: partial opposing failure (side unrecorded)','Not demonstrated':'Legacy: failure not demonstrated'}[value]||value||null);
  function thesis(r){
