@@ -116,6 +116,34 @@ function makeReview(C){
   }
   return {schema:'dk-trade-lab-candle-sources-v1',timeBasis:'UTC epoch seconds at candle open; ET dates America/New_York',scope:{fromET:previous+' 00:00',toETExclusive:next+' 00:00',reviewDate:day,context:'three prior calendar days + review date when available; not guaranteed complete'},sources,missingSymbols:['NQ','SPX'].filter(sym=>!sources.some(s=>s.symbol===sym&&s.coverage.dayBars>0)),note:'Raw stored OHLCV and source provenance; no imputation, cash/CFD and timeframes remain separate; flagged edge bars are not complete evidence. Attach original CSV exports for missing coverage or reconciliation.'};
  }
+ function exportCoverage(packet){
+  const day=packet.calendarDateET,imports=packet.brokerImports||[],trades=packet.brokerTrades||[],reconciliation=packet.reconciliation||{},entries=reconciliation.entries||[],records=packet.records||[];
+  const accountKey=x=>C.accountKey(x||''),keys=new Map((packet.accounts||[]).map(a=>[accountKey(a.key),a.label||a.key]));
+  for(const imp of imports){const k=accountKey(imp.accountLabel||imp.items?.[0]?.account);if(k&&!keys.has(k))keys.set(k,C.accountLabel(k));}
+  for(const t of trades){const k=accountKey(t.accountLabel||t.account);if(k&&!keys.has(k))keys.set(k,C.accountLabel(k));}
+  const brokers=[...keys].map(([key,label])=>{
+   const saved=imports.filter(x=>accountKey(x.accountLabel||x.items?.[0]?.account)===key),sourceRows=new Set();
+   for(const imp of saved)for(const t of imp.items||[]){const at=t.entryAt??t.at;if(Number.isFinite(at)&&C.etDate(at)===day)sourceRows.add(t.id);}
+   const groups=trades.filter(t=>accountKey(t.accountLabel||t.account)===key),uncertain=groups.filter(t=>t.uncertainStart||t.unresolved||t.status==='open_or_missing_exit').length;
+   return {key,label,imports:saved.length,sourceRows:sourceRows.size,trades:groups.length,uncertain,status:sourceRows.size?'included':groups.length?'execution_only':'not_recorded'};
+  });
+  const sources=(packet.candleEvidence?.sources||[]).map(s=>({id:s.id,symbol:s.symbol,source:s.source,sourceClass:s.symbol==='SPX'?C.spxSourceSession(s)||'unknown':s.sourceClass||null,timeframe:s.timeframe||'1m',...s.coverage,status:s.coverage?.dayBars?'included':'context_only'}));
+  const daySources=sources.filter(s=>s.dayBars>0);
+  const expected=[{symbol:'NQ',timeframe:'1m',label:'NQ 1m'},{symbol:'NQ',timeframe:'5s',label:'NQ 5s (optional)'},{symbol:'SPX',timeframe:'1m',sourceClass:'cash',label:'SPX cash 1m'},{symbol:'SPX',timeframe:'1m',sourceClass:'noncash',label:'SPX CFD 1m (when available)'}];
+  const missing=expected.filter(x=>!daySources.some(s=>s.symbol===x.symbol&&s.timeframe===x.timeframe&&(!x.sourceClass||s.sourceClass===x.sourceClass))).map(x=>x.label);
+  const requirements=(packet.tradeDataCoverage||[]).flatMap(t=>(t.requirements||[]).map(r=>({...r,tradeId:t.tradeId}))),complete=requirements.filter(r=>r.state==='complete').length;
+  const warnings=[];
+  if(packet.candleEvidence?.storageWarning)warnings.push(packet.candleEvidence.storageWarning);
+  if(!daySources.some(s=>s.symbol==='NQ'&&['1m','5s'].includes(s.timeframe)))warnings.push('No NQ 1m or 5s source candles for the selected date.');
+  if(!daySources.some(s=>s.symbol==='SPX'&&['1m','5s'].includes(s.timeframe)))warnings.push('No SPX 1m or 5s source candles for the selected date.');
+  if(requirements.length>complete)warnings.push((requirements.length-complete)+' trade-data windows are partial, missing or unknown.');
+  if(brokers.some(b=>b.status==='not_recorded'))warnings.push('One or more accounts have no execution data recorded for this date; zero trades are not established.');
+  if(entries.some(e=>e.status!=='linked')||(reconciliation.unmatchedJournal||[]).length)warnings.push('Unreconciled broker trades or journal records are included separately.');
+  if((reconciliation.excluded||[]).length)warnings.push(reconciliation.excluded.length+' unresolved execution allocations or starting positions.');
+  if((packet.brokerImportIssues||[]).length)warnings.push('Broker import issues are preserved in the export; review their scope and provenance.');
+  if(packet.dailyNoteConflicts)warnings.push('Multiple daily journal versions exist; all saved versions are included.');
+  return {date:day,brokers,sources,missing,tradeWindows:{complete,total:requirements.length},journal:{records:records.length,executed:records.filter(r=>r.status==='live').length,linked:entries.filter(e=>e.status==='linked').length,unmatchedJournal:(reconciliation.unmatchedJournal||[]).length,unmatchedBroker:entries.filter(e=>e.status!=='linked').length,reviewNotes:(packet.postTradeReviewNotes||[]).length,dailyNotes:(packet.dailyNotes||[]).length},warnings,scope:packet.candleEvidence?.scope||null};
+ }
  function projectionStyle(x,style={}){
   const tag=x.projectionTag??x.label?.match(/^OR model (\S+)/)?.[1]??'';
   const or=tag==='ORH'||tag==='ORL',mid=tag==='mid',n=Number(tag),color=or?'#ffffff':style.color||(mid?'#facc15':Math.abs(n)<=3?'#22d3ee':'#a78bfa');
@@ -143,7 +171,7 @@ function makeReview(C){
   if(new Set(findings.map(f=>f.dimension)).size!==findings.length)throw Error('Duplicate review dimensions.');
   return {id,at:now,kind:'independent_review',text:'Imported independent review — '+findings.map(f=>f.dimension+': '+f.status+' — '+f.explanation).join('\n'),review:{schema:'dk-trade-lab-independent-review-v1',recordId:record.id,findings,tags:tagsForFindings(findings),source:String(x.source||'external reviewer; imported by user'),reviewedAt:x.reviewedAt||null,evidenceCutoff:x.evidenceCutoff||null,importedAt:now}};
  }
- return {thesis,candleEvidence,projectionStyle,reviewNote,reviewTags,tagsForFindings,decisionDefinitions,definitionsCatalog,effortSide,effortDescription};
+ return {thesis,candleEvidence,exportCoverage,projectionStyle,reviewNote,reviewTags,tagsForFindings,decisionDefinitions,definitionsCatalog,effortSide,effortDescription};
 }
 const C=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeReview(C);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabReview=api;
