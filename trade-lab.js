@@ -1100,10 +1100,10 @@ async function renderRecoveryVault(){
 }
 $('dkRecoveryVault').addEventListener('toggle',renderRecoveryVault);$('dkVaultRefresh').onclick=renderRecoveryVault;
 function backupDate(at){const n=Date.parse(at||'');return Number.isFinite(n)?new Date(n).toLocaleString('en-CA',{timeZone:'America/Toronto',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})+' ET':'Not recorded';}
-async function markBackupVerified(id){
+async function markBackupVerified(id,error=null){
  const d=await recoveryDb();await new Promise((resolve,reject)=>{
   const tx=d.transaction('manifest','readwrite'),os=tx.objectStore('manifest'),r=os.get(id);
-  r.onsuccess=()=>{if(r.result)os.put({...r.result,verifiedAt:new Date().toISOString(),verificationError:null});};
+  r.onsuccess=()=>{if(r.result)os.put({...r.result,verifiedAt:error?r.result.verifiedAt||null:new Date().toISOString(),verificationError:error});};
   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  });
 }
@@ -1131,9 +1131,8 @@ async function refreshBackupHealth(){
  try{
   const list=await recoveryRead('manifest');if(generation!==backupHealthEpoch)return;
   const latest=list.slice().sort((a,b)=>String(b.archivedAt).localeCompare(String(a.archivedAt)))[0];
-  const verified=list.filter(m=>m.verifiedAt).sort((a,b)=>String(b.verifiedAt).localeCompare(String(a.verifiedAt)))[0];
   backupHealthValue('checkpoint',latest?backupDate(latest.archivedAt)+' · '+list.length+' saved snapshot(s)':'No local checkpoints yet',latest?'good':'neutral');
-  backupHealthValue('integrity',verified?'Passed '+backupDate(verified.verifiedAt)+' · '+verified.id.slice(0,8):latest?'Use Verify latest checkpoint':'No verified snapshot yet',verified?'good':'neutral');
+  backupHealthValue('integrity',latest?.verificationError?'Latest checkpoint failed: '+latest.verificationError:latest?.verifiedAt?'Passed '+backupDate(latest.verifiedAt)+' · '+latest.id.slice(0,8):latest?'Use Verify latest checkpoint':'No verified snapshot yet',latest?.verificationError?'warn':latest?.verifiedAt?'good':'neutral');
  }catch(e){if(generation===backupHealthEpoch){backupHealthValue('checkpoint','Vault unavailable','warn');backupHealthValue('integrity','Cannot verify vault: '+e.message,'warn');}}
  try{
   const estimate=await navigator.storage?.estimate?.(),persistent=await navigator.storage?.persisted?.();if(generation!==backupHealthEpoch)return;
@@ -1162,7 +1161,7 @@ $('dkVerifyBackup').onclick=async()=>{
   if(!saved||saved.backup.sha256!==id)throw Error('Snapshot missing or identity mismatch');
   await verifyFullBackup(saved.backup);await markBackupVerified(id);
   tell('dkFullBackupStatus','Latest checkpoint passed full checksum and manifest verification.');
- }catch(e){tell('dkFullBackupStatus','Verification not completed: '+e.message);if(id)try{await recoveryReceipt(id,'Verification failed: '+e.message);}catch(err){}}
+ }catch(e){tell('dkFullBackupStatus','Verification not completed: '+e.message);if(id)try{await markBackupVerified(id,e.message);await recoveryReceipt(id,'Verification failed: '+e.message);}catch(err){}}
  finally{setRecoveryBusy(false);await renderRecoveryVault();}
 };
 layout.textContent+=`
@@ -1187,9 +1186,7 @@ layout.textContent+=`
 @media(max-width:400px){.dk-backup-health-row{font-size:11px;gap:6px;grid-template-columns:minmax(90px,.8fr) minmax(0,1.6fr)}}
 `;
 const cloudHealthObserver=new MutationObserver(()=>{if(!panels.settings.hidden)syncHealthFromCloud();});
-cloudHealthObserver.observe(panels.settings,{childList:true,subtree:true,characterData:true});
 // Observe only cloud status mutations, not dashboard updates, to avoid a feedback loop.
-cloudHealthObserver.disconnect();
 const cloudHealthAttach=()=>{for(const id of ['dkCloudStatus','dkCloudCandles']){const node=$(id);if(node)cloudHealthObserver.observe(node,{childList:true,subtree:true,characterData:true});}syncHealthFromCloud();};
 queueMicrotask(cloudHealthAttach);
 
