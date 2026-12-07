@@ -223,6 +223,20 @@ function dailyRangePreference(day,stored,records=[]){
  const latest=candidates.sort((a,b)=>b.at-a.at)[0];if(!latest)return {rangeSymbol:'NQ',rangeUpper:'',rangeLower:''};
  const range=validateRelevantRange(latest.fields).range;return range?{rangeSymbol:range.symbol,rangeUpper:String(range.upper),rangeLower:String(range.lower)}:{rangeSymbol:underlyingSymbol(latest.fields.rangeSymbol)||'NQ',rangeUpper:'',rangeLower:''};
 }
-const api={dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+// User-selected pattern presets are editable shortcuts, not verified chart signals.
+const tradePatterns=['C. Shoulder','Bull Flag','Bear Flag','2B'];
+function patternPreset(pattern,direction){
+ if(pattern==='C. Shoulder')return {entryBasis:'Planned retest',thesis:'Leg reversal',effortScope:'Structural battle',...(direction==='Short'?{effort:'Buyers',location:'IH'}:direction==='Long'?{effort:'Sellers',location:'IL'}:{})};
+ if(pattern==='Bull Flag')return {effort:'Sellers',effortScope:'Structural battle'};
+ if(pattern==='Bear Flag')return {effort:'Buyers',effortScope:'Structural battle'};
+ return {};
+}
+function patternDirectionPatch(fields,nextDirection){
+ if(fields?.pattern!=='C. Shoulder'||fields.direction===nextDirection)return {};
+ const before=patternPreset(fields.pattern,fields.direction),after=patternPreset(fields.pattern,nextDirection),patch={};
+ for(const name of ['effort','location'])if(Object.hasOwn(after,name)&&(Object.hasOwn(before,name)?fields[name]===before[name]:!fields[name]))patch[name]=after[name];
+ return patch;
+}
+const api={tradePatterns,patternPreset,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
