@@ -329,7 +329,7 @@ function renderSyncConflicts(){
  const root=$('dkSyncConflicts');if(!root)return;
  const rows=store.syncConflicts||[];root.hidden=!rows.length;
  const summary=$('dkSyncConflictSummary');summary.textContent=rows.length+' conflicting version(s) retained — inspect / export';
- const list=$('dkSyncConflictList');if(!root.open)return;list.replaceChildren(...rows.map(e=>{const x=el('div',undefined,'dk-record');x.append(el('strong',e.kind+' · '+e.payload.id),el('p',e.reason,'dk-muted'));return x;}));
+ const list=$('dkSyncConflictList');if(!root.open)return;list.replaceChildren(...rows.map(e=>{const x=el('div',undefined,'dk-record');x.append(el('strong',e.kind+' · '+e.payload.id),el('p',e.reason+(e.recoveryOnly?' · Backup alternative; retained locally and in full exports, not uploaded as a competing cloud record.':''),'dk-muted'));return x;}));
 }
 function flushLocalHandoff(){if(restoreInProgress)return true;const noteOk=saveDailyNote(),draftOk=checkpointDraft(draft);return noteOk!==false&&draftOk!==false;}
 function journalBrokerTrade(t){
@@ -1111,22 +1111,35 @@ async function prepareRecoveryStore(backup){
  if(saved.length)incoming.captureDrafts=saved;
  return incoming;
 }
-function mergeRecoveryStore(current,incoming,merge){
+function recoveryCanonical(v){if(Array.isArray(v))return '['+v.map(recoveryCanonical).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+recoveryCanonical(v[k])).join(',')+'}';return JSON.stringify(v)??'null';}
+function mergeRecoveryStore(current,incoming,merge,recovering=false){
  if(typeof merge!=='function')throw Error('Version-preserving merge engine unavailable.');
- // Current is the first operand: older conflicting records are quarantined, not selected over current.
- return merge(current,incoming);
+ if(!recovering)return merge(current,incoming);
+ // Prioritize current (including synced cloud) primary versions. Backup conflict
+ // variants must never become competing cloud events or overwrite active history.
+ const existing=new Set((current.syncConflicts||[]).map(e=>e.kind+'|'+recoveryCanonical(e.payload)));
+ const source=structuredClone(incoming);
+ source.syncConflicts=(source.syncConflicts||[]).map(e=>({...e,recoveryOnly:true}));
+ const activeDrafts=new Set((current.captureDrafts||[]).map(x=>recoveryCanonical(x.draft)));
+ if(source.captureDrafts)source.captureDrafts=source.captureDrafts.filter(x=>x.reason!=='recovered_backup'||!activeDrafts.has(recoveryCanonical(x.draft)));
+ const out=merge(current,source);
+ if(out.syncConflicts)out.syncConflicts=out.syncConflicts.map(e=>existing.has(e.kind+'|'+recoveryCanonical(e.payload))?e:{...e,recoveryOnly:true});
+ return out;
 }
+function pendingIdentity(p){return {origin:p.originalPendingId||p.id,day:p.day,text:p.text,parents:p.parents};}
 async function mergeRecoveryPending(p){
- let added=0;
+ let added=0;const identities=new Set();
+ for(const [key,value] of Object.entries(backupPreferences())){
+  if(!key.startsWith(NOTE_PENDING_PREFIX))continue;
+  try{identities.add(recoveryCanonical(pendingIdentity(JSON.parse(value))));}catch(e){}
+ }
  for(const [key,value] of Object.entries(p.preferences)){
   if(!key.startsWith(NOTE_PENDING_PREFIX))continue;
-  const original=JSON.parse(value),hash=await backupHash(original),id='backup-note-'+hash,recoveryKey=NOTE_PENDING_PREFIX+id;
-  const saved=(store.dailyNotes||[]).find(x=>x.id===original.id&&x.day===original.day&&x.text===original.text);
-  if(saved||(store.dailyNotes||[]).some(x=>x.id===id))continue;
-  const already=localStorage.getItem(recoveryKey);if(already!==null)continue;
-  // Distinct deterministic recovery ID prevents a conflicting pending draft from hiding
-  // behind a newer saved revision. Do not automatically replace the active daily editor.
-  localStorage.setItem(recoveryKey,JSON.stringify({...original,id,originalPendingId:original.id}));added++;
+  const original=JSON.parse(value),identity=pendingIdentity(original),signature=recoveryCanonical(identity),hash=await backupHash(identity),id='backup-note-'+hash,recoveryKey=NOTE_PENDING_PREFIX+id;
+  const saved=(store.dailyNotes||[]).some(x=>x.day===identity.day&&x.text===identity.text&&(x.id===identity.origin||x.id===id||recoveryCanonical(x.parents||[])===recoveryCanonical(identity.parents||[])));
+  if(saved||identities.has(signature)||localStorage.getItem(recoveryKey)!==null)continue;
+  // Deduplicate even if a previous recovered draft was exported and imported again.
+  localStorage.setItem(recoveryKey,JSON.stringify({...original,id,originalPendingId:identity.origin}));identities.add(signature);added++;
  }
  return added;
 }
@@ -1178,12 +1191,13 @@ async function smartImportBackup(file){
   await archiveRecovery(checkpoint,'Before import','Automatic pre-import checkpoint');
   sourceId=await archiveRecovery(incoming,'Imported snapshot',file.name);
   await recoveryReceipt(sourceId,'Validated; merge pending. If interrupted, reimport this snapshot safely.');
+  if(localStorage.getItem('dk-trade-lab-owner-v1')&&!beforeSync.complete)throw Error('Source and current checkpoint saved to recovery vault. Working history was not merged because latest cloud coverage is unconfirmed: '+beforeSync.reason+'. Sync successfully and retry, or inspect in an isolated profile.');
   if(!flushLocalHandoff())throw Error('Could not save current editor changes; import cancelled.');
   checkRecoveryOwner(p,localStorage.getItem('dk-trade-lab-owner-v1'));
   const disk=JSON.parse(localStorage.getItem(K)||'null');
   if(!disk||disk.schema!==initial.schema)throw Error('Current journal storage is unreadable; import cancelled.');
   const current=mergeRecoveryStore(store,disk,merge);
-  const next=mergeRecoveryStore(current,prepared,merge);
+  const next=mergeRecoveryStore(current,prepared,merge,true);
   const newRecords=next.records.length-current.records.length,newNotes=(next.dailyNotes||[]).length-(current.dailyNotes||[]).length;
   if(!persist(next))throw Error('Merged journal could not be saved. Original snapshots are retained.');
   applied=true;
@@ -1210,7 +1224,7 @@ $('dkRestoreFull').onchange=async e=>{
   const result=await readFullBackup(file),p=result.payload;
   await candleImportQueue;
   if(!freshRestoreProfile()||(await getDatasets()).length)throw Error('Restore requires a fresh, signed-out browser profile with no existing journal or candle history. No data changed.');
-  if(!confirm('Restore '+(result.counts.storeArrays.records||0)+' trades, '+(result.counts.storeArrays.dailyNotes||0)+' journal revisions and '+result.counts.bars.toLocaleString()+' bars from '+result.exportedAtUtc+'? The recovery copy stays local until you explicitly sign in.'))return;
+  if(!confirm('Restore '+(result.counts.storeArrays.records||0)+' trades, '+(result.counts.storeArrays.dailyNotes||0)+' journal revisions and '+result.counts.bars.toLocaleString()+' bars from '+result.exportedAtUtc+'? '+(result.backup.sourceIntegrity?result.backup.sourceIntegrity+'. ':'')+'The recovery copy stays local until you explicitly sign in.'))return;
   if(!freshRestoreProfile())throw Error('Local history changed during validation; restore cancelled.');
   restoreInProgress=true;clearTimeout(noteTimer);clearTimeout(draftBackupTimer);
   const keys=[K,DRAFT,...FULL_BACKUP_PREFS,...Object.keys(p.preferences)];
