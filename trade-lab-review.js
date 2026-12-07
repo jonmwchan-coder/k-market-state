@@ -118,7 +118,7 @@ function makeReview(C){
  function projectionStyle(x,style={}){
   const tag=x.projectionTag??x.label?.match(/^OR model (\S+)/)?.[1]??'';
   const or=tag==='ORH'||tag==='ORL',mid=tag==='mid',n=Number(tag),color=or?'#ffffff':style.color||(mid?'#facc15':Math.abs(n)<=3?'#22d3ee':'#a78bfa');
-  return {...x,trade:false,zone:false,projectionTag:tag,color,width:or?2:Math.max(1,Math.min(4,style.width||1.5)),pattern:or?0:style.pattern??0,opacity:Math.max(0,Math.min(1,style.opacity??0.7)),finite:true,priceLabel:x.low.toFixed(2),endAt:x.effectiveAt+6*3600000+20*60000};
+  return {...x,trade:false,zone:false,projectionTag:tag,color,width:or?2:Math.max(1,Math.min(4,style.width||1.5)),pattern:or?0:style.pattern??0,opacity:Math.max(0,Math.min(1,style.opacity??0.4)),finite:true,priceLabel:x.low.toFixed(2),endAt:x.effectiveAt+6*3600000+20*60000};
  }
  function tagsForFindings(findings){
   const tags=[];
