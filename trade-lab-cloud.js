@@ -150,5 +150,6 @@ async function init(a){api=a;const section=document.createElement('section');sec
  window.addEventListener('online',handoff);window.addEventListener('focus',handoff);window.addEventListener('pageshow',handoff);navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(!client)connect().then(async()=>{const {data}=await client.auth.getSession();await acceptSession(data.session);}).catch(e=>setStatus(e.message));});document.addEventListener('visibilitychange',()=>{if(!document.hidden)handoff();else{api.flushLocal?.();if(sessionUser&&navigator.onLine)sync();}});window.addEventListener('pagehide',()=>{api.flushLocal?.();if(sessionUser&&navigator.onLine&&changeCounter!==savedCounter)sync();});setInterval(()=>{if(sessionUser&&!document.hidden&&!busy)sync();},15000);
  try{await connect();const {data,error}=await client.auth.getSession();if(error)throw error;await acceptSession(data.session);}catch(e){setStatus('Cloud unavailable • local records retained • '+e.message);}
 }
-window.DKTradeLabCloud={init,schedule,mergeLocal};
+async function dictationToken(){if(!client||!sessionUser)throw Error('Sign in to Cloud sync to use AI dictation.');const {data,error}=await client.auth.getSession();if(error||!data.session?.access_token||data.session.user?.id!==sessionUser)throw Error('Your cloud session has expired. Sign in again.');return data.session.access_token;}
+window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken};
 })();
