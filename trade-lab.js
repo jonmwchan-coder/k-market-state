@@ -1242,9 +1242,10 @@ layout.textContent+=`
 .dk-backup-old b{background:#6d28d9;color:#fff}.dk-backup-days i{background:#262031;color:#a99db7}
 @media(max-width:400px){.dk-backup-health-row{font-size:11px;gap:6px;grid-template-columns:minmax(90px,.8fr) minmax(0,1.6fr)}}
 `;
-const cloudHealthObserver=new MutationObserver(()=>{if(!panels.settings.hidden)syncHealthFromCloud();});
+let driveCloudAccount=null;
+const cloudHealthObserver=new MutationObserver(()=>{if(!panels.settings.hidden){syncHealthFromCloud();const account=$('dkCloudSigned')&&!$('dkCloudSigned').hidden?($('dkCloudWho')?.textContent||'signed-in'):null;if(account!==driveCloudAccount){driveCloudAccount=account;refreshDriveHealth(++backupHealthEpoch);}}});
 // Observe only cloud status mutations, not dashboard updates, to avoid a feedback loop.
-const cloudHealthAttach=()=>{for(const id of ['dkCloudStatus','dkCloudCandles']){const node=$(id);if(node)cloudHealthObserver.observe(node,{childList:true,subtree:true,characterData:true});}syncHealthFromCloud();};
+const cloudHealthAttach=()=>{for(const id of ['dkCloudStatus','dkCloudCandles','dkCloudSigned','dkCloudWho']){const node=$(id);if(node)cloudHealthObserver.observe(node,{childList:true,subtree:true,characterData:true,attributes:id==='dkCloudSigned',...(id==='dkCloudSigned'?{attributeFilter:['hidden']}:{})});}syncHealthFromCloud();};
 queueMicrotask(cloudHealthAttach);
 
 function distinctLegacyRows(rows){
