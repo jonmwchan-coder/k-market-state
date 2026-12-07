@@ -185,7 +185,7 @@ async function handle(action,req,res){
  const isCallback=action==='callback';
  const clear='__Host-ms-drive=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
  try{
-  if(req.headers.host!=='k-market-state.vercel.app')throw fail('Use the normal Market State production address.',403);
+  if(action!=='cron'&&req.headers.host!=='k-market-state.vercel.app')throw fail('Use the normal Market State production address.',403);
   const c=config();
   if(action==='cron'){
    if(req.method!=='GET'||!same(req.headers.authorization,'Bearer '+c.cron))throw fail('Unauthorized scheduled backup.',401);
