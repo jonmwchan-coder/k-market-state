@@ -241,7 +241,7 @@ layout.textContent+=`
 #dkCaptureCard .dk-capture-top .dk-capture-choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 #dkCaptureCard .dk-capture-top [data-field=entryBasis] .dk-capture-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
 #dkCaptureCard .dk-capture-top .dk-capture-choice{min-width:0;min-height:38px;white-space:nowrap;padding:5px 3px;gap:3px;font-size:12px}
-@media(max-width:550px){#dkCaptureCard .dk-capture-identity{grid-template-columns:minmax(0,1fr) minmax(0,.65fr) minmax(0,1.35fr);gap:4px;padding:5px}
+@media(max-width:550px){#dkCaptureCard #dkForm{grid-template-columns:minmax(0,1fr);min-width:0}#dkCaptureCard #dkForm > *{min-width:0;max-width:100%}#dkCaptureCard .dk-capture-identity{grid-template-columns:minmax(0,1fr) minmax(0,.65fr) minmax(0,1.35fr);gap:4px;padding:5px}
 #dkCaptureCard .dk-capture-identity .dk-capture-caption,#dkCaptureCard .dk-capture-identity label{font-size:10px}
 #dkCaptureCard .dk-capture-identity .dk-capture-choice,#dkCaptureCard .dk-capture-top .dk-capture-choice{font-size:10px;min-height:36px;padding:4px 2px}
 #dkCaptureCard .dk-capture-identity .dk-choice-glyph,#dkCaptureCard .dk-capture-top [data-field=entryBasis] .dk-choice-glyph{display:none}
