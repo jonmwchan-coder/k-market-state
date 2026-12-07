@@ -131,7 +131,7 @@ function executionPoints(r,symbol){const t=r?.brokerMatch?.trade,f=r?.fills,dir=
 function parseLevels(text,symbol,kind){
  const rows=[],errors=[],warnings=[];let sym=underlyingSymbol(symbol),mode=kind;if(!sym)return {rows,errors:['Choose a valid ticker.'],warnings};
  function add(label,a,b,market,k){if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0){errors.push('Invalid price: '+label);return;}
-  const indices=['NQ','SPX'].includes(market),sa=indices?priceSymbol(a):underlyingSymbol(market),sb=indices?priceSymbol(b):sa;if(!sa||!sb||sa!==sb){errors.push('Unrecognized or mixed instrument price: '+label+' '+a+'-'+b);return;}
+  const routeDK=k==='DK'&&['NQ','SPX'].includes(market),sa=routeDK?priceSymbol(a):underlyingSymbol(market),sb=routeDK?priceSymbol(b):sa;if(!sa||!sb||sa!==sb||!validMarketPrice(sa,a)||!validMarketPrice(sb,b)){errors.push('Invalid or mixed instrument price for '+market+' '+k+': '+label+' '+a+(a!==b?'–'+b:''));return;}
   if(market!==sa)warnings.push('Price-based instrument: '+label+' → '+sa+' (rather than '+market+')');
   rows.push({symbol:sa,kind:k,label:k==='DK'?'DK '+Number(a):label,low:Math.min(a,b),high:Math.max(a,b)});
  }
@@ -140,11 +140,24 @@ function parseLevels(text,symbol,kind){
   const heading=line.match(/^([A-Z][A-Z0-9.-]{0,14})\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)\s*(?:below)?\s*:?\s*$/i)||line.match(/^([A-Z][A-Z0-9.-]{0,14})\s*:\s*$/)||line.match(/^\[([A-Z][A-Z0-9.-]{0,14})\]$/)||line.match(/^(NQ|SPX)\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)?\s*(?:below)?\s*:?\s*$/i);
   if(heading){sym=heading[1].toUpperCase();if(heading[2])mode=['DK','My Level','Secret Sauce','Personal S/R'].find(k=>k.toLowerCase()===heading[2].toLowerCase())||mode;continue;}
   if(/^Below are DK|^you can use them/i.test(line))continue;
-  if(['DK','My Level','Secret Sauce','Personal S/R'].includes(mode)&&/^[\d.,\s|]+$/.test(line)){
-   for(const token of line.split(/[,\s|]+/).filter(Boolean)){
+  const zone=/AOI$/i.test(mode);
+  // Preserve unambiguous thousands-grouped decimals. Whole-line index prices
+  // such as 27,000 can also be recognized without treating them as two levels.
+  let numbers=line.replace(/(^|[\s|;,])(\d{1,3}(?:,\d{3})+\.\d+)(?=$|[\s|;,])/g,(_,lead,value)=>lead+value.replace(/,/g,''));
+  if(['NQ','SPX'].includes(sym)&&/^\d{1,3}(?:,\d{3})+$/.test(numbers)&&((mode==='DK'&&priceSymbol(Number(numbers.replace(/,/g,''))))||validMarketPrice(sym,Number(numbers.replace(/,/g,'')))))numbers=numbers.replace(/,/g,'');
+  if(/^[\d.,\s|;]+$/.test(numbers)){
+   if(zone){errors.push('AOI needs two distinct bounds, e.g. 7237.78 - 7272.52: '+line);continue;}
+   for(const token of numbers.split(/[,;\s|]+/).filter(Boolean)){
     if(!/^\d+(?:\.\d{1,8})?$/.test(token)){errors.push('Malformed level: '+token);continue;}
     const a=Number(token);add(mode+' '+a,a,a,sym,mode);
    }continue;
+  }
+  const bareRange=numbers.match(/^(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/);
+  if(bareRange){
+   const a=Number(bareRange[1]),b=Number(bareRange[2]);
+   if(!zone){errors.push('Use separate prices for '+mode+' levels, not a range: '+line);continue;}
+   if(a===b){errors.push('AOI bounds must be different: '+line);continue;}
+   add(mode+' '+Math.max(a,b)+'–'+Math.min(a,b),a,b,sym,mode);continue;
   }
   const range=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/),single=line.match(/^(.*?)\s+(\d+(?:\.\d+)?)$/),m=range||single;
   if(!m){errors.push('Unparsed line: '+line);continue;}
@@ -155,6 +168,15 @@ function parseLevels(text,symbol,kind){
  }
  const unique=new Map();for(const r of rows)unique.set([r.symbol,r.kind,r.kind==='DK'?r.low:r.label,r.low,r.high].join('|'),r);
  return {rows:[...unique.values()],errors,warnings:[...new Set(warnings)]};
+}
+function postTradeReviewNotes(record){
+ return (record?.notes||[]).filter(n=>n.kind==='post_trade_review'&&typeof n.text==='string'&&n.text.trim()&&Number.isFinite(n.at)).slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));
+}
+function makePostTradeReviewNote(record,text,now,id,replayCursorAt=null){
+ if(!record||record.rawBroker||!record.id)throw Error('Select an existing journal record first.');
+ const value=String(text??'').trim();if(!value)throw Error('Enter a review note.');
+ if(!Number.isFinite(now)||!id)throw Error('Review timestamp unavailable.');
+ return {id,kind:'post_trade_review',text:value,at:now,reviewedAt:now,replayCursorAt:Number.isFinite(replayCursorAt)?replayCursorAt:null,retrospective:true,evidencePhase:'post-trade hindsight',source:'user-authored replay observation; not original entry evidence'};
 }
 function blindPacket(record,datasets,levels){
  const cut=record.plan?.at||record.recordedAt;
@@ -276,6 +298,6 @@ function mergeImportCandles(old,added){
  }
  return {bars:[...map.values()].sort((a,b)=>a.time-b.time),newRows,duplicateRows,edgeConfirmed,conflictRows,conflicts,newTimes};
 }
-const api={mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+const api={mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
