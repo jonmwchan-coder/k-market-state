@@ -1,6 +1,6 @@
 /* Trade Lab beta: static assets only. Never cache authentication or database responses. */
-const CACHE='market-state-trade-lab-22-dictation';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=21','./trade-lab-broker.js?v=21','./trade-lab-cloud.js?v=22-dictation','./trade-lab-review.js?v=21','./trade-lab.js?v=21','./trade-lab-dictation.js?v=1'];
+const CACHE='market-state-trade-lab-22-dictation-2';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=21','./trade-lab-broker.js?v=21','./trade-lab-cloud.js?v=22-dictation','./trade-lab-review.js?v=21','./trade-lab.js?v=21','./trade-lab-dictation.js?v=2'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key.startsWith('market-state-')).map(key=>caches.delete(key)))));self.clients.claim();});
 self.addEventListener('fetch',event=>{
