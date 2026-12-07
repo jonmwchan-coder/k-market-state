@@ -97,13 +97,13 @@ panels.dailyJournal.append(journalTrades);
 const journalSubnav=el('nav',undefined,'dk-journal-subnav');journalSubnav.setAttribute('aria-label','Journal sections');panels.dailyJournal.prepend(journalSubnav);
 let journalView='daily',journalLimit=100;
 const journalFilters=el('section',undefined,'dk-card dk-journal-filters');
-journalFilters.innerHTML='<div class="dk-journal-filter-grid"><label>Period<select id="dkJournalRange"><option value="all">All dates</option><option value="today">Today</option><option value="week">This week</option><option value="30">Last 30 days</option><option value="custom">Custom</option></select></label><label id="dkJournalFromLabel" hidden>From<input id="dkJournalFrom" type="date"></label><label id="dkJournalToLabel" hidden>To<input id="dkJournalTo" type="date"></label><label>Account<select id="dkJournalAccount"></select></label><label>Instrument<select id="dkJournalInstrument"></select></label><label>Thesis<select id="dkJournalThesis"></select></label><label>Regime<select id="dkJournalRegime"></select></label><label>Currency<select id="dkJournalCurrency"></select></label><label id="dkJournalStatusLabel">Status<select id="dkJournalStatus"></select></label><label id="dkJournalSearchLabel">Search<input id="dkJournalSearch" type="search" placeholder="Symbol, trade, notes"></label></div><p id="dkJournalFilterStatus" class="dk-muted" role="status"></p>';
+journalFilters.innerHTML='<div class="dk-journal-filter-grid"><label>Period<select id="dkJournalRange"><option value="all">All dates</option><option value="today">Today</option><option value="week">This week</option><option value="30">Last 30 days</option><option value="custom">Custom</option></select></label><label id="dkJournalFromLabel" hidden>From<input id="dkJournalFrom" type="date"></label><label id="dkJournalToLabel" hidden>To<input id="dkJournalTo" type="date"></label><label>Account<select id="dkJournalAccount"></select></label><label>Instrument<select id="dkJournalInstrument"></select></label><label>Thesis<select id="dkJournalThesis"></select></label><label>Regime<select id="dkJournalRegime"></select></label><label>Currency<select id="dkJournalCurrency"></select></label><label id="dkJournalStatusLabel">Status<select id="dkJournalStatus"></select></label><label id="dkJournalEligibleLabel">Execution<select id="dkJournalEligible"><option value="">All records</option><option value="closed">Verified closed</option></select></label><label id="dkJournalSearchLabel">Search<input id="dkJournalSearch" type="search" placeholder="Symbol, trade, notes"></label></div><p id="dkJournalFilterStatus" class="dk-muted" role="status"></p>';
 journalFilters.hidden=true;panels.dailyJournal.append(journalFilters);
 const journalHistoryPanel=el('section',undefined,'dk-card');journalHistoryPanel.innerHTML='<div class="dk-head"><h2>All Trades</h2><button type="button" id="dkJournalMore" hidden>Show more</button></div><p id="dkJournalHistoryStatus" class="dk-muted"></p><div id="dkJournalHistoryRows"></div>';
 const journalPerformancePanel=el('section',undefined,'dk-card');journalPerformancePanel.innerHTML='<h2>Performance</h2><div id="dkJournalPerformanceContent"></div>';
 journalHistoryPanel.hidden=true;journalPerformancePanel.hidden=true;panels.dailyJournal.append(journalHistoryPanel,journalPerformancePanel);
 for(const [id,name] of [['daily','Daily'],['history','All Trades'],['performance','Performance']]){const b=el('button',name);b.type='button';b.dataset.journalView=id;b.setAttribute('aria-selected',String(id==='daily'));b.onclick=()=>selectJournalView(id);journalSubnav.append(b);}
-for(const id of ['dkJournalRange','dkJournalFrom','dkJournalTo','dkJournalAccount','dkJournalInstrument','dkJournalThesis','dkJournalRegime','dkJournalCurrency','dkJournalStatus'])$(id).onchange=()=>{journalLimit=100;renderJournalTrades();};
+for(const id of ['dkJournalRange','dkJournalFrom','dkJournalTo','dkJournalAccount','dkJournalInstrument','dkJournalThesis','dkJournalRegime','dkJournalCurrency','dkJournalStatus','dkJournalEligible'])$(id).onchange=()=>{journalLimit=100;renderJournalTrades();};
 $('dkJournalSearch').oninput=()=>{journalLimit=100;renderJournalTrades();};
 $('dkJournalMore').onclick=()=>{journalLimit+=100;renderJournalTrades();};
 $('dkJournalFrom').value=C.etDate();$('dkJournalTo').value=C.etDate();
@@ -693,7 +693,7 @@ function journalRowInfo(x){
  const exit=t&&Number.isFinite(t.exitAt)?t.exitAt:C.manualExitAt(r)??r.fills?.exits?.at(-1)?.at??null;
  const accountKey=t?.accountLabel||t?.account||f.account||'';
  const inAt=cutoffOf(r);
- return {...x,day:x.day||C.etDate(inAt),name:n,status,thesis,accountKey,account:n.account||'—',contract,option,side,inAt,exit,qty,entryPx:t?.entryPrice??r.fills?.entryPrice??null,exitPx:t?.exitPrice??null,net,currency,closed,sourceVerified,executionId:e?.tradeId||null,instrument:t?.instrument||f.instrument||'Unknown'};
+ return {...x,day:x.day||C.etDate(inAt),name:n,status,thesis,accountKey,account:n.account||'—',contract,option,side,inAt,exit,qty,entryPx:t?.entryPrice??r.fills?.entryPrice??null,exitPx:t?.exitPrice??null,net,currency,closed,open:t?.status==='open_or_missing_exit',sourceVerified,executionId:e?.tradeId||null,instrument:t?.instrument||f.instrument||'Unknown'};
 }
 function journalMoney(value,currency,withCode=false){if(!Number.isFinite(value))return '—';const prefix=value<0?'−':value>0?'+':'';return prefix+'$'+Math.abs(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+(withCode&&currency?' '+currency:'');}
 function journalPrice(v){return Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4}):'—';}
@@ -710,9 +710,10 @@ function journalTable(host,rows,{daily=false}={}){
   function cell(text,cls='',title=''){const td=el('td',text,cls);if(title)td.title=title;tr.append(td);return td;}
   if(!daily)cell(x.day,'dk-journal-muted');
   const tradeCell=cell(undefined),link=el('button',name.label,'dk-journal-link');link.type='button';link.setAttribute('aria-label','Open trade '+name.label+' notes');link.onclick=()=>openJournalTrade(r,e);
-  const statusText=status.label==='Manual · unmatched'?'Manual':status.label;tradeCell.append(link,el('span','('+statusText.toLowerCase()+')','dk-trade-status'));
+  const statusText=(status.label==='Manual · unmatched'?'Manual':status.label)+(x.open?' · open/exit missing':'');tradeCell.append(link,el('span','('+statusText.toLowerCase()+')','dk-trade-status'));
+  tr.addEventListener('click',event=>{if(!event.target.closest('button,a,select,input'))openJournalTrade(r,e);});tr.style.cursor='pointer';
   const entry=cell(journalClock(x.inAt)+(!x.sourceVerified?'*':''),'dk-journal-muted',C.etInput(x.inAt).replace('T',' ')+' ET'+(!x.sourceVerified?' · decision or reported time; not broker verified':''));
-  cell(journalClock(x.exit)+(Number.isFinite(x.exit)&&!x.sourceVerified?'*':''),'dk-journal-muted',Number.isFinite(x.exit)?C.etInput(x.exit).replace('T',' ')+' ET'+(!x.sourceVerified?' · unverified':''):'Exit unavailable');
+  cell(journalClock(x.exit)+(Number.isFinite(x.exit)&&!x.sourceVerified?'*':x.open&&Number.isFinite(x.exit)?'†':''),'dk-journal-muted',Number.isFinite(x.exit)?C.etInput(x.exit).replace('T',' ')+' ET'+(!x.sourceVerified?' · unverified':x.open?' · last recorded exit, not confirmed closed':''):'Exit unavailable');
   cell(x.account,'dk-journal-muted');
   cell(x.contract,'',x.option?'Expiry: '+x.option.expiry:x.contract);
   cell(x.side,x.name.direction==='Long'?'dk-good':x.name.direction==='Short'?'dk-bad':'');
@@ -739,9 +740,9 @@ function journalDateRange(){
  return ['',''];
 }
 function journalFilterRows(rows,{history=false}={}){
- const [from,to]=journalDateRange(),account=$('dkJournalAccount').value,instrument=$('dkJournalInstrument').value,thesis=$('dkJournalThesis').value,regime=$('dkJournalRegime').value,currency=$('dkJournalCurrency').value,status=history?$('dkJournalStatus').value:'',query=history?$('dkJournalSearch').value.trim().toLowerCase():'';
+ const [from,to]=journalDateRange(),account=$('dkJournalAccount').value,instrument=$('dkJournalInstrument').value,thesis=$('dkJournalThesis').value,regime=$('dkJournalRegime').value,currency=$('dkJournalCurrency').value,status=history?$('dkJournalStatus').value:'',eligible=history?$('dkJournalEligible').value:'',query=history?$('dkJournalSearch').value.trim().toLowerCase():'';
  if(from&&to&&from>to)return [];
- return rows.filter(x=>(!from||x.day>=from)&&(!to||x.day<=to)&&(!account||x.accountKey===account)&&(!instrument||x.instrument===instrument)&&(!thesis||x.thesis.group===thesis)&&(!regime||x.thesis.regime===regime)&&(!currency||x.currency===currency)&&(!status||x.status.label===status)&&(!query||[x.name.label,x.account,x.contract,x.thesis.display,x.thesis.summary,x.r.fields?.notes,currentDetails(x.r).notes,...(x.r.notes||[]).map(n=>n.text)].filter(Boolean).join(' ').toLowerCase().includes(query)));
+ return rows.filter(x=>(!from||x.day>=from)&&(!to||x.day<=to)&&(!account||x.accountKey===account)&&(!instrument||x.instrument===instrument)&&(!thesis||x.thesis.group===thesis)&&(!regime||x.thesis.regime===regime)&&(!currency||x.currency===currency)&&(!status||x.status.label===status)&&(!eligible||x.closed)&&(!query||[x.name.label,x.account,x.contract,x.thesis.display,x.thesis.summary,x.r.fields?.notes,currentDetails(x.r).notes,...(x.r.notes||[]).map(n=>n.text)].filter(Boolean).join(' ').toLowerCase().includes(query)));
 }
 function journalStats(rows){
  const wins=rows.filter(x=>x.net>0),losses=rows.filter(x=>x.net<0),be=rows.length-wins.length-losses.length;
@@ -758,7 +759,7 @@ function journalClosedRows(rows){
 function journalChart(root,rows,currency){
  if(!rows.length)return;
  const sorted=rows.slice().sort((a,b)=>a.exit-b.exit||String(a.executionId).localeCompare(String(b.executionId))),series=[0];for(const x of sorted)series.push(series.at(-1)+x.net);
- const lo=Math.min(0,...series),hi=Math.max(0,...series),spread=hi-lo||1,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('class','dk-journal-chart');svg.setAttribute('viewBox','0 0 700 160');svg.setAttribute('role','img');svg.setAttribute('aria-label','Cumulative closed net P&L in '+currency);
+ const low=Math.min(0,...series),high=Math.max(0,...series),lo=low===high?-1:low,hi=low===high?1:high,spread=hi-lo,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('class','dk-journal-chart');svg.setAttribute('viewBox','0 0 700 160');svg.setAttribute('role','img');svg.setAttribute('aria-label','Cumulative closed net P&L in '+currency);
  function node(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n;}
  const px=i=>76+610*i/Math.max(1,series.length-1),py=v=>12+116*(hi-v)/spread;
  for(const v of [hi,(hi+lo)/2,lo]){node('line',{x1:76,y1:py(v),x2:686,y2:py(v),stroke:'#382d47','stroke-dasharray':'3 4'});node('text',{x:70,y:py(v)+4,fill:'#b8aec7','font-size':10,'text-anchor':'end'},journalMoney(v,currency));}
@@ -766,6 +767,33 @@ function journalChart(root,rows,currency){
  node('polyline',{points:series.map((v,i)=>px(i)+','+py(v)).join(' '),fill:'none',stroke:series.at(-1)>=0?'#4ade80':'#fb7185','stroke-width':2.3,'stroke-linejoin':'round'});
  node('text',{x:76,y:150,fill:'#b8aec7','font-size':10},C.etDate(sorted[0].exit));node('text',{x:686,y:150,fill:'#b8aec7','font-size':10,'text-anchor':'end'},C.etDate(sorted.at(-1).exit));
  root.append(svg);
+}
+function journalDailyBars(root,rows,currency){
+ const grouped=new Map();for(const x of rows){const day=C.etDate(x.exit);grouped.set(day,(grouped.get(day)||0)+x.net);}
+ const series=[...grouped.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+ if(!series.length)return;
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('class','dk-journal-chart');svg.setAttribute('viewBox','0 0 700 160');svg.setAttribute('role','img');svg.setAttribute('aria-label','Daily realized net P&L in '+currency);
+ const max=Math.max(1,...series.map(x=>Math.abs(x[1]))),zero=76,w=600/series.length;
+ function node(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n;}
+ node('line',{x1:76,y1:zero,x2:686,y2:zero,stroke:'#766584'});
+ for(const [i,[day,value]] of series.entries()){
+  const height=Math.abs(value)/max*60,x=80+i*w,y=value>=0?zero-height:zero;
+  const rect=node('rect',{x,y,width:Math.max(.8,Math.min(22,w*.72)),height:Math.max(1,height),fill:value>0?'#4ade80':value<0?'#fb7185':'#9584a8',rx:1});
+  const title=document.createElementNS(ns,'title');title.textContent=day+' · '+journalMoney(value,currency,true);rect.append(title);
+ }
+ node('text',{x:70,y:20,fill:'#b8aec7','font-size':10,'text-anchor':'end'},journalMoney(max,currency));
+ node('text',{x:70,y:80,fill:'#b8aec7','font-size':10,'text-anchor':'end'},'$0');
+ node('text',{x:70,y:140,fill:'#b8aec7','font-size':10,'text-anchor':'end'},journalMoney(-max,currency));
+ node('text',{x:76,y:150,fill:'#b8aec7','font-size':10},series[0][0]);node('text',{x:686,y:150,fill:'#b8aec7','font-size':10,'text-anchor':'end'},series.at(-1)[0]);
+ root.append(svg,el('p','Exit dates with eligible closed executions only; omitted dates are not assumed zero.','dk-muted'));
+}
+function journalAccountSummary(root,rows,currency){
+ const details=el('details');details.append(el('summary','Performance by account'));
+ const groups=new Map();for(const x of rows){const key=x.accountKey||'Unknown';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x);}
+ const wrap=el('div',undefined,'dk-journal-table-scroll'),table=el('table',undefined,'dk-journal-table'),head=el('thead'),tr=el('tr'),body=el('tbody');
+ for(const h of ['Account','Trades','Win rate','Net P&L','Expectancy','Profit factor'])tr.append(el('th',h));head.append(tr);
+ for(const [key,list] of groups){const m=journalStats(list),row=el('tr');for(const [v,cls] of [[list[0].account||key,''],[String(m.n),''],[journalPct(m.winRate),''],[journalMoney(m.total,currency),m.total>0?'dk-good':m.total<0?'dk-bad':''],[journalMoney(m.expectancy,currency),m.expectancy>0?'dk-good':m.expectancy<0?'dk-bad':''],[journalRatio(m.pf),'']])row.append(el('td',v,cls));body.append(row);}
+ table.append(head,body);wrap.append(table);details.append(wrap);root.append(details);
 }
 function renderJournalPerformance(filtered){
  const root=$('dkJournalPerformanceContent'),verified=journalClosedRows(filtered);root.replaceChildren();
@@ -782,11 +810,11 @@ function renderJournalPerformance(filtered){
   head.append(tr);
   const byThesis=new Map();for(const x of rows){const key=x.thesis.group;if(!byThesis.has(key))byThesis.set(key,[]);byThesis.get(key).push(x);}
   for(const [name,list] of [...byThesis.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]))){
-   const m=journalStats(list),row=el('tr'),go=el('button',name,'dk-journal-link'),first=el('td');go.type='button';go.title='Filter All Trades to this thesis and currency';go.onclick=()=>{$('dkJournalThesis').value=name;$('dkJournalCurrency').value=currency;$('dkJournalStatus').value='';$('dkJournalSearch').value='';selectJournalView('history');};first.append(go);row.append(first);
+   const m=journalStats(list),row=el('tr'),go=el('button',name,'dk-journal-link'),first=el('td');go.type='button';go.title='Filter All Trades to this thesis and currency';go.onclick=()=>{$('dkJournalThesis').value=name;$('dkJournalCurrency').value=currency;$('dkJournalStatus').value='';$('dkJournalEligible').value='closed';$('dkJournalSearch').value='';selectJournalView('history');};first.append(go);row.append(first);
    for(const [v,cls] of [[String(m.n),''],[journalPct(m.winRate),''],[journalMoney(m.total,currency),m.total>=0?'dk-good':'dk-bad'],[journalRatio(m.ratio),''],[journalRatio(m.pf),''],[journalMoney(m.expectancy,currency),m.expectancy>=0?'dk-good':'dk-bad'],[list.filter(x=>x.thesis.preEntry).length+'/'+m.n,'dk-journal-muted']])row.append(el('td',v,cls));
    row.append(el('td','›','dk-journal-muted'));body.append(row);
   }
-  table.append(head,body);wrap.append(table);section.append(wrap,el('p','Win rate includes breakeven in the denominator. Ratios are shown only when their denominator exists. Small samples are descriptive, not proof of an edge. Topstep is treated as USD; IBKR uses its reported currency.','dk-muted'));root.append(section);
+  table.append(head,body);wrap.append(table);section.append(wrap,el('p','Win rate includes breakeven in the denominator. Ratios are shown only when their denominator exists. Small samples are descriptive, not proof of an edge. Topstep is treated as USD; IBKR uses its reported currency.','dk-muted'));const daily=el('details');daily.append(el('summary','Daily realized P&L'));journalDailyBars(daily,rows,currency);section.append(daily);journalAccountSummary(section,rows,currency);root.append(section);
  }
 }
 function renderJournalTrades(){
@@ -812,9 +840,9 @@ function renderJournalTrades(){
  journalOptionList('dkJournalStatus',all.map(x=>x.status.label),'All statuses');
  const isHistory=journalView==='history',custom=$('dkJournalRange').value==='custom';
  $('dkJournalFromLabel').hidden=$('dkJournalToLabel').hidden=!custom;
- $('dkJournalStatusLabel').hidden=$('dkJournalSearchLabel').hidden=!isHistory;
+ $('dkJournalStatusLabel').hidden=$('dkJournalSearchLabel').hidden=$('dkJournalEligibleLabel').hidden=!isHistory;
  const [from,to]=journalDateRange(),invalid=!!(from&&to&&from>to),filtered=journalFilterRows(all,{history:isHistory});
- tell('dkJournalFilterStatus',invalid?'From date must not be after To date.':(from||to?(from||'Earliest')+' – '+(to||'Latest')+' ET':'All saved entry dates (ET)')+' · '+filtered.length+' records'+(excluded.length?' · '+excluded.length+' unresolved execution records across history (Settings)':'')+' · * time/state not broker-verified or not established at entry');
+ tell('dkJournalFilterStatus',invalid?'From date must not be after To date.':(from||to?(from||'Earliest')+' – '+(to||'Latest')+' ET':'All saved entry dates (ET)')+' · '+filtered.length+' records'+(excluded.length?' · '+excluded.length+' unresolved execution records across history (Settings)':'')+' · * unverified time/state · † last exit, not confirmed closed');
  if(isHistory){
   tell('dkJournalHistoryStatus','One row per available record or broker execution. Unconfirmed matches remain separate; unknown values stay blank. '+Math.min(journalLimit,filtered.length)+' of '+filtered.length+' displayed.');
   journalTable($('dkJournalHistoryRows'),filtered.slice(0,journalLimit));$('dkJournalMore').hidden=filtered.length<=journalLimit;$('dkJournalMore').textContent='Show '+Math.min(100,Math.max(0,filtered.length-journalLimit))+' more';
