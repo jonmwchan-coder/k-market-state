@@ -1070,6 +1070,75 @@ $('dkBrokerImport').onclick=async()=>{try{const f=$('dkBrokerFile').files[0],res
 function refreshBroker(){try{const b=window.DKTradeLabBroker;if(!b)return;const sequence=daySequence(brokerDay()),byTrade=new Map(sequence.entries.map(e=>[e.tradeId,e]));$('dkBrokerApply').disabled=!sequence.entries.some(e=>e.status==='suggested');$('dkBrokerApply').textContent='Confirm '+sequence.entries.filter(e=>e.status==='suggested').length+' suggested matches';$('dkSavedImports').replaceChildren(...(store.brokerImports||[]).slice().sort((a,b)=>b.recordedAt-a.recordedAt).map(imp=>{const card=el('article',undefined,'dk-record'),open=el('button','Open date');const dates=(imp.calendarDates||[]).slice().sort();open.disabled=!dates.length;open.onclick=()=>{switchJournalDay(dates.at(-1));refreshBroker();};card.append(el('strong',imp.filename||'Saved CSV'),el('p',C.accountLabel(imp.accountLabel||imp.items?.[0]?.account||imp.broker)+' · '+dates.join(', ')+' · '+(imp.items||[]).length+' source rows','dk-muted'),open);return card;}));const linked=new Set(visibleRecords().flatMap(r=>r.brokerMatch?.sourceIds||[]));const rows=brokerRows().filter(t=>C.etDate(t.entryAt)===brokerDay()),unmatched=rows.filter(t=>!brokerIds(t).some(id=>linked.has(id)));const matches=b.candidates(unmatched,visibleRecords(),Math.min(15,Math.max(1,Number($('dkBrokerTolerance').value)||3)));$('dkBrokerSummary').textContent=rows.length+' broker trades for '+brokerDay()+' · '+(store.brokerImports||[]).length+' saved CSV imports'+(brokerIssues.length?' · '+brokerIssues.length+' import conflicts — inspect below':'');$('dkBrokerIssues').textContent=brokerIssues.join('\n');$('dkBrokerMatches').replaceChildren(...rows.map(t=>{const card=el('article',undefined,'dk-record'),idList=brokerIds(t),used=idList.some(id=>linked.has(id)),entry=byTrade.get(t.id);const replay=el('button','Replay this trade');replay.onclick=()=>{const rec=visibleRecords().find(r=>r.brokerMatch?.sourceIds?.some(id=>idList.includes(id)));$('dkReplayDay').value=C.etDate(t.entryAt);show('replay');$('dkReplayDay').value=C.etDate(t.entryAt);refreshReplayPick();$('dkReplayPick').value=rec?.id||'raw-broker|'+t.id;loadFills();autoSelectDatasets();focusTrade();};card.append(el('strong',(entry?entry.label+' · ':'')+C.accountLabel(t.accountLabel||t.account)+' · '+t.contract+' · '+t.direction+' · '+C.etInput(t.entryAt).replace('T',' ')+' ET'),el('p',used?'Linked'+(entry?.originalLabel&&entry.originalLabel!==entry.label?' · originally '+entry.originalLabel:'')+'.':entry?.status==='suggested'?'Suggested journal '+(entry.originalLabel||'Unknown')+' → '+entry.label+' ('+Math.round(entry.entryDeltaSeconds)+'s entry difference'+(entry.manualExitDeltaSeconds!=null?', '+Math.round(entry.manualExitDeltaSeconds)+'s manual exit difference':'')+').':entry?.status==='ambiguous'?'Multiple plausible matches — confirm manually.':t.uncertainStart?'Starting inventory unverified. Review source executions.':t.status==='open_or_missing_exit'?'Open or missing exit. Not a closed trade.':t.unresolved?'Unresolved fill allocation.':'Imported execution; confirm match or add unjournaled record.','dk-muted'));if(!t.uncertainStart&&!t.unresolved)card.append(replay);if(used){const rec=visibleRecords().find(r=>r.brokerMatch?.sourceIds?.some(id=>idList.includes(id)));if(rec){const edit=el('button','Edit journal details');edit.onclick=()=>editJournalDetails(rec.id);card.append(edit);}}else if(!t.uncertainStart&&!t.unresolved&&entry?.status==='unlogged'){const add=el('button','Add journal details');add.onclick=()=>journalBrokerTrade(t);card.append(add);}if(used||t.uncertainStart||t.unresolved||t.status==='open_or_missing_exit')return card;const pairs=matches.filter(x=>x.tradeId===t.id);const sel=el('select');opt(sel,[{label:'Select journal record',value:''},...pairs.map(x=>({label:label(store.records.find(r=>r.id===x.recordId))+' · '+Math.round(x.entryDeltaSeconds)+'s entry difference'+(x.manualExitDeltaSeconds!=null?' · '+Math.round(x.manualExitDeltaSeconds)+'s manual exit difference':'')+(x.manualExitConflict?' · exit time mismatch — verify':x.uniqueCandidate?' · unique candidate':' · ambiguous'),value:x.recordId}))]);if(entry?.suggestedRecordId)sel.value=entry.suggestedRecordId;const link=el('button','Confirm link'),create=el('button','Add unjournaled trade');link.onclick=()=>{if(!sel.value)return;linkBroker(t,sel.value);};create.onclick=()=>{if(confirm('Create a separate executed record with no invented pre-entry observations?'))linkBroker(t,null);};const actions=el('div',undefined,'dk-actions');actions.append(link,create);card.append(sel,actions);return card;}));}catch(e){tell('dkBrokerStatus',e.message||String(e));}}
 async function linkBroker(t,id){try{const sourceIds=brokerIds(t),already=visibleRecords().some(r=>r.brokerMatch?.sourceIds?.some(x=>sourceIds.includes(x)));if(already)throw Error('Execution already linked.');const link={sourceIds,trade:t,linkedAt:Date.now(),source:'broker CSV; user-confirmed linkage'};let rows;if(id){const old=store.records.find(r=>r.id===id);if(!old||C.isRemoved(old.id,store.visibility)||old.status!=='live'||old.brokerMatch)throw Error('Record not available for linking');rows=store.records.map(r=>r.id===id?{...r,brokerMatch:link}:r);}else{const newId='broker-'+await shaText(JSON.stringify(sourceIds.slice().sort()));if(store.records.some(r=>r.id===newId))throw Error('Already recorded. Restore the removed record from Trade Journal.');rows=[...store.records,{id:newId,recordedAt:Date.now(),calendarDate:C.etDate(t.entryAt),status:'live',fields:{direction:t.direction,instrument:t.instrument,account:t.accountLabel||C.accountKey(t.account),notes:'',label:'',confluence:[],paReferences:[]},plan:null,marketAtRecord:null,notes:[],fills:null,brokerMatch:link,provenance:'broker-imported; no contemporaneous journal observation'}];}if(persist({...store,records:rows})){refreshRecords();refreshBroker();tell('dkBrokerStatus','Execution linked; original journal fields preserved.');}}catch(e){tell('dkBrokerStatus',e.message||String(e));}}
 $('dkBrokerFile').onchange=()=>{if($('dkBrokerFile').files.length)tell('dkBrokerStatus','File selected. '+($('dkBrokerType').value==='Topstep'&&!$('dkBrokerAccount').value.trim()?'Enter your stable account label (e.g. Combine), then press Import CSV.':'Press Import CSV to load the trades.'));};$('dkReplayImported').onclick=()=>show('replay',{day:brokerDay()});$('dkBrokerRefresh').onclick=refreshBroker;
+function dailyBrokerRecords(day){
+ const seq=daySequence(day),entries=new Map(seq.entries.map(e=>[e.tradeId,e])),map=new Map();
+ for(const t of brokerRows().filter(t=>C.etDate(t.entryAt)===day)){
+  const e=entries.get(t.id);
+  const r={id:'raw-broker|'+t.id,recordedAt:t.entryAt,status:'live',fields:{instrument:t.instrument,direction:t.direction},brokerMatch:{trade:t}};
+  map.set(t.id,{r,label:e?.label?'Trade '+e.label:t.contract,account:t.accountLabel||t.account,broker:true});
+ }
+ for(const r of visibleRecords().filter(r=>r.status==='live'&&replayDateOf(r)===day)){
+  const t=r.brokerMatch?.trade;
+  if(t){if(!map.has(t.id))map.set(t.id,{r,label:'Trade '+(r.fields.label||'Unknown'),account:r.fields.account||t.accountLabel||t.account,broker:true});}
+  else if(!seq.entries.some(e=>e.suggestedRecordId===r.id&&e.status==='suggested'))map.set('manual|'+r.id,{r,label:'Journal '+(r.fields.label||'Unknown')+' (unlinked)',account:r.fields.account,broker:false});
+ }
+ return [...map.values()];
+}
+function dailyRequirementGroups(day){
+ const groups=new Map();
+ for(const item of dailyBrokerRecords(day)){
+  for(const req of C.tradeDataRequirements(item.r)){
+   if(!groups.has(req.key))groups.set(req.key,{key:req.key,label:req.label,symbol:req.symbol,session:req.session,items:[]});
+   groups.get(req.key).items.push({...item,req,coverage:C.requirementCoverage(datasets,req),window:C.tradeDataWindow(item.r)});
+  }
+ }
+ return [...groups.values()];
+}
+function dailyUploadButton(label,hint){
+ const b=el('button',label);b.type='button';b.onclick=()=>chooseDailyFiles(hint);return b;
+}
+function refreshDailyImports(day=brokerDay()){
+ if(panels.dailyJournal.hidden||journalView!=='daily')return;
+ tell('dkDailyImportDate',day+' ET · file timestamps determine saved dates.');
+ const items=dailyBrokerRecords(day),imports=(store.brokerImports||[]).filter(x=>x.calendarDates?.includes(day));
+ const accountsHost=$('dkDailyAccounts');accountsHost.replaceChildren();
+ for(const a of accounts()){
+  const saved=imports.filter(x=>x.accountLabel===a.key),trades=items.filter(x=>x.broker&&C.accountKey(x.account)===a.key);
+  const box=el('div',undefined,'dk-record'),head=el('div',undefined,'dk-data-row');
+  head.append(el('strong',a.label,'dk-data-title'),el('span',saved.length?'Uploaded':trades.length?'Execution linked':'Not uploaded','dk-data-status '+(saved.length||trades.length?'dk-good':'dk-muted')),dailyUploadButton('Upload CSV',{account:a.key,kind:a.broker}));
+  box.append(head,el('small',saved.length?saved.length+' CSV(s) · '+trades.length+' trade/fill windows':trades.length?'Execution linked; original CSV not listed':'No export recorded; zero trades not established.','dk-muted'));accountsHost.append(box);
+ }
+ const host=$('dkDailyCoverage'),savedHost=$('dkDailySavedData');host.replaceChildren();savedHost.replaceChildren();
+ if(dailyCandleError){tell('dkDailyCoverageStatus','Market-data storage could not be read: '+dailyCandleError);return;}
+ if(!dailyCandleLoaded){tell('dkDailyCoverageStatus','Reading saved market data…');return;}
+ const groups=dailyRequirementGroups(day),needed=groups.flatMap(g=>g.items),count=needed.filter(x=>x.coverage.state==='complete').length;
+ tell('dkDailyCoverageStatus',groups.length?count+' / '+needed.length+' trade-data windows covered · holding minutes, not full-session coverage. Unlinked journal times are estimates.':'Upload broker CSVs to identify exact contracts and holding times.');
+ for(const g of groups){
+  const box=el('div',undefined,'dk-record'),head=el('div',undefined,'dk-data-row'),done=g.items.filter(x=>x.coverage.state==='complete').length,partial=g.items.some(x=>x.coverage.state==='partial');
+  head.append(el('strong',g.label+(g.symbol?' · 1m':''),'dk-data-title'),el('span',!g.symbol?'Identify contract':done===g.items.length?'Covered':done||partial?'Partial':'Missing','dk-data-status '+(done===g.items.length?'dk-good':'dk-muted')));
+  if(g.symbol)head.append(dailyUploadButton('Upload',{kind:'candles',symbol:g.symbol,session:g.session}));
+  box.append(head);const details=el('details');details.append(el('summary',done+' / '+g.items.length+' trade windows covered'));
+  for(const x of g.items){
+   const c=x.coverage,w=x.window;
+   const spans=x.req.windows.map(q=>C.etInput(q.from*1000).replace('T',' ').slice(0,16)+' → '+C.etInput(q.to*1000).replace('T',' ').slice(0,16)).join(' / ');
+   const desc=c.state==='unknown'?x.req.reason:c.covered+'/'+c.expected+' complete minutes'+(c.source?' · '+c.source:'');
+   details.append(el('p',[x.label,C.accountLabel(x.account||''),desc,spans?spans+' ET':'',w?.exitKnown?'':'Exit not broker-verified',!x.broker?'Estimated journal time':''].filter(Boolean).join(' · '),'dk-muted'));
+  }
+  box.append(details);host.append(box);
+ }
+ const dayData=datasets.map(d=>({d,count:sourceCoverage(d,day)})).filter(x=>x.count>0);
+ for(const [symbol,session,name] of [['NQ',null,'NQ'],['SPX','cash','SPX cash'],['SPX','noncash','SPX500USD / CFD']]){
+  if(groups.some(g=>g.symbol===symbol&&g.session===session))continue;
+  const found=dayData.some(x=>x.d.symbol===symbol&&(!session||C.spxSourceSession(x.d)===session)),row=el('div',undefined,'dk-data-row');
+  row.append(el('span',name,'dk-data-title'),el('small',found?'Data exists':'No data · not yet required','dk-muted'),dailyUploadButton('Upload',{kind:'candles',symbol,session}));host.append(row);
+ }
+ for(const {d,count} of dayData){
+  const box=el('div',undefined,'dk-record'),frame=d.timeframe||'1m';
+  box.append(el('strong',C.optionLabel(d.symbol)+' · '+frame),el('small',d.source+' · '+count+' complete source bars · '+(frame==='1m'?'Higher frames derived from complete groups':frame==='5s'?'1m derived from complete 12-bar minutes':'Native timeframe; no lower timeframe inference'),'dk-muted'));savedHost.append(box);
+ }
+ if(!dayData.length)savedHost.append(el('p','No complete candles saved for this date.','dk-muted'));
+ renderDailyBatch();
+}
 async function sessionPacket(){
  if(!flushLocalHandoff())throw Error('Save the daily journal and capture draft before exporting.');const day=$('dkDay').value,rows=dayRecords(),start=C.fromET(day+'T00:00:00'),nextDay=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10),end=C.fromET(nextDay+'T00:00:00');
  const states=store.states.filter(s=>C.etDate(s.at)===day);const carry=store.states.filter(s=>s.at<start).at(-1);
