@@ -1,6 +1,6 @@
 /* Trade Lab beta: static assets only. Never cache authentication or database responses. */
-const CACHE='market-state-trade-lab-25-2-pattern-range-row';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=25-2-pattern-range-row','./trade-lab-broker.js?v=25-2-pattern-range-row','./trade-lab-cloud.js?v=25-2-pattern-range-row','./trade-lab-review.js?v=25-2-pattern-range-row','./trade-lab.js?v=25-2-pattern-range-row','./trade-lab-dictation.js?v=25-2-pattern-range-row'];
+const CACHE='market-state-trade-lab-25-2-daily-import-hub';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=25-2-daily-import-hub','./trade-lab-broker.js?v=25-2-daily-import-hub','./trade-lab-cloud.js?v=25-2-daily-import-hub','./trade-lab-review.js?v=25-2-daily-import-hub','./trade-lab.js?v=25-2-daily-import-hub','./trade-lab-dictation.js?v=25-2-daily-import-hub'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key.startsWith('market-state-')).map(key=>caches.delete(key)))));self.clients.claim();});
 self.addEventListener('fetch',event=>{
