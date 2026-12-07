@@ -490,7 +490,11 @@ function changeRemoved(id,removed){const before=C.isRemoved(id,store.visibility)
 $('dkUndo').onclick=()=>{const a=undoStack.at(-1);if(a&&setRemoved(a.recordId,a.before)){undoStack.pop();redoStack.push(a);updateUndo();tell('dkJStatus','Undone. Broker executions and original record preserved.');}};
 $('dkRedo').onclick=()=>{const a=redoStack.at(-1);if(a&&setRemoved(a.recordId,a.after)){redoStack.pop();undoStack.push(a);updateUndo();tell('dkJStatus','Redone.');}};
 let noteDay=$('dkJournalDay').value,noteParents=[],noteDirty=false,noteTimer=null,notePendingId=null,lastObservedToday=C.etDate();
-const NOTE_PENDING_PREFIX=K+'-note-pending-';
+const DAILY_NOTE_TEMPLATE="What i did Right\n\n-\n\n\n\n\n\nWhat i Learned\n\n-\n\n\n\n\n\nWhat to Improve\n\n-";
+ // An unedited template is a virtual starting point, never a stored revision.
+ // Existing saved text, including an intentionally empty note, takes precedence.
+ function dailyNoteText(rev){return rev?rev.text:DAILY_NOTE_TEMPLATE;}
+ const NOTE_PENDING_PREFIX=K+'-note-pending-';
 let noteDeviceTab;try{noteDeviceTab=sessionStorage.getItem(K+'-journal-tab')||uid();sessionStorage.setItem(K+'-journal-tab',noteDeviceTab);}catch(e){noteDeviceTab=uid();}
 const NOTE_PENDING=NOTE_PENDING_PREFIX+noteDeviceTab;
 function noteRows(day=noteDay){return (store.dailyNotes||[]).filter(e=>e.day===day).sort((a,b)=>a.recordedAt-b.recordedAt||a.id.localeCompare(b.id));}
@@ -530,7 +534,7 @@ function appendDailyRevision(text,parents,history,action='edit',id=uid()){
 function saveDailyNote(){
  clearTimeout(noteTimer);if(!noteDirty)return true;
  const text=$('dkDailyNote').value,base=displayedVersion();
- if(text===(base?.text||'')&&noteParents.length<2){noteDirty=false;clearPending();tell('dkNoteStatus',base?'Saved · '+noteDay+' '+C.etInput(base.recordedAt).slice(11,19)+' ET':'No journal saved for '+noteDay);updateNoteControls();return true;}
+ if(text===dailyNoteText(base)&&noteParents.length<2){noteDirty=false;clearPending();tell('dkNoteStatus',base?'Saved · '+noteDay+' '+C.etInput(base.recordedAt).slice(11,19)+' ET':'No journal saved for '+noteDay);updateNoteControls();return true;}
  const h=historyOf(base);h.undo.push(base?.id||null);h.redo=[];
  return appendDailyRevision(text,noteParents,h,'edit',notePendingId||uid());
 }
@@ -544,7 +548,7 @@ function undoDailyNote(redo=false){
  const base=displayedVersion(),h=historyOf(base),src=redo?h.redo:h.undo,dst=redo?h.undo:h.redo;
  if(!src.length)return;
  const target=src.pop(),rev=noteById(target);if(target&&!rev)return tell('dkNoteStatus','Revision missing on this device; sync or use revision history.');
- dst.push(base?.id||null);appendDailyRevision(rev?.text||'',noteParents,h,redo?'redo':'undo');
+ dst.push(base?.id||null);appendDailyRevision(dailyNoteText(rev),noteParents,h,redo?'redo':'undo');
 }
 function renderNoteConflict(){
  const heads=noteHeads(),target=$('dkNoteConflict');target.replaceChildren();if(heads.length<2)return;
@@ -568,7 +572,7 @@ function renderNoteHistory(){
 }
 function loadDailyNote(force=false){
  if(noteDirty&&!force)return;
- const h=C.noteVersion(store.dailyNotes||[],noteDay),text=h?.text||'';if($('dkDailyNote').value!==text)$('dkDailyNote').value=text;noteParents=h?[h.id]:[];noteDirty=false;notePendingId=null;
+ const h=C.noteVersion(store.dailyNotes||[],noteDay),text=dailyNoteText(h);if($('dkDailyNote').value!==text)$('dkDailyNote').value=text;noteParents=h?[h.id]:[];noteDirty=false;notePendingId=null;
  tell('dkNoteStatus',h?'Saved · '+noteDay+' '+C.etInput(h.recordedAt).slice(11,19)+' ET':'No journal saved for '+noteDay);
  updateNoteControls();renderNoteConflict();renderNoteHistory();
 }
