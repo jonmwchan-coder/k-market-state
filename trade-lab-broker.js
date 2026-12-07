@@ -10,19 +10,78 @@ function topstep(text,account,stats=null){if(!account?.trim())throw Error('Choos
 function optionInfo(s){const m=s.match(/^([A-Z0-9.]+)\s+(\d{6})([CP])(\d{8})$/);return m?{underlying:m[1],expiry:'20'+m[2].slice(0,2)+'-'+m[2].slice(2,4)+'-'+m[2].slice(4,6),right:m[3],strike:Number(m[4])/1000}:null;}
 function ibkr(text,zone){const required=['ClientAccountID','Symbol','Buy/Sell','Quantity','Price','Amount','Commission','NetCash','TradeDate','CurrencyPrimary','AssetClass','OrderTime','Date/Time'];const rows=getRows(text,required),count=new Map();return rows.map(r=>{const at=ibTime(r['Date/Time'],zone),orderAt=ibTime(r.OrderTime,zone),qty=finite(r.Quantity,'quantity'),price=finite(r.Price,'price'),commission=finite(r.Commission,'commission'),netCash=finite(r.NetCash,'net cash'),side=r['Buy/Sell'];if(!r.ClientAccountID||!r.Symbol||!qty||!['BUY','SELL'].includes(side)||((qty>0)!==(side==='BUY')))throw Error('Invalid IBKR fill');const symbol=r.Symbol.replace(/\s+/g,' ');const signature=JSON.stringify([r.ClientAccountID,symbol,side,qty,price,at,orderAt,commission,netCash,r.Amount,r.CurrencyPrimary,r.AssetClass,r.Exchange||'',r.OrderType||'']);const occurrence=(count.get(signature)||0)+1;count.set(signature,occurrence);return {id:'ibkr|'+signature+'|'+occurrence,broker:'IBKR',account:r.ClientAccountID,contract:symbol,option:optionInfo(symbol),side,quantity:qty,price,at,orderAt,commission,netCash,currency:r.CurrencyPrimary,asset:r.AssetClass,source:r,occurrence};}).sort((a,b)=>a.at-b.at||a.orderAt-b.orderAt);}
 function ibCampaigns(fills,{confirmedFlatAtStart=false}={}){const result=[],issues=[],groups=new Map();for(const f of fills){const key=JSON.stringify([f.account,f.contract,f.currency]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(f);}for(const list of groups.values()){let pos=0,active=null,uncertain=!confirmedFlatAtStart;for(const f of list){if(!active){active={id:'campaign|'+f.id,broker:'IBKR',account:f.account,contract:f.contract,option:f.option,instrument:f.option?(f.option.expiry===C.etDate(f.at)?'0DTE':'Options'):f.asset,entryAt:f.at,exitAt:null,entryPrice:null,exitPrice:null,direction:f.option?(f.quantity>0?(f.option.right==='C'?'Long':'Short'):(f.option.right==='C'?'Short':'Long')):(f.quantity>0?'Long':'Short'),fills:[],entryQuantity:0,exitQuantity:0,entryValue:0,exitValue:0,netCash:0,commission:0,uncertainStart:uncertain,currency:f.currency};}if(pos!==0&&Math.sign(pos)!==Math.sign(f.quantity)&&Math.abs(f.quantity)>Math.abs(pos)){issues.push({contract:f.contract,fillId:f.id,reason:'Cross-zero reversal requires explicit allocation; not inferred'});active.unresolved=true;active.fills.push(f);result.push(active);active=null;pos=0;uncertain=true;continue;}const opening=pos===0||Math.sign(pos)===Math.sign(f.quantity);const n=Math.abs(f.quantity);active.fills.push(f);active.netCash+=f.netCash;active.commission+=f.commission;if(opening){active.entryQuantity+=n;active.entryValue+=n*f.price;}else{active.exitQuantity+=n;active.exitValue+=n*f.price;active.exitAt=f.at;}pos+=f.quantity;active.entryPrice=active.entryValue/active.entryQuantity;active.exitPrice=active.exitQuantity?active.exitValue/active.exitQuantity:null;if(!pos){active.status=active.uncertainStart?'closed_candidate_start_unverified':'closed';active.net=active.uncertainStart?null:active.netCash;result.push(active);active=null;uncertain=false;}}if(active){active.status='open_or_missing_exit';active.remaining=pos;active.net=null;result.push(active);}}return {campaigns:result.sort((a,b)=>a.entryAt-b.entryAt),issues};}
-function candidates(trades,records,minutes=3){const limit=minutes*60000;const pairs=[];for(const t of trades){if(t.unresolved||t.uncertainStart)continue;for(const r of records){if(r.status!=='live'||r.brokerMatch||r.fields?.direction!==t.direction)continue;const f=r.plan?.fields||r.fields||{};if(f.instrument!==t.instrument)continue;if(f.account&&C.accountKey(f.account)!==C.accountKey(t.accountLabel||t.account))continue;if(f.contract&&f.contract!==t.contract)continue;const entry=r.fills?.entryAt||r.reportedEntryAt||r.recordedAt;if(!Number.isFinite(entry))continue;const diff=Math.abs(entry-t.entryAt);if(diff>limit)continue;const exit=r.fills?.exits?.at(-1)?.at;const exitDiff=Number.isFinite(exit)&&Number.isFinite(t.exitAt)?Math.abs(exit-t.exitAt):null;if(exitDiff!==null&&exitDiff>limit)continue;const manualExit=C.manualExitAt(r),manualDiff=Number.isFinite(manualExit)&&Number.isFinite(t.exitAt)?Math.abs(manualExit-t.exitAt):null;pairs.push({tradeId:t.id,recordId:r.id,entryDeltaSeconds:diff/1000,exitDeltaSeconds:exitDiff===null?null:exitDiff/1000,manualExitAt:manualExit,manualExitDeltaSeconds:manualDiff===null?null:manualDiff/1000,manualExitConflict:manualDiff!==null&&manualDiff>limit,score:diff+(exitDiff??manualDiff??0),entryBasis:r.fills?.entryAt?'manual entry marker':r.reportedEntryAt?'retrospective reported entry':'journal submission timestamp'});}}return pairs.sort((a,b)=>a.score-b.score).map(p=>({...p,uniqueCandidate:!p.manualExitConflict&&pairs.filter(x=>x.tradeId===p.tradeId).length===1&&pairs.filter(x=>x.recordId===p.recordId).length===1,requiresConfirmation:true}));}
+function groupTopstep(rows){
+ const groups=new Map();
+ for(const t of rows){const key=JSON.stringify([C.accountKey(t.accountLabel||t.account),t.contract,t.direction,t.entryAt]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t);}
+ return [...groups.values()].map(list=>{
+  if(list.length===1)return list[0];
+  list.sort((a,b)=>a.exitAt-b.exitAt||a.id.localeCompare(b.id));
+  const first=list[0],quantity=list.reduce((n,t)=>n+t.quantity,0),sum=k=>list.reduce((n,t)=>n+t[k],0),weighted=k=>list.reduce((n,t)=>n+t[k]*t.quantity,0)/quantity;
+  return {...first,id:'topstep-group|'+JSON.stringify([C.accountKey(first.accountLabel||first.account),first.contract,first.direction,first.entryAt]),sourceIds:[...new Set(list.flatMap(t=>t.sourceIds||[t.id]))].sort(),quantity,entryPrice:weighted('entryPrice'),exitPrice:weighted('exitPrice'),exitAt:Math.max(...list.map(t=>t.exitAt)),gross:sum('gross'),fees:sum('fees'),commission:sum('commission'),net:sum('net'),partialExits:list.map(t=>({id:t.id,sourceIds:t.sourceIds||[t.id],at:t.exitAt,price:t.exitPrice,qty:t.quantity,gross:t.gross,fees:t.fees,commission:t.commission,net:t.net})),groupedRows:list.length};
+ }).sort((a,b)=>a.entryAt-b.entryAt||a.id.localeCompare(b.id));
+}
+function sourceIds(t){return t?.sourceIds||(t?.fills?t.fills.map(f=>f.id):t?[t.id]:[]);}
+function overlaps(a,b){return a.some(x=>b.includes(x));}
+function eligible(t,r){
+ if(!t||!r||r.status!=='live'||t.uncertainStart||t.unresolved||t.status==='open_or_missing_exit'||!Number.isFinite(t.exitAt))return false;
+ const f=r.fields||{},p=r.plan?.fields||f;
+ if(f.direction!==t.direction||(p.instrument||f.instrument)!==t.instrument)return false;
+ if(r.calendarDate!==C.etDate(t.entryAt))return false;
+ const account=C.accountKey(p.account||f.account),other=C.accountKey(t.accountLabel||t.account);
+ if(!account||!other||account!==other)return false;
+ if(p.contract&&p.contract!==t.contract)return false;
+ return true;
+}
+function mappingEvents(r){return (r?.notes||[]).filter(n=>n.kind==='broker_mapping'&&Number.isFinite(n.at)&&(n.match===null||n.match?.sourceIds?.length)).slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));}
+function activeMatch(r){const events=mappingEvents(r);return events.length?events.at(-1).match:r?.brokerMatch||null;}
+function suppressed(t,r){const history=mappingEvents(r),ids=sourceIds(t);for(let i=history.length-1;i>=0;i--){const e=history[i];if(e.match&&overlaps(ids,e.match.sourceIds))return false;if(e.previousMatch&&overlaps(ids,e.previousMatch.sourceIds||[])&&(!e.match||!overlaps(ids,e.match.sourceIds)))return true;}return false;}
+function applyMappings(records,trades,changes,now,uid){
+ const byId=new Map(records.map(r=>[r.id,r])),byTrade=new Map(trades.map(t=>[t.id,t])),updates=new Map();
+ for(const x of changes){
+  if(updates.has(x.recordId))throw Error('Journal record selected twice.');
+  const r=byId.get(x.recordId);if(!r||r.status!=='live')throw Error('Journal record no longer available.');
+  const t=x.tradeId===null?null:byTrade.get(x.tradeId);
+  if(x.tradeId!==null&&!eligible(t,r))throw Error('Account, date, direction, instrument or execution does not match.');
+  const old=activeMatch(r),match=t?{sourceIds:sourceIds(t),trade:t,linkedAt:now,source:'broker CSV; user-confirmed mapping'}:null;
+  if(!match&&!old)continue;
+  if(match&&old&&JSON.stringify(old.sourceIds.slice().sort())===JSON.stringify(match.sourceIds.slice().sort())&&JSON.stringify(old.trade)===JSON.stringify(t))continue;
+  const event={id:uid(),kind:'broker_mapping',at:Math.max(now,(mappingEvents(r).at(-1)?.at||0)+1),match,previousMatch:old,text:match?(old?'Broker mapping corrected.':'Broker mapping confirmed.'):'Broker mapping explicitly unlinked; prior execution retained.'};
+  const updated={...r,notes:[...(r.notes||[]),event]};
+  if(match)updated.brokerMatch=match;else delete updated.brokerMatch;
+  updates.set(r.id,updated);
+ }
+ const next=records.map(r=>updates.get(r.id)||r),used=new Map();
+ for(const r of next){const m=activeMatch(r);if(!m)continue;const ids=new Set(m.sourceIds||[]);
+  for(const t of trades)if(overlaps([...ids],sourceIds(t)))for(const id of sourceIds(t))ids.add(id);
+  for(const id of ids){const old=used.get(id);if(old&&old!==r.id&&(updates.has(old)||updates.has(r.id)))throw Error('Broker execution selected more than once.');used.set(id,r.id);}
+ }
+ return next;
+}
+function candidates(trades,records,minutes=3){
+ const limit=minutes*60000,pairs=[];
+ for(const t of trades)for(const r of records){
+  if(activeMatch(r)||!eligible(t,r)||suppressed(t,r))continue;
+  const manual=C.manualEntryAt(r),entry=manual??r.fills?.entryAt??r.reportedEntryAt??r.recordedAt;
+  if(!Number.isFinite(entry))continue;
+  const diff=Math.abs(entry-t.entryAt);if(diff>limit)continue;
+  const exit=r.fills?.exits?.at(-1)?.at,manualExit=C.manualExitAt(r),exitDiff=Number.isFinite(exit)?Math.abs(exit-t.exitAt):null,manualDiff=Number.isFinite(manualExit)?Math.abs(manualExit-t.exitAt):null;
+  if(exitDiff!==null&&exitDiff>limit)continue;
+  pairs.push({tradeId:t.id,recordId:r.id,entryDeltaSeconds:diff/1000,exitDeltaSeconds:exitDiff===null?null:exitDiff/1000,manualExitAt:manualExit,manualExitDeltaSeconds:manualDiff===null?null:manualDiff/1000,manualExitConflict:manualDiff!==null&&manualDiff>limit,score:diff+(exitDiff??manualDiff??0),entryBasis:manual!==null?'manual entry time':r.fills?.entryAt?'manual entry marker':r.reportedEntryAt?'retrospective reported entry':'journal submission timestamp'});
+ }
+ return pairs.sort((a,b)=>a.score-b.score).map(p=>({...p,uniqueCandidate:!p.manualExitConflict&&pairs.filter(x=>x.tradeId===p.tradeId).length===1&&pairs.filter(x=>x.recordId===p.recordId).length===1,requiresConfirmation:true}));
+}
 function sequence(trades,records,minutes=3){
  const rows=[...trades].filter(t=>!t.uncertainStart&&!t.unresolved&&Number.isFinite(t.entryAt)).sort((a,b)=>a.entryAt-b.entryAt||(a.exitAt??Infinity)-(b.exitAt??Infinity)||a.id.localeCompare(b.id));
  const active=records.filter(r=>r.status==='live'),usedRecords=new Set(),usedTrades=new Set(),entries=[];
  const ids=t=>t.sourceIds||(t.fills?t.fills.map(f=>f.id):[t.id]);
  for(let i=0;i<rows.length;i++){
-  const t=rows[i],links=active.filter(r=>r.brokerMatch?.sourceIds?.some(id=>ids(t).includes(id)));
+  const t=rows[i],links=active.filter(r=>activeMatch(r)?.sourceIds?.some(id=>ids(t).includes(id)));
   const r=links.length===1&&!usedRecords.has(links[0].id)?links[0]:null;
   if(r){usedRecords.add(r.id);usedTrades.add(t.id);}
   entries.push({label:C.letterLabel(i+1),tradeId:t.id,sourceIds:ids(t),trade:t,recordId:r?.id||null,originalLabel:r?.fields?.label||null,status:r?'linked':links.length?'conflict':'unlogged',ambiguousTime:rows.some((x,j)=>j!==i&&x.entryAt===t.entryAt)});
  }
  const openTrades=rows.filter(t=>!usedTrades.has(t.id)&&!entries.find(e=>e.tradeId===t.id&&e.status==='conflict'));
- const openRecords=active.filter(r=>!usedRecords.has(r.id)&&!r.brokerMatch);
+ const openRecords=active.filter(r=>!usedRecords.has(r.id)&&!activeMatch(r));
  const pairs=candidates(openTrades,openRecords,minutes);
  // Only unambiguous, one-to-one timestamp matches are eligible for bulk approval.
  // Multiple plausible matches are never forced simply to fill a missing letter.
@@ -81,7 +140,7 @@ function partitionBrokerImport(imports,broker,account,items){
  }
  return {added,duplicates,conflicts,scanned:items.length};
 }
-return {topstep,ibkr,ibCampaigns,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
+return {topstep,ibkr,ibCampaigns,groupTopstep,sourceIds,eligible,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
 }
 const core=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeBroker(core);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabBroker=api;

@@ -75,7 +75,7 @@ function makeReview(C){
  const effortDescription=value=>value==='Buyers'?'Buyers failing':value==='Sellers'?'Sellers failing':value==='Neutral'?'No clear failing side':({'Demonstrated':'Legacy: demonstrated opposing failure (side unrecorded)','Partial':'Legacy: partial opposing failure (side unrecorded)','Not demonstrated':'Legacy: failure not demonstrated'}[value]||value||null);
  function thesis(r){
   if(!r)return null;
-  const entryAt=r.brokerMatch?.trade?.entryAt??r.fills?.entryAt??r.reportedEntryAt??null;
+  const entryAt=r.brokerMatch?.trade?.entryAt??r.fills?.entryAt??C.manualEntryAt(r)??r.reportedEntryAt??null;
   const hasOriginal=!r.rawBroker&&r.fields&&Object.keys(r.fields).some(k=>!['direction','instrument','account','label','notes','confluence','paReferences'].includes(k)&&r.fields[k])||!!r.fields?.notes;
   if(!r.plan&&!r.marketAtRecord&&!hasOriginal)return {recordId:r.id,basis:'no_journal',title:'No recorded trade idea',strategy:null,direction:r.fields?.direction||null,steps:[],states:[],facts:[],summary:'Broker execution only — no original reasoning recorded.',notes:'',entryAt,preEntryVerified:false};
   const p=r.plan&&Number.isFinite(r.plan.at)&&r.plan.fields?r.plan:null;

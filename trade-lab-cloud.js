@@ -12,7 +12,16 @@ function sdk(){if(window.supabase?.createClient)return Promise.resolve(window.su
 function canonical(v){if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';return JSON.stringify(v)??'null';}
 async function digest(x){const a=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(x)));return Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,'0')).join('');}
 function unionById(a,b){const map=new Map();for(const v of [...a,...b]){const prev=map.get(v.id);if(prev&&canonical(prev)!==canonical(v))throw Error('Conflicting immutable item '+v.id+'; export both devices before resolving');map.set(v.id,v);}return [...map.values()];}
-function mergeRecord(a,b){if(!a)return b;const {notes:an, fills:af,fillHistory:ah,brokerMatch:ab,...abase}=a;const {notes:bn,fills:bf,fillHistory:bh,brokerMatch:bb,...bbase}=b;if(canonical(abase)!==canonical(bbase))throw Error('Conflicting trade record '+a.id+'; original observations were not overwritten');const notes=unionById(an||[],bn||[]).sort((x,y)=>x.at-y.at);const fills=[...(ah||[]),...(bh||[]),...(af?[af]:[]),...(bf?[bf]:[])];const unique=[...new Map(fills.map(f=>[canonical(f),f])).values()].sort((x,y)=>(x.recordedAt||0)-(y.recordedAt||0));if(ab&&bb&&canonical(ab)!==canonical(bb))throw Error('Conflicting broker links on '+a.id);return {...abase,notes,fills:unique.at(-1)||null,...(unique.length>1?{fillHistory:unique.slice(0,-1)}:{}),...(ab||bb?{brokerMatch:ab||bb}:{})};}
+function mergeRecord(a,b){
+ if(!a)return b;
+ const {notes:an,fills:af,fillHistory:ah,brokerMatch:ab,...abase}=a,{notes:bn,fills:bf,fillHistory:bh,brokerMatch:bb,...bbase}=b;
+ if(canonical(abase)!==canonical(bbase))throw Error('Conflicting trade record '+a.id+'; original observations were not overwritten');
+ const notes=unionById(an||[],bn||[]).sort((x,y)=>x.at-y.at||String(x.id).localeCompare(String(y.id))),fills=[...(ah||[]),...(bh||[]),...(af?[af]:[]),...(bf?[bf]:[])],unique=[...new Map(fills.map(f=>[canonical(f),f])).values()].sort((x,y)=>(x.recordedAt||0)-(y.recordedAt||0));
+ const events=notes.filter(n=>n.kind==='broker_mapping'&&Number.isFinite(n.at)&&(n.match===null||n.match?.sourceIds?.length));
+ if(!events.length&&ab&&bb&&canonical(ab)!==canonical(bb))throw Error('Conflicting broker links on '+a.id);
+ const active=events.length?events.at(-1).match:ab||bb;
+ return {...abase,notes,fills:unique.at(-1)||null,...(unique.length>1?{fillHistory:unique.slice(0,-1)}:{}),...(active?{brokerMatch:active}:{})};
+}
 const eventFields={record:'records',state:'states',level:'levels',broker_import:'brokerImports',style:'styles',journal_note:'dailyNotes',record_visibility:'visibility',account:'accounts',capture_draft:'captureDrafts'};
 function localRows(store){
  const rows=[];for(const [kind,field] of Object.entries(eventFields))for(const payload of store[field]||[])rows.push({kind,payload});
