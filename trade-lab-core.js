@@ -191,6 +191,38 @@ function validateManualExit(record,exitAt,now=Date.now()){if(record?.status!=='l
 function spxSelections(fields){const raw=Array.isArray(fields?.spxSelections)?fields.spxSelections:Array.isArray(fields?.spx)?fields.spx:typeof fields?.spx==='string'?fields.spx.split(' · '):[];return [...new Set(raw.filter(v=>typeof v==='string').map(v=>v.trim()).filter(Boolean))];}
 function toggleSpxSelection(values,value){const selected=spxSelections({spxSelections:values});if(selected.includes(value))return selected.filter(v=>v!==value);if(value==='Unavailable')return [value];return [...selected.filter(v=>v!=='Unavailable'),value];}
 function spxSummary(fields){return spxSelections(fields).join(' · ');}
-const api={spxSelections,toggleSpxSelection,spxSummary,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+// Manually selected range instruments are authoritative; do not infer ticker from price.
+function parseRangePrice(value){
+ const raw=String(value??'').trim().replace(/[\u00a0\u202f]/g,' ');
+ if(!raw)return null;
+ let normalized=raw;
+ if(/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(raw))normalized=raw.replace(/,/g,'');
+ else if(/^\d{1,3}(?: \d{3})+(?:\.\d+)?$/.test(raw))normalized=raw.replace(/ /g,'');
+ else if(/^\d+,\d{1,2}$/.test(raw))normalized=raw.replace(',','.');
+ else if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw))return NaN;
+ const price=Number(normalized);return Number.isFinite(price)&&price>0?price:NaN;
+}
+function validateRelevantRange(fields){
+ const upper=parseRangePrice(fields?.rangeUpper),lower=parseRangePrice(fields?.rangeLower);
+ if(upper===null&&lower===null)return {ok:true,range:null};
+ if(upper===null)return {ok:false,field:'rangeUpper',message:'Upper Bound (UB) is missing.'};
+ if(lower===null)return {ok:false,field:'rangeLower',message:'Lower Bound (LB) is missing.'};
+ if(!Number.isFinite(upper))return {ok:false,field:'rangeUpper',message:'Upper Bound (UB) must be a positive price (e.g. 28,500.25).'};
+ if(!Number.isFinite(lower))return {ok:false,field:'rangeLower',message:'Lower Bound (LB) must be a positive price (e.g. 28,450.00).'};
+ if(upper<=lower)return {ok:false,field:'rangeUpper',message:'Upper Bound (UB) must be greater than Lower Bound (LB).'};
+ const symbol=underlyingSymbol(fields?.rangeSymbol||'NQ');
+ if(!symbol)return {ok:false,field:'rangeSymbol',message:'Select a valid instrument for the range.'};
+ return {ok:true,range:{symbol,upper,lower}};
+}
+function normalizeRelevantRange(fields){const result=validateRelevantRange(fields);if(!result.ok||!result.range)return {...fields};const {symbol,upper,lower}=result.range;return {...fields,rangeSymbol:symbol,rangeUpper:String(upper),rangeLower:String(lower)};}
+// Latest same-day user-entered range; never use retrospective edits to set live defaults.
+function dailyRangePreference(day,stored,records=[]){
+ const candidates=[];
+ if(stored?.day===day&&Number.isFinite(stored.at)&&validateRelevantRange(stored.fields).ok)candidates.push(stored);
+ for(const r of records){if(r.calendarDate!==day||r.retrospective||!Number.isFinite(r.recordedAt)||!r.fields||!Object.hasOwn(r.fields,'rangeUpper')||!Object.hasOwn(r.fields,'rangeLower'))continue;const v=validateRelevantRange(r.fields);if(v.ok)candidates.push({day,at:r.recordedAt,fields:r.fields});}
+ const latest=candidates.sort((a,b)=>b.at-a.at)[0];if(!latest)return {rangeSymbol:'NQ',rangeUpper:'',rangeLower:''};
+ const range=validateRelevantRange(latest.fields).range;return range?{rangeSymbol:range.symbol,rangeUpper:String(range.upper),rangeLower:String(range.lower)}:{rangeSymbol:underlyingSymbol(latest.fields.rangeSymbol)||'NQ',rangeUpper:'',rangeLower:''};
+}
+const api={dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
