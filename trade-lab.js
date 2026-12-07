@@ -157,7 +157,7 @@ const orderDateLabel=el('label','Record date (ET)','dk-field'),orderDate=el('inp
 orderDate.onchange=()=>{if(!/^\d{4}-\d\d-\d\d$/.test(orderDate.value))orderDate.value=C.etDate();refreshRecords();};
 function switchOrderDay(day){if(/^\d{4}-\d\d-\d\d$/.test(day))orderDate.value=day;refreshRecords();}
 layout.textContent+='.dk-journal-date-row{grid-template-columns:auto minmax(120px,1fr) auto auto;align-items:end;gap:6px}.dk-journal-date-row button{min-width:40px;padding:7px 10px}.dk-journal-trade-rows{display:grid;gap:6px;margin:10px 0}.dk-panel .dk-journal-trade{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:7px;align-items:center;text-align:left;width:100%;background:#191520;border:1px solid #3a2e49;padding:10px 12px;border-radius:10px}.dk-journal-trade strong,.dk-journal-trade small{display:block;overflow-wrap:anywhere}.dk-journal-trade small{font-size:12px;margin-top:3px}.dk-journal-trade .dk-journal-state{font-size:11px;color:#b8aec7;text-align:right;max-width:112px}.dk-journal-trade[data-tone=good] .dk-journal-state{color:#86efac}.dk-journal-trade[data-tone=warn] .dk-journal-state{color:#fbbf24}.dk-journal-chevron{color:#a78bfa}.dk-journal-note-text{white-space:pre-wrap;overflow-wrap:anywhere}.dk-journal-note-block{padding:10px;border:1px solid #3a2e49;border-radius:10px;margin:9px 0}.dk-journal-note-block p{margin:6px 0 0}.dk-journal-note-block h4{margin:0;font-size:13px;color:#d9ceef}#dkJournalTradeDialog h3{margin:0}#dkJournalOtherRecords{margin-top:12px}@media(max-width:420px){.dk-journal-date-row{grid-template-columns:auto minmax(0,1fr) auto auto}.dk-journal-date-row button{min-width:34px;padding:6px}.dk-journal-trade .dk-journal-state{max-width:85px}}';
-panels.settings.innerHTML='<details id="dkSyncConflicts" class="dk-card" hidden><summary id="dkSyncConflictSummary">Preserved sync versions</summary><p class="dk-muted">Conflicting immutable records are never silently replaced. All variants remain in your account or local backup. Export the versions for reconciliation.</p><div id="dkSyncConflictList" class="dk-list"></div><button id="dkExportConflicts" type="button">Export conflicting versions</button></details><section class="dk-card"><h2>Trading accounts</h2><div id="dkAccountList" class="dk-list"></div><div class="dk-form"><label>Account label<input id="dkNewAccount" placeholder="New account name"></label><label>Broker<select id="dkNewBroker"><option>Topstep</option><option>IBKR</option></select></label></div><button id="dkAccountAdd" style="margin-top:10px">Add account</button><p id="dkAccountStatus" class="dk-status"></p></section><section class="dk-card"><h2>Daily review &amp; backup</h2><label class="dk-field">Export / reconciliation date (ET)<input id="dkDay" type="date"></label><div class="dk-actions" style="margin-top:12px"><button id="dkExport" class="dk-primary">Export daily review</button><button id="dkShare">Share daily review</button><button id="dkBackup">Export full backup</button></div><label class="dk-field" style="margin-top:12px">Restore full backup (fresh browser profile)<input id="dkRestoreFull" type="file" accept=".json,application/json"></label><p id="dkFullBackupStatus" class="dk-status" role="status"></p><p class="dk-muted">Full backup includes this device’s complete saved journal, candle datasets, drafts and supported preferences. Sign in and finish syncing first to include remote records. Restore is only enabled in a fresh, signed-out profile; current data is never replaced.</p><label class="dk-field" style="margin-top:12px">Import daily JSON backup<input id="dkImport" type="file" accept=".json,application/json"></label><p id="dkExportStatus" class="dk-status"></p><p class="dk-muted">Daily export includes your journal, original observations, broker fills, account labels, levels and audit history. Attach market CSVs separately for independent review.</p></section>';
+panels.settings.innerHTML='<details id="dkSyncConflicts" class="dk-card" hidden><summary id="dkSyncConflictSummary">Preserved sync versions</summary><p class="dk-muted">Conflicting immutable records are never silently replaced. All variants remain in your account or local backup. Export the versions for reconciliation.</p><div id="dkSyncConflictList" class="dk-list"></div><button id="dkExportConflicts" type="button">Export conflicting versions</button></details><section class="dk-card"><h2>Trading accounts</h2><div id="dkAccountList" class="dk-list"></div><div class="dk-form"><label>Account label<input id="dkNewAccount" placeholder="New account name"></label><label>Broker<select id="dkNewBroker"><option>Topstep</option><option>IBKR</option></select></label></div><button id="dkAccountAdd" style="margin-top:10px">Add account</button><p id="dkAccountStatus" class="dk-status"></p></section><section class="dk-card"><h2>Daily review &amp; backup</h2><label class="dk-field">Export / reconciliation date (ET)<input id="dkDay" type="date"></label><div class="dk-actions" style="margin-top:12px"><button id="dkExport" class="dk-primary">Export daily review</button><button id="dkShare">Share daily review</button><button id="dkBackup">Export full backup</button></div><label class="dk-field" style="margin-top:12px">Smart import / recover missing history<input id="dkMergeBackup" type="file" accept=".json,application/json"></label><p class="dk-muted">Recommended: merge older or newer full backups and legacy history files. Current records, recent revisions, existing settings and cloud history are never replaced. Conflicting versions are preserved for review. Both the incoming backup and a current checkpoint are saved in the local recovery vault first.</p><p id="dkFullBackupStatus" class="dk-status" role="status"></p><details id="dkRecoveryVault"><summary>Local recovery vault &amp; import history</summary><p class="dk-muted">Independent on-device recovery files, not a substitute for off-site copies. Download any checkpoint or original imported snapshot. Main history exports do not recursively include these older snapshots.</p><div id="dkRecoveryVaultList" class="dk-list"></div><button id="dkVaultRefresh" type="button">Refresh recovery vault</button></details><details><summary>Advanced: isolated point-in-time recovery</summary><p class="dk-muted">For inspecting an exact older snapshot, use a new, signed-out browser profile. Never replaces your working database. Sign-in later will merge current cloud history.</p><label class="dk-field">Open full backup in fresh profile<input id="dkRestoreFull" type="file" accept=".json,application/json"></label></details><label class="dk-field" style="margin-top:12px">Import daily review package (additive)<input id="dkImport" type="file" accept=".json,application/json"></label><p id="dkExportStatus" class="dk-status"></p><p class="dk-muted">Daily export includes your journal, original observations, broker fills, account labels, levels and audit history. Attach market CSVs separately for independent review.</p></section>';
 opt($('dkTradeLabel'),[{label:'Unknown',value:'Unknown'},...Array.from({length:26},(_,i)=>String.fromCharCode(65+i))]);
 const quickCapture=new Map(),confluenceButtons=new Map();
 const captureIcons={
@@ -945,17 +945,18 @@ function backupCounts(payload){
 async function backupHash(payload){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),b=>b.toString(16).padStart(2,'0')).join('');}
 function validBackupObject(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
 function validateBackupPayload(p){
- if(!validBackupObject(p)||!validBackupObject(p.store)||p.store.schema!==initial.schema||!Array.isArray(p.datasets)||!validBackupObject(p.activeCaptureDraft)||!validBackupObject(p.preferences))throw Error('Invalid full backup payload.');
+ if(!validBackupObject(p)||!validBackupObject(p.store)||p.store.schema!==initial.schema||!Array.isArray(p.datasets)||!validBackupObject(p.activeCaptureDraft)||!validBackupObject(p.preferences)||p.owner!=null&&typeof p.owner!=='string')throw Error('Invalid full backup payload.');
  for(const k of ['records','states','levels'])if(!Array.isArray(p.store[k]))throw Error('Missing '+k);
  for(const k of ['records','states','levels','brokerImports','dailyNotes','styles','visibility','accounts','captureDrafts']){
   const rows=p.store[k];if(rows===undefined)continue;
   if(!Array.isArray(rows)||rows.some(x=>!validBackupObject(x)||typeof x.id!=='string'||!x.id)||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error('Invalid or duplicate '+k+' record IDs.');
  }
- for(const r of p.store.records){if(!validBackupObject(r.fields)||!Array.isArray(r.notes)||!Number.isFinite(r.recordedAt))throw Error('Invalid trade record '+r.id);}
+ for(const r of p.store.records){if(!validBackupObject(r.fields)||!Array.isArray(r.notes)||!Number.isFinite(r.recordedAt)||!['live','missed','cancelled','unfilled'].includes(r.status))throw Error('Invalid trade record '+r.id);}
  for(const r of p.store.dailyNotes||[]){if(typeof r.text!=='string'||!/^\d{4}-\d\d-\d\d$/.test(r.day)||!Array.isArray(r.parents))throw Error('Invalid daily revision '+r.id);}
  const ids=new Set();
  for(const d of p.datasets){
   if(!validBackupObject(d)||typeof d.id!=='string'||!d.id||ids.has(d.id)||typeof d.symbol!=='string'||typeof d.source!=='string'||!Array.isArray(d.bars)||!Array.isArray(d.files||[]))throw Error('Invalid or duplicate candle dataset.');
+  const frame=d.timeframe||'1m';if(!C.validMarketSymbol(d.symbol)||!CANDLE_FRAMES.includes(frame)||d.id!==d.symbol+'|'+d.source+(frame==='1m'?'':'|'+frame)||C.optionFromKey(d.symbol)&&d.source!==d.symbol)throw Error('Invalid candle source identity: '+d.id);
   ids.add(d.id);let prev=-Infinity;
   for(const b of d.bars){if(!validBackupObject(b)||!Number.isSafeInteger(b.time)||b.time<=prev||['open','high','low','close'].some(k=>!Number.isFinite(b[k]))||b.low>Math.min(b.open,b.close)||b.high<Math.max(b.open,b.close)||b.low>b.high||b.volume!=null&&(!Number.isFinite(b.volume)||b.volume<0))throw Error('Invalid OHLCV in '+d.id+' at '+b?.time);prev=b.time;}
  }
@@ -965,24 +966,24 @@ function validateBackupPayload(p){
  }
  return p;
 }
-async function makeFullBackup(){
+async function makeFullBackup(cloudStatus=null){
  if(storageFault)throw Error('Original local storage could not be read. Export aborted; inspect the original storage first.');
  await candleImportQueue;
  if(!flushLocalHandoff())throw Error('Could not save the journal and active draft. Full backup aborted.');
  const savedCandles=await getDatasets(); // Do not silently fall back to an incomplete in-memory list.
  const disk=JSON.parse(localStorage.getItem(K)||'null');
  if(!disk||disk.schema!==initial.schema)throw Error('Saved journal store is unavailable.');
- const payload=JSON.parse(JSON.stringify({store:disk,activeCaptureDraft:draft,datasets:savedCandles,preferences:backupPreferences()}));
+ const payload=JSON.parse(JSON.stringify({store:disk,activeCaptureDraft:draft,datasets:savedCandles,preferences:backupPreferences(),owner:localStorage.getItem('dk-trade-lab-owner-v1')||null}));
  validateBackupPayload(payload);
  const counts=backupCounts(payload),sha256=await backupHash(payload);
- return {schema:FULL_BACKUP_SCHEMA,formatVersion:2,exportedAtUtc:new Date().toISOString(),scope:'This device; cloud-only items require completed sync before export',counts,sha256,payload};
+ return {schema:FULL_BACKUP_SCHEMA,formatVersion:2,exportedAtUtc:new Date().toISOString(),scope:cloudStatus?.complete?'Local snapshot after a completed cloud sync':'Local snapshot; latest cloud coverage not confirmed',cloudStatus,counts,sha256,payload};
 }
-async function readFullBackup(file){
- const obj=JSON.parse(await file.text());
+async function readFullBackup(file){return verifyFullBackup(JSON.parse(await file.text()));}
+async function verifyFullBackup(obj){
  if(obj?.schema!==FULL_BACKUP_SCHEMA||obj.formatVersion!==2||typeof obj.sha256!=='string')throw Error('Not a full v2 backup. Older history-only JSON lacks candles and requires a separate legacy recovery workflow.');
  const p=validateBackupPayload(obj.payload),counts=backupCounts(p);
  if(await backupHash(p)!==obj.sha256||JSON.stringify(counts)!==JSON.stringify(obj.counts))throw Error('Backup checksum or manifest does not match. Nothing restored.');
- return {payload:p,counts,exportedAtUtc:obj.exportedAtUtc};
+ return {payload:p,counts,exportedAtUtc:obj.exportedAtUtc,backup:obj};
 }
 function backupHasHistory(value){
  if(!validBackupObject(value))return false;
@@ -1007,17 +1008,203 @@ async function restoreDatasetSet(rows,remove=false){
  });
 }
 $('dkBackup').onclick=async()=>{
- const button=$('dkBackup');button.disabled=true;
+ if(recoveryBusy)return;setRecoveryBusy(true);
  try{
   tell('dkFullBackupStatus','Preparing full backup including all saved market candles…');
-  const backup=await makeFullBackup(),stamp=backup.exportedAtUtc.replace(/[:.]/g,'-');
+  const cloudStatus=await backupSyncCheck();const backup=await makeFullBackup(cloudStatus),stamp=backup.exportedAtUtc.replace(/[:.]/g,'-');
   download(fileFor(backup,'DK-full-backup-'+stamp+'.json'));
-  tell('dkFullBackupStatus','Backup prepared · '+backup.counts.datasets+' datasets · '+backup.counts.bars.toLocaleString()+' bars · '+(backup.counts.storeArrays.records||0)+' trade records · '+(backup.counts.storeArrays.dailyNotes||0)+' journal revisions · SHA-256 included. Confirm the downloaded file is retained.');
- }catch(e){tell('dkFullBackupStatus','Backup not completed: '+e.message);}finally{button.disabled=false;}
+  tell('dkFullBackupStatus','Backup prepared · '+backup.counts.datasets+' datasets · '+backup.counts.bars.toLocaleString()+' bars · '+(backup.counts.storeArrays.records||0)+' trade records · '+(backup.counts.storeArrays.dailyNotes||0)+' journal revisions · SHA-256 included. '+(cloudStatus.complete?'Cloud sync completed before export.':'Latest cloud coverage not confirmed: '+cloudStatus.reason+'.')+' Confirm the downloaded file is retained.');
+ }catch(e){tell('dkFullBackupStatus','Backup not completed: '+e.message);}finally{setRecoveryBusy(false);}
 };
+// Recovery is additive. No restore from a historical backup may delete working data.
+let recoveryBusy=false,recoveryDbPromise;
+async function backupSyncCheck(){
+ try{return await window.DKTradeLabCloud?.syncForBackup?.()||{complete:false,reason:'Cloud sync unavailable'};}
+ catch(e){return {complete:false,reason:e.message||String(e)};}
+}
+function recoveryDb(){
+ if(!recoveryDbPromise)recoveryDbPromise=new Promise((resolve,reject)=>{
+  const r=indexedDB.open(K+'-recovery-vault',1);
+  r.onupgradeneeded=()=>{r.result.createObjectStore('snapshots',{keyPath:'id'});r.result.createObjectStore('manifest',{keyPath:'id'});};
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('Recovery vault unavailable'));
+  r.onblocked=()=>reject(Error('Recovery vault blocked by another browser tab'));
+ });
+ return recoveryDbPromise;
+}
+async function recoveryRead(table,id){
+ const d=await recoveryDb();return new Promise((resolve,reject)=>{
+  const os=d.transaction(table).objectStore(table),r=id===undefined?os.getAll():os.get(id);
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('Recovery vault read failed'));
+ });
+}
+async function archiveRecovery(backup,kind,filename){
+ const id=backup.sha256;
+ const d=await recoveryDb();
+ await new Promise((resolve,reject)=>{
+  const tx=d.transaction(['snapshots','manifest'],'readwrite'),os=tx.objectStore('snapshots'),meta=tx.objectStore('manifest'),r=os.getKey(id);
+  r.onsuccess=()=>{if(r.result===undefined){os.add({id,backup});meta.add({id,kind,filename,archivedAt:new Date().toISOString(),exportedAtUtc:backup.exportedAtUtc,counts:backup.counts,sourceIntegrity:backup.sourceIntegrity||'SHA-256 verified',status:'Preserved'});}};
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||Error('Recovery vault write failed'));tx.onabort=()=>reject(tx.error||Error('Recovery vault transaction aborted'));
+ });
+ const saved=await recoveryRead('snapshots',id);
+ if(!saved||await backupHash(saved.backup.payload)!==id)throw Error('Recovery vault read-back checksum failed. Import cancelled.');
+ return id;
+}
+async function recoveryReceipt(id,status){
+ const d=await recoveryDb();return new Promise((resolve,reject)=>{
+  const tx=d.transaction('manifest','readwrite'),os=tx.objectStore('manifest'),r=os.get(id);
+  r.onsuccess=()=>{if(r.result)os.put({...r.result,status,checkedAt:new Date().toISOString()});};
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ });
+}
+async function renderRecoveryVault(){
+ if(!$('dkRecoveryVault').open)return;
+ const root=$('dkRecoveryVaultList');root.replaceChildren(el('p','Reading recovery vault…','dk-muted'));
+ try{
+  const rows=await recoveryRead('manifest');root.replaceChildren();
+  if(!rows.length){root.append(el('p','No recovery snapshots yet.','dk-muted'));return;}
+  for(const m of rows.sort((a,b)=>String(b.archivedAt).localeCompare(String(a.archivedAt)))){
+   const card=el('div',undefined,'dk-record'),button=el('button','Download snapshot');button.type='button';
+   button.onclick=async()=>{try{const x=await recoveryRead('snapshots',m.id);if(!x||await backupHash(x.backup.payload)!==m.id)throw Error('Recovery snapshot checksum failed');download(fileFor(x.backup,'DK-recovery-'+m.id.slice(0,16)+'.json'));}catch(e){tell('dkFullBackupStatus',e.message);}};
+   card.append(el('strong',m.kind+' · '+(m.exportedAtUtc||m.archivedAt)),el('p',(m.filename||'Automatic checkpoint')+' · '+(m.counts?.storeArrays?.records||0)+' records · '+(m.counts?.bars||0).toLocaleString()+' bars · '+m.sourceIntegrity,'dk-muted'),el('p',m.status,'dk-muted'),button);root.append(card);
+  }
+ }catch(e){root.replaceChildren(el('p','Recovery vault unavailable: '+e.message,'dk-muted'));}
+}
+$('dkRecoveryVault').addEventListener('toggle',renderRecoveryVault);$('dkVaultRefresh').onclick=renderRecoveryVault;
+function distinctLegacyRows(rows){
+ const byId=new Map();
+ for(const r of rows){if(!r?.id)throw Error('Missing legacy event ID');if(byId.has(r.id)&&JSON.stringify(byId.get(r.id))!==JSON.stringify(r))throw Error('Different legacy versions share ID '+r.id+'; preserve the source file for manual recovery.');byId.set(r.id,r);}
+ return [...byId.values()];
+}
+async function normalizeRecoveryFile(obj){
+ if(obj?.schema===FULL_BACKUP_SCHEMA)return (await verifyFullBackup(obj)).backup;
+ let payload,sourceIntegrity;
+ if(obj?.schema===initial.schema){
+  const {activeCaptureDraft,exportedAtUtc,...history}=obj;
+  payload={store:history,activeCaptureDraft:activeCaptureDraft||{},datasets:[],preferences:{},owner:null};
+  sourceIntegrity='Legacy history export; original checksum unavailable; candles not included';
+ }else if(obj?.schema==='dk-trade-lab-daily-v1'){
+  const history={schema:initial.schema,records:distinctLegacyRows([...(obj.records||[]),...(obj.removedRecords||[])]),states:distinctLegacyRows([...(obj.carryInState?[obj.carryInState]:[]),...(obj.states||[])]),levels:obj.levels||[],brokerImports:obj.brokerImports||[],captureDrafts:obj.captureDrafts||[],styles:obj.styles||[],dailyNotes:obj.dailyNotes||[],visibility:obj.visibility||[],accounts:obj.accountEvents||[],syncConflicts:obj.syncConflicts||[]};
+  // Daily packets contain only a date/context subset of candles, never imply full coverage.
+  const rows=(obj.candleEvidence?.sources||[]).map(({coverage,option,...d})=>d);
+  payload={store:history,activeCaptureDraft:obj.activeCaptureDraft||{},datasets:rows,preferences:{},owner:null};
+  sourceIntegrity='Daily review package; original checksum unavailable; partial date coverage';
+ }else throw Error('Unrecognized backup format. Nothing imported.');
+ validateBackupPayload(payload);
+ return {schema:FULL_BACKUP_SCHEMA,formatVersion:2,exportedAtUtc:obj.exportedAtUtc||null,scope:sourceIntegrity,sourceIntegrity,counts:backupCounts(payload),sha256:await backupHash(payload),payload};
+}
+function checkRecoveryOwner(payload,currentOwner){
+ if(payload.owner&&currentOwner&&payload.owner!==currentOwner)throw Error('Backup belongs to a different linked cloud account. Nothing imported.');
+}
+async function prepareRecoveryStore(backup){
+ const p=backup.payload,incoming=structuredClone(p.store),saved=Array.isArray(incoming.captureDrafts)?incoming.captureDrafts:[];
+ const legacyRaw=p.preferences[CAPTURE_ARCHIVE],legacy=legacyRaw?JSON.parse(legacyRaw):[];
+ if(!Array.isArray(legacy))throw Error('Invalid legacy capture archive');
+ for(const item of legacy){
+  if(!item?.id||!item.draft)continue;
+  if(saved.some(x=>x.id===item.id))continue;
+  saved.push({...item,deviceId:item.deviceId||'backup',draftId:item.draftId||item.draft.handoffId||'legacy-'+item.id,recordedAt:item.recordedAt||item.savedAt||0,savedAt:item.savedAt||0,reason:item.reason||'legacy_archive'});
+ }
+ if(meaningfulCapture(p.activeCaptureDraft)&&!saved.some(x=>JSON.stringify(x.draft)===JSON.stringify(p.activeCaptureDraft))){
+  const copy=structuredClone(p.activeCaptureDraft),hash=await backupHash(copy),at=Number.isFinite(Date.parse(backup.exportedAtUtc))?Date.parse(backup.exportedAtUtc):0;
+  saved.push({id:'backup-draft-'+hash,draftId:copy.handoffId||'backup-'+hash,deviceId:'backup',savedAt:at,recordedAt:at,reason:'recovered_backup',draft:copy});
+ }
+ if(saved.length)incoming.captureDrafts=saved;
+ return incoming;
+}
+function mergeRecoveryStore(current,incoming,merge){
+ if(typeof merge!=='function')throw Error('Version-preserving merge engine unavailable.');
+ // Current is the first operand: older conflicting records are quarantined, not selected over current.
+ return merge(current,incoming);
+}
+async function mergeRecoveryPending(p){
+ let added=0;
+ for(const [key,value] of Object.entries(p.preferences)){
+  if(!key.startsWith(NOTE_PENDING_PREFIX))continue;
+  const original=JSON.parse(value),hash=await backupHash(original),id='backup-note-'+hash,recoveryKey=NOTE_PENDING_PREFIX+id;
+  const saved=(store.dailyNotes||[]).find(x=>x.id===original.id&&x.day===original.day&&x.text===original.text);
+  if(saved||(store.dailyNotes||[]).some(x=>x.id===id))continue;
+  const already=localStorage.getItem(recoveryKey);if(already!==null)continue;
+  // Distinct deterministic recovery ID prevents a conflicting pending draft from hiding
+  // behind a newer saved revision. Do not automatically replace the active daily editor.
+  localStorage.setItem(recoveryKey,JSON.stringify({...original,id,originalPendingId:original.id}));added++;
+ }
+ return added;
+}
+function selectRecoveryBars(old,incoming){
+ if(!old)return {accepted:incoming.bars,conflicts:0,newBars:incoming.bars.length};
+ if(old.symbol!==incoming.symbol||old.source!==incoming.source||(old.timeframe||'1m')!==(incoming.timeframe||'1m'))return {accepted:[],conflicts:incoming.bars.length,newBars:0,metadataConflict:true};
+ const existing=new Map(old.bars.map(b=>[b.time,b])),accepted=[];let conflicts=0,newBars=0;
+ for(const b of incoming.bars){const prev=existing.get(b.time);if(!prev){newBars++;accepted.push(b);}else if(C.sameBar(prev,b))accepted.push(b);else conflicts++;}
+ return {accepted,conflicts,newBars};
+}
+async function mergeRecoveryCandles(rows){
+ // Reuse the existing serialized candle import queue. putDataset rechecks stored
+ // bars inside an IndexedDB transaction, including writes made by another tab.
+ const run=candleImportQueue.catch(()=>{}).then(async()=>{
+  let added=0,conflicts=0;const issues=[];
+  for(const d of rows){
+   const old=(await getDatasets()).find(x=>x.id===d.id),choice=selectRecoveryBars(old,d);
+   conflicts+=choice.conflicts;
+   if(choice.conflicts)issues.push(d.id+': '+choice.conflicts+' conflicting bars/metadata; original incoming snapshot retained in recovery vault');
+   if(choice.metadataConflict||!choice.accepted.length)continue;
+   try{
+    const value={...d,...(old||{}),bars:choice.accepted,files:d.files||[]};
+    await putDataset(value);added+=choice.newBars;
+   }catch(e){issues.push(d.id+': not merged, '+e.message+'; retry from recovery vault');}
+  }
+  datasets=await getDatasets();refreshDataPicks();return {added,conflicts,issues};
+ });
+ candleImportQueue=run.catch(()=>{});return run;
+}
+function setRecoveryBusy(b){
+ recoveryBusy=b;for(const id of ['dkBackup','dkMergeBackup','dkRestoreFull','dkImport'])$(id).disabled=b;
+}
+async function smartImportBackup(file){
+ if(recoveryBusy)throw Error('Another backup operation is running');
+ if(storageFault)throw Error('Existing data could not be read; use an isolated recovery profile first.');
+ setRecoveryBusy(true);let sourceId=null,applied=false;
+ try{
+  tell('dkFullBackupStatus','Validating backup before touching current data…');
+  const incoming=await normalizeRecoveryFile(JSON.parse(await file.text())),p=incoming.payload;
+  checkRecoveryOwner(p,localStorage.getItem('dk-trade-lab-owner-v1'));
+  const merge=window.DKTradeLabCloud?.mergeLocal;if(typeof merge!=='function')throw Error('Version-preserving merge engine unavailable.');
+  const prepared=await prepareRecoveryStore(incoming);
+  const preview='Recover missing history from '+(incoming.exportedAtUtc||'undated backup')+'? Current history, newer notes and settings are retained. '+(incoming.sourceIntegrity||'Backup checksum verified.')+' A pre-import checkpoint is saved first.';
+  if(!confirm(preview)){tell('dkFullBackupStatus','Import cancelled. No data changed.');return;}
+  tell('dkFullBackupStatus','Checking cloud history and preserving a pre-import checkpoint…');
+  const beforeSync=await backupSyncCheck();
+  checkRecoveryOwner(p,localStorage.getItem('dk-trade-lab-owner-v1'));
+  const checkpoint=await makeFullBackup(beforeSync);
+  await archiveRecovery(checkpoint,'Before import','Automatic pre-import checkpoint');
+  sourceId=await archiveRecovery(incoming,'Imported snapshot',file.name);
+  await recoveryReceipt(sourceId,'Validated; merge pending. If interrupted, reimport this snapshot safely.');
+  if(!flushLocalHandoff())throw Error('Could not save current editor changes; import cancelled.');
+  checkRecoveryOwner(p,localStorage.getItem('dk-trade-lab-owner-v1'));
+  const disk=JSON.parse(localStorage.getItem(K)||'null');
+  if(!disk||disk.schema!==initial.schema)throw Error('Current journal storage is unreadable; import cancelled.');
+  const current=mergeRecoveryStore(store,disk,merge);
+  const next=mergeRecoveryStore(current,prepared,merge);
+  const newRecords=next.records.length-current.records.length,newNotes=(next.dailyNotes||[]).length-(current.dailyNotes||[]).length;
+  if(!persist(next))throw Error('Merged journal could not be saved. Original snapshots are retained.');
+  applied=true;
+  const pending=await mergeRecoveryPending(p);
+  const prices=await mergeRecoveryCandles(p.datasets);
+  refreshAccounts();refreshRecords();refreshLevels();refreshBroker();renderCaptureArchive();renderSyncConflicts();if(!noteDirty)loadDailyNote();else{renderNoteConflict();renderNoteHistory();}
+  window.DKTradeLabCloud?.schedule(true);
+  const afterSync=await backupSyncCheck();
+  const issues=prices.issues.length?'; '+prices.issues.length+' candle dataset issue(s), '+prices.conflicts+' conflicting bars quarantined in recovery vault. '+prices.issues.slice(0,3).join(' | '):'';
+  const journalConflicts=(store.syncConflicts||[]).length;
+  const result='Additive recovery saved: '+newRecords+' additional trade records, '+newNotes+' journal revisions, '+prices.added.toLocaleString()+' additional bars, '+pending+' recoverable pending drafts. '+journalConflicts+' preserved journal conflict version(s). '+(afterSync.complete?'Cloud sync completed.':'Latest cloud sync not confirmed: '+afterSync.reason+'. Local copies retained.')+issues;
+  tell('dkFullBackupStatus',result);await recoveryReceipt(sourceId,result);await renderRecoveryVault();
+ }catch(e){
+  const message=(applied?'Partial additive recovery: safe data already saved; no rollback/deletion attempted. Reimport the same snapshot to resume. ':'Recovery did not complete: ')+e.message;
+  tell('dkFullBackupStatus',message);if(sourceId)try{await recoveryReceipt(sourceId,message);}catch(err){}
+ }finally{setRecoveryBusy(false);}
+}
+$('dkMergeBackup').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(f)await smartImportBackup(f);};
 $('dkRestoreFull').onchange=async e=>{
- const input=e.target,file=input.files?.[0];if(!file)return;
- input.disabled=true;let writtenCandles=false,prior=null,rows=[];
+ const input=e.target,file=input.files?.[0];if(!file||recoveryBusy){input.value='';return;}
+ setRecoveryBusy(true);let writtenCandles=false,prior=null,rows=[];
  try{
   tell('dkFullBackupStatus','Validating full backup…');
   const result=await readFullBackup(file),p=result.payload;
@@ -1042,16 +1229,10 @@ $('dkRestoreFull').onchange=async e=>{
   let rollbackError='';
   if(prior){try{for(const [k,v] of prior){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}if(writtenCandles)await restoreDatasetSet(rows,true);}catch(ex){rollbackError=' Rollback incomplete: '+ex.message+' — retain the source file and use a new recovery profile.';}}
   restoreInProgress=false;tell('dkFullBackupStatus','Restore not completed: '+err.message+rollbackError);
- }finally{input.value='';input.disabled=false;}
+ }finally{input.value='';setRecoveryBusy(false);}
 };
 $('dkSyncConflicts').addEventListener('toggle',renderSyncConflicts);$('dkExportConflicts').onclick=()=>download(fileFor({schema:'dk-conflict-recovery-v1',conflicts:store.syncConflicts||[],records:store.records,exportedAtUtc:new Date().toISOString()},'DK-conflict-versions-'+C.etDate()+'.json'));
-function mergeUnique(a,b){const m=new Map(a.map(x=>[x.id,x]));for(const x of b){if(!x.id)throw Error('Missing record id');if(m.has(x.id)){const old=m.get(x.id);if(JSON.stringify(old)!==JSON.stringify(x))throw Error('Existing record differs: '+x.id+'. Nothing imported.');}else m.set(x.id,x);}return [...m.values()];}
-$('dkImport').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(d.schema!=='dk-trade-lab-daily-v1'||!Array.isArray(d.records)||!Array.isArray(d.states)||!Array.isArray(d.levels))throw Error('Not a supported daily export.');
- if(d.records.some(r=>!r.fields||!Array.isArray(r.notes)||!Number.isFinite(r.recordedAt)||!['live','missed','cancelled','unfilled'].includes(r.status)))throw Error('Invalid record schema.');
- const states=mergeUnique(store.states,[...(d.carryInState?[d.carryInState]:[]),...d.states]).sort((a,b)=>a.at-b.at);
- const next={...store,records:mergeUnique(store.records,[...d.records,...(d.removedRecords||[])]),states,levels:mergeUnique(store.levels,d.levels),brokerImports:mergeUnique(store.brokerImports||[],d.brokerImports||[]),captureDrafts:mergeUnique(store.captureDrafts||[],d.captureDrafts||[]),styles:mergeUnique(store.styles||[],d.styles||[]),dailyNotes:mergeUnique(store.dailyNotes||[],d.dailyNotes||[]),visibility:mergeUnique(store.visibility||[],d.visibility||[]),accounts:mergeUnique(store.accounts||[],d.accountEvents||[])};
- if(persist(next)){$('dkDay').value=d.calendarDateET;refreshAccounts();refreshRecords();refreshLevels();refreshBroker();if(!noteDirty)loadDailyNote();tell('dkExportStatus','Daily export merged; identical IDs deduplicated.');}
- }catch(err){tell('dkJStatus',err.message);}finally{e.target.value='';}};
+$('dkImport').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(f)await smartImportBackup(f);};
 panels.levels.innerHTML='<section class="dk-card"><h2>Levels &amp; AOIs</h2><p class="dk-muted">Saved groups. Clear or replace a group without deleting historical versions.</p><div id="dkLevelsList" class="dk-list"></div><p id="dkGroupStatus" class="dk-status"></p></section><section class="dk-card"><h2>Add one level / AOI</h2><div class="dk-form"><label>Instrument<select id="dkQuickSymbol"><option>NQ</option><option>SPX</option></select></label><label>Category<select id="dkQuickKind"></select></label><div id="dkQuickPriceFields" class="dk-wide" style="display:grid;grid-template-columns:1fr;gap:12px"><label id="dkQuickUpperLabel" hidden>Upper Bound (UB)<input id="dkQuickHigh" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 27020.25"></label><label><span id="dkQuickLowTitle">Price</span><input id="dkQuickLow" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 27000.00"></label></div><label class="dk-wide">Label (optional)<input id="dkQuickLabel" placeholder="AOI -7 or personal label"></label></div><button id="dkQuickSave" class="dk-primary" style="margin-top:12px">Save level</button><p id="dkQuickStatus" class="dk-status"></p></section><section class="dk-card"><h2>Bulk import / replace</h2><p class="dk-muted">Choose a ticker, paste prices or labeled ranges, or use headers such as TSLA levels / MY levels. Existing mixed NQ/SPX DK price routing is preserved. Other levels stay assigned to their explicitly selected ticker. Effective time controls replay visibility.</p><div class="dk-form"><label>Default instrument<select id="dkLevelSymbol"><option>NQ</option><option>SPX</option></select></label><label>Category<select id="dkLevelKind"></select></label><label class="dk-wide">Effective date/time (ET)<input id="dkLevelTime" type="datetime-local" step="1"></label><label class="dk-wide">Paste level text<textarea id="dkLevelText" rows="5" placeholder="NQ DK Levels below&#10;26933 | 27000.25&#10;SPX DK Lvls below&#10;7306.18 | 7321.00"></textarea></label><label class="dk-wide">Upload text file<input id="dkLevelFile" type="file" accept=".txt,.csv,text/plain,text/csv"></label></div><div class="dk-actions"><button id="dkPreviewLevels">Preview import</button><button id="dkSaveLevels" class="dk-primary" disabled>Merge / add</button><button id="dkReplaceLevels" disabled>Replace represented groups</button><button id="dkLevelTemplate">Download template</button></div><p id="dkLevelStatus" class="dk-status"></p><div id="dkLevelPreview" class="dk-list"></div></section><section class="dk-card"><h2>Chart styles</h2><div class="dk-form"><label>Instrument<select id="dkStyleSymbol"><option>NQ</option><option>SPX</option></select></label><label>Category<select id="dkStyleKind"></select></label><label>Color<input id="dkStyleColor" type="color" value="#a78bfa"></label><label id="dkStyleOpacityLabel"><span id="dkStyleOpacityCaption">Opacity (%)</span><input id="dkStyleOpacity" type="range" min="0" max="100" step="5" value="20"><span id="dkOpacityValue"></span></label><label id="dkStyleWidthLabel">Line thickness<select id="dkStyleWidth"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label id="dkStylePatternLabel">Line style<select id="dkStylePattern"><option value="0">Solid</option><option value="2">Dashed</option><option value="1">Dotted</option></select></label><label><span><input id="dkStyleHide" type="checkbox"> Hide category</span></label><div id="dkStyleSample" style="min-height:48px;border-radius:8px;background:#0e0b15;display:flex;align-items:center;justify-content:center;overflow:hidden"></div></div><button id="dkStyleSave" class="dk-primary">Save chart style</button><p id="dkStyleStatus" class="dk-status"></p></section>';
 const levelKinds=['DK','My Level','HTF AOI','OVN AOI','RTH AOI','65m','Soft pivot','Hard pivot','IH','IL','Personal S/R','Fib','Secret Sauce'];
 for(const id of ['dkLevelKind','dkQuickKind'])opt($(id),levelKinds);opt($('dkStyleKind'),levelKinds.filter(k=>k!=='IL').map(k=>k==='IH'?{label:'IH / IL',value:'IH'}:k));
