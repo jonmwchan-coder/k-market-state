@@ -95,7 +95,7 @@ function makeReview(C){
   const spx=f.spx?'SPX: '+f.spx:null;
   const context=s.regime==='TrendBull'?'Bullish trend':s.regime==='TrendBear'?'Bearish trend':s.regime||null;
   const steps=[context,location||null,effort,f.effortScope?'Scope: '+f.effortScope:null,f.entryBasis?'Entry: '+f.entryBasis:null,spx,dir?dir+' idea':null,f.expectedMove?'Expected: '+f.expectedMove:null].filter(Boolean);
-  const facts=[f.expectedMove?'Expected: '+f.expectedMove:null,f.room?'Room: '+f.room:null,f.entryBasis?'Entry: '+f.entryBasis:null,f.invalidation?'Invalidation: '+f.invalidation:null,Array.isArray(f.confluence)&&f.confluence.length?'Confluence: '+f.confluence.join(', '):null].filter(Boolean);
+  const facts=[f.expectedMove?'Expected: '+f.expectedMove:null,f.room?'Room: '+f.room:null,f.entryBasis?'Entry: '+f.entryBasis:null,f.invalidation?'Invalidation: '+f.invalidation:null,Array.isArray(f.confluence)&&f.confluence.length?'Confluence: '+f.confluence.join(', '):null,Array.isArray(f.confluence)&&f.confluence.includes('GEX')&&f.gexWallPrice&&Number.isFinite(Number(f.gexWallPrice))&&Number(f.gexWallPrice)>0?'GEX wall (user recorded): '+(f.gexWallSymbol||'SPX')+' '+f.gexWallPrice:null].filter(Boolean);
   const notes=String(f.notes||'').trim(),excerpt=notes.replace(/\s+/g,' ').slice(0,180);
   const statement=(dir?dir+' · ':'')+title+(location?' at '+location:'')+(effort?' · '+effort:'')+(spx?' · '+spx:'')+(f.effortScope?' · '+f.effortScope:'')+(f.entryBasis?' · '+f.entryBasis:'')+(f.expectedMove?' · '+f.expectedMove:'')+'.';
   const summary=excerpt?statement+' Note: “'+excerpt+(notes.replace(/\s+/g,' ').length>180?'…':'')+'”':statement;
