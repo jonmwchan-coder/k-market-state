@@ -157,7 +157,7 @@ const orderDateLabel=el('label','Record date (ET)','dk-field'),orderDate=el('inp
 orderDate.onchange=()=>{if(!/^\d{4}-\d\d-\d\d$/.test(orderDate.value))orderDate.value=C.etDate();refreshRecords();};
 function switchOrderDay(day){if(/^\d{4}-\d\d-\d\d$/.test(day))orderDate.value=day;refreshRecords();}
 layout.textContent+='.dk-journal-date-row{grid-template-columns:auto minmax(120px,1fr) auto auto;align-items:end;gap:6px}.dk-journal-date-row button{min-width:40px;padding:7px 10px}.dk-journal-trade-rows{display:grid;gap:6px;margin:10px 0}.dk-panel .dk-journal-trade{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:7px;align-items:center;text-align:left;width:100%;background:#191520;border:1px solid #3a2e49;padding:10px 12px;border-radius:10px}.dk-journal-trade strong,.dk-journal-trade small{display:block;overflow-wrap:anywhere}.dk-journal-trade small{font-size:12px;margin-top:3px}.dk-journal-trade .dk-journal-state{font-size:11px;color:#b8aec7;text-align:right;max-width:112px}.dk-journal-trade[data-tone=good] .dk-journal-state{color:#86efac}.dk-journal-trade[data-tone=warn] .dk-journal-state{color:#fbbf24}.dk-journal-chevron{color:#a78bfa}.dk-journal-note-text{white-space:pre-wrap;overflow-wrap:anywhere}.dk-journal-note-block{padding:10px;border:1px solid #3a2e49;border-radius:10px;margin:9px 0}.dk-journal-note-block p{margin:6px 0 0}.dk-journal-note-block h4{margin:0;font-size:13px;color:#d9ceef}#dkJournalTradeDialog h3{margin:0}#dkJournalOtherRecords{margin-top:12px}@media(max-width:420px){.dk-journal-date-row{grid-template-columns:auto minmax(0,1fr) auto auto}.dk-journal-date-row button{min-width:34px;padding:6px}.dk-journal-trade .dk-journal-state{max-width:85px}}';
-panels.settings.innerHTML='<details id="dkSyncConflicts" class="dk-card" hidden><summary id="dkSyncConflictSummary">Preserved sync versions</summary><p class="dk-muted">Conflicting immutable records are never silently replaced. All variants remain in your account or local backup. Export the versions for reconciliation.</p><div id="dkSyncConflictList" class="dk-list"></div><button id="dkExportConflicts" type="button">Export conflicting versions</button></details><section class="dk-card"><h2>Trading accounts</h2><div id="dkAccountList" class="dk-list"></div><div class="dk-form"><label>Account label<input id="dkNewAccount" placeholder="New account name"></label><label>Broker<select id="dkNewBroker"><option>Topstep</option><option>IBKR</option></select></label></div><button id="dkAccountAdd" style="margin-top:10px">Add account</button><p id="dkAccountStatus" class="dk-status"></p></section><section class="dk-card"><h2>Daily review export</h2><label class="dk-field">Export / reconciliation date (ET)<input id="dkDay" type="date"></label><div class="dk-actions" style="margin-top:12px"><button id="dkExport" class="dk-primary">Export daily review</button><button id="dkShare">Share daily review</button></div><label class="dk-field" style="margin-top:12px">Import daily review package (additive)<input id="dkImport" type="file" accept=".json,application/json"></label><p id="dkExportStatus" class="dk-status"></p><p class="dk-muted">Daily export includes your journal, original observations, broker fills, account labels, levels and audit history. Attach market CSVs separately for independent review.</p></section><section class="dk-card" id="dkBackupDashboard"><div class="dk-head"><h2>Backup &amp; Recovery</h2><button id="dkBackupHealthRefresh" type="button">Refresh status</button></div><p class="dk-muted">Actual device and cloud status. A local checkpoint is not an off-site backup.</p><div id="dkBackupHealth" role="status" aria-live="polite"></div><div class="dk-backup-actions"><button id="dkCheckpoint" type="button" class="dk-primary">Back up now</button><button id="dkBackup" type="button">Export full backup</button><button id="dkVerifyBackup" type="button">Verify latest checkpoint</button><button id="dkOpenVault" type="button">View backup history</button></div><p class="dk-muted">Back up now stores a verified snapshot in this device’s vault. Export downloads a portable file that you can save to Google Drive.</p><label class="dk-field" style="margin-top:12px">Smart import / recover missing history<input id="dkMergeBackup" type="file" accept=".json,application/json"></label><p class="dk-muted">Recommended: merge older or newer full backups and legacy history files. Current records, recent revisions, existing settings and cloud history are never replaced. Conflicting versions are preserved for review. Both the incoming backup and a current checkpoint are saved in the local recovery vault first.</p><p id="dkFullBackupStatus" class="dk-status" role="status"></p><details id="dkRecoveryVault" open><summary>Recovery Vault &amp; import history</summary><p class="dk-muted">Verified on-device snapshots, including manual checkpoints and pre-import history. Download them to retain an independent copy. Full exports do not recursively include older snapshots.</p><div id="dkRecoveryVaultList" class="dk-list"></div><button id="dkVaultRefresh" type="button">Refresh recovery vault</button></details><details><summary>Advanced: isolated point-in-time recovery</summary><p class="dk-muted">For inspecting an exact older snapshot, use a new, signed-out browser profile. Never replaces your working database. Sign-in later will merge current cloud history.</p><label class="dk-field">Open full backup in fresh profile<input id="dkRestoreFull" type="file" accept=".json,application/json"></label></details><details id="dkRecoveryExample"><summary>How smart recovery protects newer history</summary><p class="dk-muted">Illustrative example, not your actual records.</p><div class="dk-backup-example"><span>Current history</span><div class="dk-backup-days"><b>Dec 1</b><b>Dec 2</b><b>Dec 3</b><b>Dec 4</b><b>Dec 5</b><b>Dec 6</b><b>Dec 7</b></div><span>Dec 4 backup</span><div class="dk-backup-days dk-backup-old"><b>Dec 1</b><b>Dec 2</b><b>Dec 3</b><b>Dec 4</b><i>—</i><i>—</i><i>—</i></div><span>After merge</span><div class="dk-backup-days"><b>Dec 1</b><b>Dec 2</b><b>Dec 3</b><b>Dec 4</b><b>Dec 5</b><b>Dec 6</b><b>Dec 7</b></div></div><p class="dk-muted">Identical IDs are skipped, compatible history is added, newer data remains, and conflicts are preserved for inspection.</p></details></section>';
+panels.settings.innerHTML='<details id="dkSyncConflicts" class="dk-card" hidden><summary id="dkSyncConflictSummary">Preserved sync versions</summary><p class="dk-muted">Conflicting immutable records are never silently replaced. All variants remain in your account or local backup. Export the versions for reconciliation.</p><div id="dkSyncConflictList" class="dk-list"></div><button id="dkExportConflicts" type="button">Export conflicting versions</button></details><section class="dk-card"><h2>Trading accounts</h2><div id="dkAccountList" class="dk-list"></div><div class="dk-form"><label>Account label<input id="dkNewAccount" placeholder="New account name"></label><label>Broker<select id="dkNewBroker"><option>Topstep</option><option>IBKR</option></select></label></div><button id="dkAccountAdd" style="margin-top:10px">Add account</button><p id="dkAccountStatus" class="dk-status"></p></section><section class="dk-card"><h2>Daily review export</h2><label class="dk-field">Export / reconciliation date (ET)<input id="dkDay" type="date"></label><div class="dk-actions" style="margin-top:12px"><button id="dkExport" class="dk-primary">Export daily review</button><button id="dkShare">Share daily review</button></div><label class="dk-field" style="margin-top:12px">Import daily review package (additive)<input id="dkImport" type="file" accept=".json,application/json"></label><p id="dkExportStatus" class="dk-status"></p><p class="dk-muted">Daily export includes your journal, original observations, broker fills, account labels, levels and audit history. Attach market CSVs separately for independent review.</p></section><section class="dk-card" id="dkBackupDashboard"><div class="dk-head"><h2>Backup &amp; Recovery</h2><button id="dkBackupHealthRefresh" type="button">Refresh status</button></div><p class="dk-muted">Actual device and cloud status. A local checkpoint is not an off-site backup.</p><div id="dkBackupHealth" role="status" aria-live="polite"></div><div class="dk-backup-actions"><button id="dkCheckpoint" type="button" class="dk-primary">Local checkpoint</button><button id="dkBackup" type="button">Export full backup</button><button id="dkVerifyBackup" type="button">Verify latest checkpoint</button><button id="dkOpenVault" type="button">View backup history</button></div><p class="dk-muted">Local checkpoint stores a verified snapshot on this device. Export downloads a portable file, including local-only preferences and drafts.</p><div class="dk-backup-actions"><button id="dkDriveConnect" type="button">Connect Google Drive</button><button id="dkDriveNow" type="button" disabled>Back up to Drive now</button></div><p id="dkDriveStatus" class="dk-status" role="status">Sign in to Cloud sync to check Drive backup.</p><details id="dkDriveHistory"><summary>Google Drive backup history</summary><p class="dk-muted">Nightly server snapshots contain synchronized cloud journal events and candle chunks. No automatic deletion of dated files. Download a .json.gz file from Drive and use Smart import below.</p><div id="dkDriveHistoryList" class="dk-list"></div></details><label class="dk-field" style="margin-top:12px">Smart import / recover missing history<input id="dkMergeBackup" type="file" accept=".json,.gz,application/json,application/gzip"></label><p class="dk-muted">Recommended: merge older or newer full backups and legacy history files. Current records, recent revisions, existing settings and cloud history are never replaced. Conflicting versions are preserved for review. Both the incoming backup and a current checkpoint are saved in the local recovery vault first.</p><p id="dkFullBackupStatus" class="dk-status" role="status"></p><details id="dkRecoveryVault" open><summary>Recovery Vault &amp; import history</summary><p class="dk-muted">Verified on-device snapshots, including manual checkpoints and pre-import history. Download them to retain an independent copy. Full exports do not recursively include older snapshots.</p><div id="dkRecoveryVaultList" class="dk-list"></div><button id="dkVaultRefresh" type="button">Refresh recovery vault</button></details><details><summary>Advanced: isolated point-in-time recovery</summary><p class="dk-muted">For inspecting an exact older snapshot, use a new, signed-out browser profile. Never replaces your working database. Sign-in later will merge current cloud history.</p><label class="dk-field">Open full backup in fresh profile<input id="dkRestoreFull" type="file" accept=".json,application/json"></label></details><details id="dkRecoveryExample"><summary>How smart recovery protects newer history</summary><p class="dk-muted">Illustrative example, not your actual records.</p><div class="dk-backup-example"><span>Current history</span><div class="dk-backup-days"><b>Dec 1</b><b>Dec 2</b><b>Dec 3</b><b>Dec 4</b><b>Dec 5</b><b>Dec 6</b><b>Dec 7</b></div><span>Dec 4 backup</span><div class="dk-backup-days dk-backup-old"><b>Dec 1</b><b>Dec 2</b><b>Dec 3</b><b>Dec 4</b><i>—</i><i>—</i><i>—</i></div><span>After merge</span><div class="dk-backup-days"><b>Dec 1</b><b>Dec 2</b><b>Dec 3</b><b>Dec 4</b><b>Dec 5</b><b>Dec 6</b><b>Dec 7</b></div></div><p class="dk-muted">Identical IDs are skipped, compatible history is added, newer data remains, and conflicts are preserved for inspection.</p></details></section>';
 opt($('dkTradeLabel'),[{label:'Unknown',value:'Unknown'},...Array.from({length:26},(_,i)=>String.fromCharCode(65+i))]);
 const quickCapture=new Map(),confluenceButtons=new Map();
 const captureIcons={
@@ -1087,7 +1087,7 @@ async function renderRecoveryVault(){
  const root=$('dkRecoveryVaultList');root.replaceChildren(el('p','Reading recovery vault…','dk-muted'));
  try{
   const rows=await recoveryRead('manifest');root.replaceChildren();
-  if(!rows.length){root.append(el('p','No recovery snapshots yet. Back up now creates the first verified local checkpoint.','dk-muted'));return;}
+  if(!rows.length){root.append(el('p','No recovery snapshots yet. Local checkpoint creates the first verified local snapshot.','dk-muted'));return;}
   for(const m of rows.sort((a,b)=>String(b.archivedAt).localeCompare(String(a.archivedAt)))){
    const card=el('div',undefined,'dk-record dk-vault-card'),button=el('button','Download snapshot');button.type='button';
    button.onclick=async()=>{try{const x=await recoveryRead('snapshots',m.id);if(!x||await backupHash(x.backup.payload)!==m.id)throw Error('Recovery snapshot checksum failed');download(fileFor(x.backup,'DK-recovery-'+m.id.slice(0,16)+'.json'));}catch(e){tell('dkFullBackupStatus',e.message);}};
@@ -1120,8 +1120,7 @@ function syncHealthFromCloud(){
 async function refreshBackupHealth(){
  const generation=++backupHealthEpoch;
  syncHealthFromCloud();
- backupHealthValue('drive','Not connected · manual export available','warn');
- backupHealthValue('auto','Not configured','warn');
+ refreshDriveHealth(generation);
  try{
   const raw=localStorage.getItem(K),parsed=raw?JSON.parse(raw):null;
   if(storageFault||!parsed||parsed.schema!==initial.schema||!Array.isArray(parsed.records))throw Error('Saved history unavailable');
@@ -1140,6 +1139,64 @@ async function refreshBackupHealth(){
   else backupHealthValue('capacity','Estimate unavailable','neutral');
  }catch(e){if(generation===backupHealthEpoch)backupHealthValue('capacity','Estimate unavailable','neutral');}
 }
+let driveBusy=false;
+async function driveRequest(action,method='GET'){
+ const token=await window.DKTradeLabCloud.backupToken();
+ const response=await fetch('/api/drive/'+action,{method,headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'same-origin'});
+ let value;try{value=await response.json();}catch(e){throw Error('Drive backup service unavailable. Local backups remain available.');}
+ if(!response.ok)throw Error(value.error||'Drive request failed.');
+ return value;
+}
+async function refreshDriveHealth(generation=backupHealthEpoch){
+ const root=$('dkDriveHistoryList');
+ backupHealthValue('drive','Checking connection…','neutral');
+ backupHealthValue('auto','Checking history…','neutral');
+ try{
+  const d=await driveRequest('status');if(generation!==backupHealthEpoch)return;
+  $('dkDriveConnect').textContent=d.connected?'Reconnect Google Drive':'Connect Google Drive';
+  $('dkDriveNow').disabled=!d.connected||d.running||driveBusy;
+  $('dkDriveConnect').disabled=!!d.running||driveBusy;
+  backupHealthValue('drive',d.connected?'Connected · '+(d.googleEmail||'Authorized Google account'):'Not connected',d.connected?'good':'warn');
+  let tone='neutral',label='Not connected';
+  if(d.connected){
+   const age=d.lastAutomatic?Date.now()-Date.parse(d.lastAutomatic):Infinity;
+   const overdue=d.lastAutomatic?age>48*3600000:Date.now()-Date.parse(d.connectedAt||0)>48*3600000;
+   label=d.lastAutomatic?backupDate(d.lastAutomatic):'Scheduled · awaiting first verified run';
+   tone=overdue||d.lastError?'warn':d.lastAutomatic?'good':'neutral';
+   if(overdue)label+=' · overdue';
+   if(d.lastError)label+=' · last attempt failed';
+  }
+  backupHealthValue('auto',label,tone);
+  tell('dkDriveStatus',d.connected?(d.running?'Backup is running.':d.lastError?'Last attempt: '+d.lastError:'Nightly backups scheduled at 04:00 UTC. '+(d.lastSuccess?'Last verified Drive backup: '+backupDate(d.lastSuccess):'No verified Drive backup yet.')):'Connect your Google account once. Nightly backups will then run without a browser.');
+  root.replaceChildren();
+  if(d.connected&&d.folderId&&/^[A-Za-z0-9_-]+$/.test(d.folderId)){
+   const link=el('a','Open Market State Backups in Google Drive');link.href='https://drive.google.com/drive/folders/'+encodeURIComponent(d.folderId);link.target='_blank';link.rel='noopener noreferrer';root.append(link);
+  }
+  if(!d.history?.length)root.append(el('p','No server backup receipts yet.','dk-muted'));
+  for(const run of d.history||[]){
+   const card=el('div',undefined,'dk-record dk-vault-card');
+   const status=run.status==='verified'?'Verified':run.status==='running'?'Started · completion not confirmed':'Failed';
+   card.append(el('strong',(run.mode==='automatic'?'Nightly':'Manual')+' · '+backupDate(run.started_at)),el('p',status+(run.status==='verified'?' · '+(run.event_count||0)+' immutable events · '+(run.chunk_count||0)+' candle chunks · '+((run.bytes||0)/1048576).toFixed(2)+' MB':''),run.status==='verified'?'dk-good':'dk-muted'));
+   if(run.error)card.append(el('p',run.error,'dk-muted'));
+   if(run.status==='verified'&&/^[A-Za-z0-9_-]+$/.test(run.file_id||'')){const a=el('a',run.file_name||'Open backup file');a.href='https://drive.google.com/file/d/'+encodeURIComponent(run.file_id)+'/view';a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
+   root.append(card);
+  }
+ }catch(e){if(generation!==backupHealthEpoch)return;backupHealthValue('drive','Connection not verified','warn');backupHealthValue('auto','Status unavailable','warn');$('dkDriveNow').disabled=true;$('dkDriveConnect').disabled=driveBusy;tell('dkDriveStatus',e.message);root.replaceChildren(el('p','Sign in and refresh to load server backup history.','dk-muted'));}
+}
+$('dkDriveConnect').onclick=async()=>{
+ if(driveBusy)return;driveBusy=true;$('dkDriveConnect').disabled=true;
+ try{const d=await driveRequest('connect','POST'),url=new URL(d.url);if(url.protocol!=='https:'||url.hostname!=='accounts.google.com')throw Error('Unexpected authorization address.');location.assign(url.href);}catch(e){tell('dkDriveStatus',e.message);driveBusy=false;$('dkDriveConnect').disabled=false;}
+};
+$('dkDriveNow').onclick=async()=>{
+ if(driveBusy||recoveryBusy)return;driveBusy=true;$('dkDriveNow').disabled=true;$('dkDriveConnect').disabled=true;
+ try{
+  tell('dkDriveStatus','Synchronizing this device before backing up…');const check=await backupSyncCheck();
+  if(!check.complete)throw Error('Local changes may not have reached cloud: '+check.reason+'. Export a local backup or finish syncing first.');
+  tell('dkDriveStatus','Creating and verifying the Drive snapshot…');const d=await driveRequest('backup','POST');
+  if(d.status!=='verified')throw Error('Server backup completion not confirmed.');
+  tell('dkDriveStatus','Verified backup saved to Google Drive: '+d.file_name);
+ }catch(e){tell('dkDriveStatus',e.message);}finally{driveBusy=false;await refreshDriveHealth();}
+};
 $('dkBackupHealthRefresh').onclick=()=>{refreshBackupHealth();renderRecoveryVault();};
 $('dkOpenVault').onclick=()=>{$('dkRecoveryVault').open=true;renderRecoveryVault();$('dkRecoveryVault').scrollIntoView({block:'start',behavior:'smooth'});};
 $('dkCheckpoint').onclick=async()=>{
@@ -1195,8 +1252,47 @@ function distinctLegacyRows(rows){
  for(const r of rows){if(!r?.id)throw Error('Missing legacy event ID');if(byId.has(r.id)&&JSON.stringify(byId.get(r.id))!==JSON.stringify(r))throw Error('Different legacy versions share ID '+r.id+'; preserve the source file for manual recovery.');byId.set(r.id,r);}
  return [...byId.values()];
 }
+async function readRecoveryJson(file){
+ const signature=new Uint8Array(await file.slice(0,2).arrayBuffer());
+ if(signature[0]===31&&signature[1]===139){
+  if(typeof DecompressionStream!=='function')throw Error('This browser cannot decompress gzip. Unzip the backup locally and import its JSON file.');
+  return JSON.parse(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text());
+ }
+ return JSON.parse(await file.text());
+}
+async function canonicalRecoveryHash(value){const bytes=new TextEncoder().encode(recoveryCanonical(value));return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');}
+async function normalizeCloudArchive(obj){
+ const p=obj.payload;
+ if(obj.formatVersion!==1||!p||!Array.isArray(p.events)||!Array.isArray(p.candleChunks)||!(/^[0-9a-f-]{36}$/i.test(p.owner||''))||p.cutoff!==obj.exportedAtUtc||!Number.isFinite(Date.parse(p.cutoff))||obj.counts?.events!==p.events.length||obj.counts?.candleChunks!==p.candleChunks.length||await backupHash(p)!==obj.sha256)throw Error('Cloud backup checksum or manifest mismatch. Nothing imported.');
+ const kinds=new Set(['record','state','level','style','broker_import','journal_note','record_visibility','account','capture_draft']),eventIds=new Set(),chunkIds=new Set();
+ for(const row of p.events){if(row.user_id!==p.owner||!kinds.has(row.kind)||typeof row.payload?.id!=='string'||eventIds.has(row.event_id)||row.event_id!==row.kind+'-'+await canonicalRecoveryHash(row.payload))throw Error('Invalid or duplicate cloud journal event. Nothing imported.');eventIds.add(row.event_id);}
+ const byId=new Map(),conflicts=new Set();
+ for(const row of p.candleChunks){
+  if(row.user_id!==p.owner||chunkIds.has(row.chunk_id)||row.chunk_id!==await canonicalRecoveryHash(row.payload))throw Error('Invalid or duplicate cloud candle chunk. Nothing imported.');
+  chunkIds.add(row.chunk_id);const d=validateCloudCandleChunk(row.payload);
+  let cur=byId.get(d.id);if(!cur){cur={...d,bars:new Map(),files:[]};byId.set(d.id,cur);}
+  cur.files=mergeCandleFiles(cur.files,d.files);
+  for(const b of d.bars){
+   const key=d.id+'|'+b.time;if(conflicts.has(key))continue;
+   const old=cur.bars.get(b.time);
+   if(old&&!C.sameBar(old,b)){conflicts.add(key);cur.bars.delete(b.time);continue;}
+   cur.bars.set(b.time,old?{...old,edge:!!old.edge&&!!b.edge}:b);
+  }
+ }
+ const merge=window.DKTradeLabCloud?.restoreCloudEvents;if(!merge)throw Error('Cloud archive recovery engine unavailable.');
+ const rows=[...p.events].sort((a,b)=>String(a.received_at||a.captured_at).localeCompare(String(b.received_at||b.captured_at))||a.event_id.localeCompare(b.event_id));
+ const recovered=merge(rows);
+ const datasets=[...byId.values()].map(d=>({...d,bars:[...d.bars.values()].sort((a,b)=>a.time-b.time)}));
+ // Keep the raw immutable source archive in the recovery vault alongside converted data.
+ // Conflicting timestamps are not selected arbitrarily; all variants remain available in the original archive.
+ const payload={store:recovered,activeCaptureDraft:{},datasets,preferences:{},owner:p.owner,cloudArchive:obj};
+ const sourceIntegrity='Verified cloud archive; synchronized data only, no local settings/drafts'+(conflicts.size?'; '+conflicts.size+' disputed candle timestamp(s) excluded from merge, all variants retained in source archive':'');
+ validateBackupPayload(payload);
+ return {schema:FULL_BACKUP_SCHEMA,formatVersion:2,exportedAtUtc:p.cutoff,scope:sourceIntegrity,sourceIntegrity,counts:backupCounts(payload),sha256:await backupHash(payload),payload};
+}
 async function normalizeRecoveryFile(obj){
  if(obj?.schema===FULL_BACKUP_SCHEMA)return (await verifyFullBackup(obj)).backup;
+ if(obj?.schema==='dk-market-state-cloud-backup-v1')return await normalizeCloudArchive(obj);
  let payload,sourceIntegrity;
  if(obj?.schema===initial.schema){
   const {activeCaptureDraft,exportedAtUtc,...history}=obj;
@@ -1302,7 +1398,7 @@ async function smartImportBackup(file){
  setRecoveryBusy(true);let sourceId=null,applied=false;
  try{
   tell('dkFullBackupStatus','Validating backup before touching current data…');
-  const incoming=await normalizeRecoveryFile(JSON.parse(await file.text())),p=incoming.payload;
+  const incoming=await normalizeRecoveryFile(await readRecoveryJson(file)),p=incoming.payload;
   checkRecoveryOwner(p,localStorage.getItem('dk-trade-lab-owner-v1'));
   const merge=window.DKTradeLabCloud?.mergeLocal;if(typeof merge!=='function')throw Error('Version-preserving merge engine unavailable.');
   const prepared=await prepareRecoveryStore(incoming);
@@ -2116,6 +2212,7 @@ window.addEventListener('dk:statechange',()=>{try{logState('change');}catch(e){c
 getDatasets().then(x=>{datasets=x;refreshDataPicks();if(!panels.replay.hidden){$('dkReplayDay').value=preferredReplayDay();refreshReplayPick();autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}}).catch(e=>tell('dkDataStatus','Candle storage unavailable: '+e.message));
 window.addEventListener('pagehide',()=>{flushLocalHandoff();});document.addEventListener('visibilitychange',()=>{if(document.hidden)flushLocalHandoff();});
 window.addEventListener('hashchange',()=>{try{loadProjectionLink();}catch(e){tell('dkORStatus',e.message);}});
+const driveReturn=new URL(location.href).searchParams.get('drive');if(driveReturn==='connected'||driveReturn==='error'){const clean=new URL(location.href);clean.searchParams.delete('drive');history.replaceState(null,'',clean.href);show('settings');tell('dkDriveStatus',driveReturn==='connected'?'Google authorization completed. Refresh status after Cloud sync signs in.':'Google authorization was not completed. Check the configured redirect URI and try connecting again.');}
 if(location.hash.startsWith('#or='))getDatasets().then(x=>{datasets=x;refreshDataPicks();loadProjectionLink();}).catch(e=>tell('dkORStatus',e.message));
 
 })();
