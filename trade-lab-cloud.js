@@ -16,7 +16,7 @@ function mergeRecord(a,b){if(!a)return b;const {notes:an, fills:af,fillHistory:a
 const eventFields={record:'records',state:'states',level:'levels',broker_import:'brokerImports',style:'styles',journal_note:'dailyNotes',record_visibility:'visibility',account:'accounts',capture_draft:'captureDrafts'};
 function localRows(store){
  const rows=[];for(const [kind,field] of Object.entries(eventFields))for(const payload of store[field]||[])rows.push({kind,payload});
- for(const e of store.syncConflicts||[])if(eventFields[e.kind]&&e.payload)rows.push({kind:e.kind,payload:e.payload});
+ for(const e of store.syncConflicts||[])if(eventFields[e.kind]&&e.payload)rows.push({kind:e.kind,payload:e.payload,...(e.recoveryOnly?{recoveryOnly:true,reason:e.reason}:{} )});
  return rows;
 }
 function mergeEvents(local,rows){
@@ -24,6 +24,7 @@ function mergeEvents(local,rows){
  const conflicts=new Map((out.syncConflicts||[]).map(e=>[e.kind+'|'+canonical(e.payload),e]));
  for(const e of rows){
   const map=maps.get(e.kind),x=e.payload;if(!map||!x||typeof x.id!=='string')continue;
+  if(e.recoveryOnly){const key=e.kind+'|'+canonical(x);if(!conflicts.has(key))conflicts.set(key,{kind:e.kind,payload:x,reason:e.reason||'Conflicting backup version retained for recovery',recoveryOnly:true});continue;}
   try{
    const previous=map.get(x.id);
    if(e.kind==='record'){if(!previous||canonical(previous)!==canonical(x))map.set(x.id,mergeRecord(previous,x));}
@@ -41,7 +42,7 @@ function mergeEvents(local,rows){
 }
 function mergeLocal(next,disk){return disk?.schema===next.schema?mergeEvents(next,localRows(disk)):next;}
 async function asEvents(store,user){
- const result=new Map();for(const {kind,payload} of localRows(store)){const hash=await digest(payload),time=payload.recordedAt||payload.at||payload.savedAt||Date.now(),event_id=kind+'-'+hash;result.set(event_id,{user_id:user,event_id,kind,captured_at:new Date(time).toISOString(),payload});}return [...result.values()];
+ const result=new Map();for(const {kind,payload} of localRows(store).filter(x=>!x.recoveryOnly)){const hash=await digest(payload),time=payload.recordedAt||payload.at||payload.savedAt||Date.now(),event_id=kind+'-'+hash;result.set(event_id,{user_id:user,event_id,kind,captured_at:new Date(time).toISOString(),payload});}return [...result.values()];
 }
 const remoteIndices=new Map();
 async function readIndex(user,table,idKey,clockKey){
@@ -153,6 +154,17 @@ async function init(a){api=a;const section=document.createElement('section');sec
  try{await connect();const {data,error}=await client.auth.getSession();if(error)throw error;await acceptSession(data.session);}catch(e){setStatus('Cloud unavailable • local records retained • '+e.message);}
 }
 async function dictationToken(){if(!client||!sessionUser)throw Error('Sign in to Cloud sync to use AI dictation.');const {data,error}=await client.auth.getSession();if(error||!data.session?.access_token||data.session.user?.id!==sessionUser)throw Error('Your cloud session has expired. Sign in again.');return data.session.access_token;}
-async function syncForBackup(){candleRequested=true;return await sync();}
+async function syncForBackup(){
+ // A backup should not mistake an already-running sync or pending changes for completion.
+ // Wait briefly for that sync, then request a complete cloud index audit.
+ for(let attempt=0;attempt<2;attempt++){
+  const start=Date.now();while(busy&&Date.now()-start<20000)await new Promise(resolve=>setTimeout(resolve,200));
+  if(busy)return {complete:false,reason:'Cloud sync still running; retry after it completes'};
+  for(const index of remoteIndices.values())index.lastAudit=0;
+  candleRequested=true;const result=await sync();
+  if(result?.complete||result?.reason!=='More local changes pending')return result;
+ }
+ return {complete:false,reason:'More local changes pending; finish cloud sync and retry'};
+}
 window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken,syncForBackup};
 })();
