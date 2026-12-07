@@ -1065,7 +1065,9 @@ async function renderRecoveryVault(){
   for(const m of rows.sort((a,b)=>String(b.archivedAt).localeCompare(String(a.archivedAt)))){
    const card=el('div',undefined,'dk-record'),button=el('button','Download snapshot');button.type='button';
    button.onclick=async()=>{try{const x=await recoveryRead('snapshots',m.id);if(!x||await backupHash(x.backup.payload)!==m.id)throw Error('Recovery snapshot checksum failed');download(fileFor(x.backup,'DK-recovery-'+m.id.slice(0,16)+'.json'));}catch(e){tell('dkFullBackupStatus',e.message);}};
-   card.append(el('strong',m.kind+' · '+(m.exportedAtUtc||m.archivedAt)),el('p',(m.filename||'Automatic checkpoint')+' · '+(m.counts?.storeArrays?.records||0)+' records · '+(m.counts?.bars||0).toLocaleString()+' bars · '+m.sourceIntegrity,'dk-muted'),el('p',m.status,'dk-muted'),button);root.append(card);
+   const resume=el('button','Recover missing data');resume.type='button';resume.disabled=recoveryBusy;
+   resume.onclick=async()=>{try{const x=await recoveryRead('snapshots',m.id);if(!x||await backupHash(x.backup.payload)!==m.id)throw Error('Recovery snapshot checksum failed');await smartImportBackup(fileFor(x.backup,m.filename||'Recovery vault snapshot.json'));}catch(e){tell('dkFullBackupStatus',e.message);}};
+   card.append(el('strong',m.kind+' · '+(m.exportedAtUtc||m.archivedAt)),el('p',(m.filename||'Automatic checkpoint')+' · '+(m.counts?.storeArrays?.records||0)+' records · '+(m.counts?.bars||0).toLocaleString()+' bars · '+m.sourceIntegrity,'dk-muted'),el('p',m.status,'dk-muted'),button,resume);root.append(card);
   }
  }catch(e){root.replaceChildren(el('p','Recovery vault unavailable: '+e.message,'dk-muted'));}
 }
@@ -1162,7 +1164,10 @@ async function mergeRecoveryCandles(rows){
    if(choice.metadataConflict||!choice.accepted.length)continue;
    try{
     const value={...d,...(old||{}),bars:choice.accepted,files:d.files||[]};
-    await putDataset(value);added+=choice.newBars;
+    await putDataset(value);
+    const stored=(await getDatasets()).find(x=>x.id===d.id),index=new Map((stored?.bars||[]).map(b=>[b.time,b]));
+    if(!stored||choice.accepted.some(b=>!index.has(b.time)||!C.sameBar(index.get(b.time),b)||!b.edge&&index.get(b.time).edge))throw Error('Candle read-back verification failed');
+    added+=choice.newBars;
    }catch(e){issues.push(d.id+': not merged, '+e.message+'; retry from recovery vault');}
   }
   datasets=await getDatasets();refreshDataPicks();return {added,conflicts,issues};
@@ -1173,8 +1178,8 @@ function setRecoveryBusy(b){
  recoveryBusy=b;for(const id of ['dkBackup','dkMergeBackup','dkRestoreFull','dkImport'])$(id).disabled=b;
 }
 async function smartImportBackup(file){
- if(recoveryBusy)throw Error('Another backup operation is running');
- if(storageFault)throw Error('Existing data could not be read; use an isolated recovery profile first.');
+ if(recoveryBusy){tell('dkFullBackupStatus','Another backup operation is running.');return;}
+ if(storageFault){tell('dkFullBackupStatus','Existing data could not be read. Use an isolated recovery profile first; original storage was not changed.');return;}
  setRecoveryBusy(true);let sourceId=null,applied=false;
  try{
   tell('dkFullBackupStatus','Validating backup before touching current data…');
@@ -1201,6 +1206,8 @@ async function smartImportBackup(file){
   const newRecords=next.records.length-current.records.length,newNotes=(next.dailyNotes||[]).length-(current.dailyNotes||[]).length;
   if(!persist(next))throw Error('Merged journal could not be saved. Original snapshots are retained.');
   applied=true;
+  const written=JSON.parse(localStorage.getItem(K)||'null');
+  if(!written||recoveryCanonical(written)!==recoveryCanonical(store))throw Error('Journal read-back differed; another tab may have changed storage. Preserve both snapshots and retry after syncing.');
   const pending=await mergeRecoveryPending(p);
   const prices=await mergeRecoveryCandles(p.datasets);
   refreshAccounts();refreshRecords();refreshLevels();refreshBroker();renderCaptureArchive();renderSyncConflicts();if(!noteDirty)loadDailyNote();else{renderNoteConflict();renderNoteHistory();}
@@ -1213,7 +1220,7 @@ async function smartImportBackup(file){
  }catch(e){
   const message=(applied?'Partial additive recovery: safe data already saved; no rollback/deletion attempted. Reimport the same snapshot to resume. ':'Recovery did not complete: ')+e.message;
   tell('dkFullBackupStatus',message);if(sourceId)try{await recoveryReceipt(sourceId,message);}catch(err){}
- }finally{setRecoveryBusy(false);}
+ }finally{setRecoveryBusy(false);await renderRecoveryVault();}
 }
 $('dkMergeBackup').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(f)await smartImportBackup(f);};
 $('dkRestoreFull').onchange=async e=>{
@@ -1230,6 +1237,7 @@ $('dkRestoreFull').onchange=async e=>{
   const keys=[K,DRAFT,...FULL_BACKUP_PREFS,...Object.keys(p.preferences)];
   prior=new Map([...new Set(keys)].map(k=>[k,localStorage.getItem(k)]));rows=p.datasets;
   await restoreDatasetSet(rows);writtenCandles=true;
+  if(localStorage.getItem(K)!==prior.get(K)||localStorage.getItem(DRAFT)!==prior.get(DRAFT)||localStorage.getItem('dk-trade-lab-owner-v1'))throw Error('Another tab changed the recovery profile. Source file remains available; use a separate fresh browser profile.');
   // Save original IDs and data verbatim, rather than reimporting derived broker/candle rows.
   localStorage.setItem(K,JSON.stringify(p.store));localStorage.setItem(DRAFT,JSON.stringify(p.activeCaptureDraft));
   for(const key of FULL_BACKUP_PREFS)if(!(key in p.preferences))localStorage.removeItem(key);
@@ -1241,7 +1249,11 @@ $('dkRestoreFull').onchange=async e=>{
   tell('dkFullBackupStatus','Full backup restored and verified locally. Reloading recovery profile…');location.reload();
  }catch(err){
   let rollbackError='';
-  if(prior){try{for(const [k,v] of prior){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}if(writtenCandles)await restoreDatasetSet(rows,true);}catch(ex){rollbackError=' Rollback incomplete: '+ex.message+' — retain the source file and use a new recovery profile.';}}
+  if(prior){try{
+   // Never erase a concurrently created record or candle during rollback. A failed isolated
+   // restore is retained for inspection and the user can retry in another clean profile.
+   rollbackError=' Any partially recovered data was retained rather than deleted. Retain the source file and use a new recovery profile to retry.';
+  }catch(ex){rollbackError=' Retain the source file and use a new recovery profile.';}}
   restoreInProgress=false;tell('dkFullBackupStatus','Restore not completed: '+err.message+rollbackError);
  }finally{input.value='';setRecoveryBusy(false);}
 };
