@@ -163,7 +163,7 @@ const quickCapture=new Map(),confluenceButtons=new Map();
 const captureIcons={
  direction:{Long:['↑','Long','good'],Short:['↓','Short','bad']},
  instrument:{Futures:['▥','Futures','violet'],'0DTE':['◴','0DTE','blue']},
- entryBasis:{'Planned retest':['↪','Retest','blue'],'Anticipatory entry':['◈','Anticipatory','amber']},
+ entryBasis:{'Planned retest':['↪','Retest','blue'],'Anticipatory entry':['◈','Anticipatory','amber'],Reactionary:['↯','Reactionary','violet']},
  expectedMove:{'Bounded move':['🎯','Bounded move','blue'],'Directional expansion':['🚀','Expansion','violet']},
  effortScope:{'Structural battle':['▰','Structural battle','violet'],'Local PA':['⌁','Local PA','blue'],Both:['⇄','Both','good']},
  location:{AOI:['▱','AOI','amber'],IH:['⌃','IH','amber'],IL:['⌄','IL','amber'],'S/R flip':['⇄','S/R','blue'],'DK level':['◆','DK','bad'],'My Level':['◇','My Lvl','neutral'],Trendline:['╱','TL','blue'],Reactive:['↯','Reactive','amber'],Other:['⋯','Other','neutral']},
@@ -226,10 +226,15 @@ for(const [name,label,values] of fields){
  const legacy=['location','effort','entryBasis','expectedMove','effortScope','spx'].includes(name)?el('small','','dk-muted'):null;if(legacy)legacy.hidden=true;
  group.append(caption,select,choices);if(legacy)group.append(legacy);
  const top=['direction','instrument','entryBasis'].includes(name);(top?captureTop:$('dkFields')).append(group);
- if(name==='room'&&thesisHelp){$('dkFields').append(thesisHelp);$('dkFields').append(definitionHelp('Expected move & entry basis definitions',{...R.decisionDefinitions.expectedMove,...R.decisionDefinitions.entryBasis},R.decisionDefinitions.entryBasisNotes));}
  if(name==='effortScope')$('dkFields').append(definitionHelp('Effort: what counts?',{...R.decisionDefinitions.effort,...R.decisionDefinitions.effortScope},R.decisionDefinitions.effortNotes));
  quickCapture.set(name,{select,buttons,legacy});
 }
+// Reference definitions belong below the live capture and recorded-trade controls.
+const orderDefinitions=el('section',undefined,'dk-card');orderDefinitions.id='dkOrderDefinitions';orderDefinitions.append(el('h2','Definitions & reference'));
+if(thesisHelp)orderDefinitions.append(thesisHelp);
+orderDefinitions.append(definitionHelp('Expected move & entry basis definitions',{...R.decisionDefinitions.expectedMove,...R.decisionDefinitions.entryBasis},R.decisionDefinitions.entryBasisNotes));
+panels.journal.append(orderDefinitions);
+layout.textContent+='#dkOrderDefinitions details{margin-top:8px;font-size:12px;color:#b8aec7;line-height:1.5}#dkOrderDefinitions p{margin:6px 0}';
 for(const v of ['Fib','Secret Sauce','DK','MA','Trendline','My Level','AOI','POC','GEX','RSI DIV']){const i=el('input'),b=el('button',undefined,'dk-capture-choice');i.type='checkbox';i.name='confluence';i.value=v;i.hidden=true;i.tabIndex=-1;i.setAttribute('aria-hidden','true');b.type='button';b.dataset.tone=v==='DK'?'bad':v==='My Level'?'neutral':v==='AOI'?'amber':v==='RSI DIV'?'violet':'blue';b.setAttribute('aria-pressed','false');b.title=v==='POC'?'Point of Control (VPVR)':v==='AOI'?'Area of Interest':v==='GEX'?'Gamma exposure wall (manual level)':v==='RSI DIV'?'RSI divergence':v;b.setAttribute('aria-label',v);b.append(captureGlyph(v==='DK'?'DK level':v),el('span',v==='Trendline'?'TL':v==='My Level'?'My Lvl':v==='Fib'?'Fibs':v==='Secret Sauce'?'SS':v));b.onclick=()=>{i.checked=!i.checked;syncCaptureButtons();i.dispatchEvent(new Event('input',{bubbles:true}));};confluenceButtons.set(v,{input:i,button:b});$('dkConfluence').append(i,b);}
 $('dkDay').value=C.etDate();$('dkJournalDay').value=C.etDate();const form=$('dkForm');
 function readFields(){const fd=new FormData(form),x=Object.fromEntries(fd);x.confluence=fd.getAll('confluence');x.spxSelections=C.spxSelections({spxSelections:fd.getAll('spx')});x.spx=C.spxSummary(x);if(x.confluence.includes('GEX')){x.gexWallSymbol='SPX';x.gexWallPrice=String(x.gexWallPrice||'').trim();}else{delete x.gexWallSymbol;delete x.gexWallPrice;}x.paReferences=structuredClone(draft.fields?.paReferences||[]);for(const k of ['family','regimeIntent5m','legIntent1m','environment','control'])if(draft.fields?.[k])x[k]=draft.fields[k];if(Object.hasOwn(R.decisionDefinitions.theses,x.thesis)||R.effortSide(x.effort)||x.entryBasis||x.expectedMove||x.effortScope)x.decisionDefinitionsVersion=R.decisionDefinitions.version;else if(draft.fields?.decisionDefinitionsVersion)x.decisionDefinitionsVersion=draft.fields.decisionDefinitionsVersion;return x;}
@@ -427,8 +432,9 @@ function gate(f,m){
  if(thesis==='Range rotation'&&m.state.regime!=='Range')warnings.push('Range rotation requires a defined defended range; identify it in notes');
  if(!f.expectedMove)warnings.push('Expected move not recorded');
  if(thesis==='Reaction only'&&f.expectedMove==='Directional expansion')warnings.push('Reaction only and expansion conflict: clarify the actual intended move');
- if(!f.entryBasis)warnings.push('Entry basis not recorded; if neither fits, explain in notes');
+ if(!f.entryBasis)warnings.push('Entry basis not recorded; if none fits, explain in notes');
  if(f.entryBasis==='Anticipatory entry')warnings.push('Anticipatory plan: predicted response is not demonstrated entry evidence');
+ if(f.entryBasis==='Reactionary')warnings.push('Reactionary entry: identify the developing price-action cue, location and invalidation; an imminent move is not proof of acceptance or confirmation.');
  if(!f.location||f.location==='Midrange')warnings.push('Name a meaningful location; midrange needs particular justification');
  if(f.location==='Reactive')warnings.push('Reactive location: specify the actual structure and response in your note');
  if(!side||side==='Neutral')warnings.push(f.effort&&!side?'Legacy effort rating: failing side not recorded':'No clear failing side recorded; distinguish observed failure from an anticipated response');
