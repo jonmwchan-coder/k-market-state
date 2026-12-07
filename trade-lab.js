@@ -281,7 +281,7 @@ function setRangeInputs(fields){
 function updateRangeSummary(){const f=readRangeInputs(),v=C.validateRelevantRange(f);tell('dkRangeSummary','Relevant range'+(v.range?' · '+v.range.symbol+' '+v.range.lower+'–'+v.range.upper:f.rangeUpper||f.rangeLower?' · incomplete / invalid':''));tell('dkRangeCarryStatus',draft.retro?.enabled||draft.editRecordId?'Editing this trade only — today’s live range will not change.':'Valid range carries forward to new trades today (ET). Clear range to reset it.');}
 function applyRangeOnLoad(){
  if(draft.retro?.enabled||draft.editRecordId||draft.plan||draft.rangeExplicit||(!draft.rangeInherited&&(String(draft.fields?.rangeUpper??'').trim()||String(draft.fields?.rangeLower??'').trim()))){setRangeInputs(draft.fields||{});return;}
- if(draft.rangeInherited&&draft.rangeDay&&draft.rangeDay!==C.etDate()&&meaningfulCapture(draft)){setRangeInputs(draft.fields||{});return;}
+ if(draft.rangeInherited&&meaningfulCapture(draft)&&draft.fields&&Object.hasOwn(draft.fields,'rangeUpper')&&Object.hasOwn(draft.fields,'rangeLower')){setRangeInputs(draft.fields);return;}
  setRangeInputs(carryRangeForToday());draft.rangeInherited=true;draft.rangeDay=C.etDate();
 }
 function refreshIdleRange(){if(!meaningfulCapture(draft)&&!RANGE_NAMES.includes(document.activeElement?.name)){applyRangeOnLoad();}}
