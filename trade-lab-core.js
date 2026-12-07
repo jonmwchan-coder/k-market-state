@@ -223,6 +223,56 @@ function dailyRangePreference(day,stored,records=[]){
  const latest=candidates.sort((a,b)=>b.at-a.at)[0];if(!latest)return {rangeSymbol:'NQ',rangeUpper:'',rangeLower:''};
  const range=validateRelevantRange(latest.fields).range;return range?{rangeSymbol:range.symbol,rangeUpper:String(range.upper),rangeLower:String(range.lower)}:{rangeSymbol:underlyingSymbol(latest.fields.rangeSymbol)||'NQ',rangeUpper:'',rangeLower:''};
 }
-const api={dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
+// User-selected pattern presets are editable shortcuts, not verified chart signals.
+const tradePatterns=['C. Shoulder','Bull Flag','Bear Flag','2B'];
+function patternPreset(pattern,direction){
+ if(pattern==='C. Shoulder')return {entryBasis:'Planned retest',thesis:'Leg reversal',effortScope:'Structural battle',invalidation:'Defined',...(direction==='Short'?{effort:'Buyers',location:'IH'}:direction==='Long'?{effort:'Sellers',location:'IL'}:{})};
+ if(pattern==='Bull Flag')return {thesis:'Range rotation',effort:'Sellers',effortScope:'Structural battle'};
+ if(pattern==='Bear Flag')return {thesis:'Range rotation',effort:'Buyers',effortScope:'Structural battle'};
+ if(pattern==='2B')return {entryBasis:'Anticipatory entry',thesis:'Leg reversal'};
+ return {};
+}
+const patternManagedFields=['entryBasis','thesis','effort','effortScope','location','invalidation'];
+function patternAutoValues(fields){
+ const values=fields?.patternAutoFields;
+ if(!values||typeof values!=='object'||Array.isArray(values))return {};
+ return Object.fromEntries(patternManagedFields.filter(k=>Object.hasOwn(values,k)&&fields[k]===values[k]).map(k=>[k,values[k]]));
+}
+function patternSelectionChange(fields,nextPattern){
+ const defaults=patternPreset(nextPattern,fields?.direction),previous=patternAutoValues(fields),values={};
+ for(const name of Object.keys(previous))if(!Object.hasOwn(defaults,name))values[name]='';
+ return {values:{...values,...defaults},autoFields:defaults};
+}
+function patternDirectionPatch(fields,nextDirection){
+ if(fields?.pattern!=='C. Shoulder'||fields.direction===nextDirection)return {};
+ const before=patternPreset(fields.pattern,fields.direction),after=patternPreset(fields.pattern,nextDirection),patch={},auto=patternAutoValues(fields);
+ for(const name of ['effort','location'])if(Object.hasOwn(after,name)&&(Object.hasOwn(before,name)?Object.hasOwn(auto,name):!fields[name]))patch[name]=after[name];
+ return patch;
+}
+// Trade-aware data requirements. Cash and non-cash index series are never interchangeable.
+function spxSessionAt(ms){if(!Number.isFinite(ms))return null;const day=etDate(ms),weekday=new Date(day+'T12:00:00Z').getUTCDay(),p=etParts(ms),minute=Number(p.hour)*60+Number(p.minute);return weekday>0&&weekday<6&&minute>=570&&minute<960?'cash':'noncash';}
+function spxSourceSession(d){if(d?.symbol!=='SPX')return null;const source=String(d.source||'').toUpperCase();if(source==='SP:SPX'||d.sourceClass==='cash')return 'cash';if(d.sourceClass==='cfd'||d.sourceClass==='noncash'||source==='SPCFD:SPX'||/^[A-Z0-9]+:(?:SPX500USD|SPXUSD|US500|SP500|SPX500)$/.test(source))return 'noncash';return null;}
+function tradeDataWindow(r){const t=r?.brokerMatch?.trade,entry=t?.entryAt??r?.fills?.entryAt??r?.reportedEntryAt??r?.plan?.at??r?.recordedAt;if(!Number.isFinite(entry))return null;const verifiedExit=t?.exitAt??r?.fills?.exits?.at(-1)?.at,reportedExit=manualExitAt(r),last=[verifiedExit,reportedExit].find(x=>Number.isFinite(x)&&x>=entry)??entry,from=Math.floor(entry/60000)*60,to=Math.max(from+60,Math.floor(last/60000)*60+60);return {entry,last,from,to,entryBasis:t?(t.uncertainStart||t.unresolved?'broker fill window; start unverified':'broker execution'):r?.fills||r?.reportedEntryAt?'user-reported entry':'journal time; entry unverified',exitKnown:Number.isFinite(t?.exitAt)&&!t?.uncertainStart&&!t?.unresolved,exitBasis:Number.isFinite(verifiedExit)?'recorded exit':Number.isFinite(reportedExit)?'manual exit hint':'exit unavailable'};}
+function spxWindows(from,to){const groups={cash:[],noncash:[]};for(let at=from;at<to;){const day=etDate(at*1000),next=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10),dayEnd=fromET(next+'T00:00:00')/1000,start=fromET(day+'T09:30:00')/1000,end=fromET(day+'T16:00:00')/1000,kind=spxSessionAt(at*1000),weekday=new Date(day+'T12:00:00Z').getUTCDay(),boundary=kind==='cash'?end:weekday>0&&weekday<6&&at<start?start:dayEnd,stop=Math.min(to,boundary);if(stop<=at)throw Error('Invalid session boundary');const list=groups[kind],prev=list.at(-1);if(prev?.to===at)prev.to=stop;else list.push({from:at,to:stop});at=stop;}return groups;}
+function tradeDataRequirements(r){const w=tradeDataWindow(r);if(!w)return [];const layout=tradeLayout(r),t=r?.brokerMatch?.trade;if(layout.mode==='futures'&&t?.contract&&!/^(?:MNQ|NQ)(?:[FGHJKMNQUVXZ]|[12]!|$)/i.test(t.contract))return [{key:'UNKNOWN_FUTURES',symbol:null,label:'Unsupported futures contract: '+t.contract,windows:[],reason:'Contract is outside the NQ replay layout'}];const symbols=[...new Set(layout.panes.map(p=>p[1]))],out=[];
+ for(const symbol of symbols){if(!symbol||symbol==='OPT:UNKNOWN'){if(!out.some(x=>x.key==='OPT:UNKNOWN'))out.push({key:'OPT:UNKNOWN',symbol:null,label:'Exact option contract needed',windows:[],reason:'Link broker execution or record strike, expiry and call/put'});continue;}
+ if(symbol==='SPX'){const groups=spxWindows(w.from,w.to);for(const kind of ['cash','noncash'])if(groups[kind].length)out.push({key:'SPX:'+kind,symbol,session:kind,label:kind==='cash'?'SPX cash (SP:SPX)':'SPX500USD / SPX CFD',windows:groups[kind]});}
+ else out.push({key:symbol,symbol,session:null,label:optionLabel(symbol),windows:[{from:w.from,to:w.to}]});
+ }return out;}
+function lowerCandleIndex(bars,time){let lo=0,hi=bars.length;while(lo<hi){const mid=(lo+hi)>>1;if(bars[mid].time<time)lo=mid+1;else hi=mid;}return lo;}
+function datasetWindowCoverage(d,windows){const frame=d.timeframe||'1m',bars=d.bars||[];if(frame!=='1m'&&frame!=='5s')return 0;let count=0;for(const w of windows){const slice=bars.slice(lowerCandleIndex(bars,w.from),lowerCandleIndex(bars,w.to));count+=replayBars({...d,bars:slice},'1m',w.to).filter(b=>b.time>=w.from&&b.time+60<=w.to).length;}return count;}
+function requirementCoverage(datasets,req){const expected=(req.windows||[]).reduce((n,w)=>n+(w.to-w.from)/60,0);if(!req.symbol||!expected)return {state:'unknown',covered:0,expected,source:null,datasetId:null};const candidates=(datasets||[]).filter(d=>d.symbol===req.symbol&&(!req.session||spxSourceSession(d)===req.session)&&['1m','5s'].includes(d.timeframe||'1m')).map(d=>({d,covered:datasetWindowCoverage(d,req.windows)})).sort((a,b)=>b.covered-a.covered||Number((b.d.timeframe||'1m')==='1m')-Number((a.d.timeframe||'1m')==='1m'));const best=candidates[0],covered=best?.covered||0;return {state:covered===expected?'complete':covered?'partial':'missing',covered,expected,source:covered?best.d.source:null,datasetId:covered?best.d.id:null,timeframe:covered?best.d.timeframe||'1m':null};}
+function csvImportKind(raw){const header=(csvRows(String(raw||'').replace(/^\uFEFF/,''))[0]||[]).map(x=>x.trim().toLowerCase());const has=(...names)=>names.every(n=>header.includes(n));if(has('id','contractname','enteredat','exitedat','entryprice','exitprice'))return 'Topstep';if(has('clientaccountid','symbol','buy/sell','date/time','price','quantity'))return 'IBKR';if(has('open','high','low','close')&&header.some(k=>['time','timestamp','datetime','date'].includes(k)))return 'candles';return 'unknown';}
+function mergeImportCandles(old,added){
+ const map=new Map(old.map(b=>[b.time,b]));let newRows=0,duplicateRows=0,edgeConfirmed=0,conflictRows=0;const conflicts=[],newTimes=[];
+ for(const b of added){
+  const a=map.get(b.time);
+  if(!a){map.set(b.time,b);newRows++;newTimes.push(b.time);continue;}
+  if(!sameBar(a,b)){conflictRows++;if(conflicts.length<20)conflicts.push({time:b.time,reason:'OHLCV conflict at '+new Date(b.time*1000).toISOString()+'; original retained'});continue;}
+  if(a.edge&&!b.edge){map.set(b.time,{...a,edge:false});edgeConfirmed++;newTimes.push(b.time);}else duplicateRows++;
+ }
+ return {bars:[...map.values()].sort((a,b)=>a.time-b.time),newRows,duplicateRows,edgeConfirmed,conflictRows,conflicts,newTimes};
+}
+const api={mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
