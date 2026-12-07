@@ -2074,16 +2074,20 @@ async function importCandles(file,symbol,options={}){
  try{
   if(!options.stayOnJournal)stopPlay();tell('dkDataStatus','Reading '+file.name+'…');
   const raw=options.raw??await file.text(),detected=detectCandleImport(raw,file.name,symbol),{source,sourceClass,frame,frameNote,parsed:p}=detected;symbol=detected.symbol;
-  const completeDays=[...new Set(p.bars.filter(b=>!b.edge).map(b=>C.etDate(b.time*1000)))].sort();if(options.journalDay&&dateMismatch(completeDays,options.journalDay)&&!options.allowOtherDate)throw Error(mismatchText(completeDays,options.journalDay));
-  const id=symbol+'|'+source+(frame==='1m'?'':'|'+frame),old=(await getDatasets()).find(x=>x.id===id),bars=C.mergeBars(old?.bars||[],p.bars);
-  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,'0')).join('');
-  const provenance=old?.files||[],fileInfo={name:file.name,sha256:hash,importedAt:Date.now(),first:p.bars[0].time,last:p.bars.at(-1).time,rows:p.bars.length,gaps:p.gaps,frameNote},repeat=provenance.some(f=>f.name===file.name&&f.sha256===hash);
-  const value={id,symbol,source,sourceClass,timeframe:frame,bars,files:repeat?provenance:[...provenance,fileInfo]};
-  await putDataset(value);datasets=await getDatasets();refreshDataPicks();window.DKTradeLabCloud?.schedule(true);
-  const days=[...new Set(p.bars.map(b=>C.etDate(b.time*1000)))],brokerDays=[...new Set(brokerRows().map(t=>C.etDate(t.entryAt)))].filter(day=>days.includes(day)).sort();
-  if(!options.stayOnJournal){if(!days.includes(replayDay()))$('dkReplayDay').value=brokerDays.at(-1)||days.at(-1);refreshReplayPick();autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}
-  tell('dkDataStatus','Uploaded '+file.name+' · '+frame+' · '+p.bars.length+' unique bars · '+p.gaps+' gaps (including closures). '+(sourceClass==='unverified'?'Provider unverified; kept as a separate source. Use original TradingView filename to identify it.':'Detected '+source+'.'));
-  return {status:repeat?'duplicate':'saved',days,rows:p.bars.length,newBars:bars.length-(old?.bars.length||0),symbol,source,frame};
+  const completeDays=[...new Set(p.bars.filter(b=>!b.edge).map(b=>C.etDate(b.time*1000)))].sort();
+  if(options.journalDay&&dateMismatch(completeDays,options.journalDay)&&!options.allowOtherDate)throw Error(mismatchText(completeDays,options.journalDay));
+  const hash=await shaText(raw),id=symbol+'|'+source+(frame==='1m'?'':'|'+frame),old=(await getDatasets()).find(x=>x.id===id),merged=C.mergeImportCandles(old?.bars||[],p.bars);
+  const days=[...new Set(p.bars.map(b=>C.etDate(b.time*1000)))].sort(),newDates=[...new Set(merged.newTimes.map(t=>C.etDate(t*1000)))].sort();
+  const audit={rows:p.bars.length+(p.duplicates||0),newRows:merged.newRows,duplicateRows:merged.duplicateRows+(p.duplicates||0),edgeConfirmed:merged.edgeConfirmed,conflictRows:merged.conflictRows,conflicts:merged.conflicts};
+  const changed=!!(merged.newRows||merged.edgeConfirmed),result={status:changed?'saved':audit.conflictRows?'conflict':'duplicate',days,newDates,...audit,symbol,source,frame};
+  if(changed){
+   const provenance=old?.files||[],fileInfo={name:file.name,sha256:hash,importedAt:Date.now(),first:p.bars[0].time,last:p.bars.at(-1).time,rows:p.bars.length,gaps:p.gaps,frameNote,importAudit:audit},repeat=provenance.some(f=>f.sha256===hash);
+   const value={id,symbol,source,sourceClass,timeframe:frame,bars:merged.bars,files:repeat?provenance:[...provenance,fileInfo]};
+   await putDataset(value);datasets=await getDatasets();refreshDataPicks();window.DKTradeLabCloud?.schedule(true);
+  }
+  if(!options.stayOnJournal){const brokerDays=[...new Set(brokerRows().map(t=>C.etDate(t.entryAt)))].filter(day=>days.includes(day)).sort();if(!days.includes(replayDay()))$('dkReplayDay').value=brokerDays.at(-1)||days.at(-1);refreshReplayPick();autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}
+  tell('dkDataStatus',importResultText(result,'candles')+' · '+source+' · '+frame+(audit.conflictRows?' · '+audit.conflicts.map(x=>x.reason).join('; '):'')+(sourceClass==='unverified'?' · Provider unverified.':''));
+  return result;
  }catch(err){tell('dkDataStatus','Import not saved: '+err.message);return {status:'error',error:err.message};}
 }
 function validateCloudCandleChunk(p){
