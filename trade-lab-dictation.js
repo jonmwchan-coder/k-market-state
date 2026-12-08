@@ -1,7 +1,7 @@
 /* Inline Groq dictation for journal and trade notes. Existing input handlers own persistence. */
 (function(){
 'use strict';
-const SELECTOR='textarea[name="notes"],textarea#dkDailyNote,textarea#dkAddNote';
+const SELECTOR='textarea[name="notes"],textarea#dkDailyNote,textarea#dkAddNote,textarea[data-dk-review-record]';
 const MAX_MS=30000, MAX_BYTES=1024*1024;
 const MODELS={'whisper-large-v3-turbo':'Fast','whisper-large-v3':'Accuracy'};
 const icons={mic:'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>',stop:'<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/></svg>'};
@@ -11,14 +11,22 @@ const style=document.createElement('style');
 style.textContent='.dk-voice-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:6px 0 9px;font-size:13px;min-height:44px}.dk-voice-row .dk-voice-button{display:inline-flex;align-items:center;justify-content:center;gap:0;min-height:44px;min-width:44px;width:44px;padding:7px;border-radius:11px;background:#261d36;color:#e9dcff;border:1px solid #624d83;touch-action:manipulation}.dk-voice-row .dk-voice-button[data-state="recording"]{background:#76233d;border-color:#ef718b;color:white}.dk-voice-row .dk-voice-model{font-size:13px;min-height:38px;max-width:110px}.dk-voice-status{font-size:12px;color:#c5b8d8;flex:1;min-width:90px}.dk-voice-copy{min-height:44px}.dk-voice-recovery{width:100%;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}';
 document.head.append(style);
 function readModel(){try{const m=localStorage.getItem('dk-voice-model-v1');return MODELS[m]?m:'whisper-large-v3-turbo';}catch(e){return 'whisper-large-v3-turbo';}}
-function context(field){const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
+function context(field){if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
 function state(job,s,label){job.button.dataset.state=s;job.button.innerHTML=s==='recording'?icons.stop:icons.mic;job.button.setAttribute('aria-label',label);job.button.title=label;job.button.setAttribute('aria-pressed',s==='recording'?'true':'false');job.button.disabled=s==='starting'||s==='sending';job.select.disabled=s!=='idle';}
 function cleanup(job){clearTimeout(job.timer);clearInterval(job.clock);if(job.stream)job.stream.getTracks().forEach(t=>t.stop());}
 function finish(job,message){cleanup(job);if(active===job)active=null;state(job,'idle','Dictate note');job.status.textContent=message;}
-function recover(job,text){job.recovery.textContent=text;job.recovery.hidden=false;job.copy.hidden=false;job.status.textContent='Note changed; transcript retained below. Copy it to the intended note.';}
+function recoveryKey(field){return field.dataset?.dkReviewRecord?'dk-review-voice-recovery|'+field.dataset.dkReviewRecord:null;}
+function loadReviewRecovery(field){const key=recoveryKey(field);if(!key)return '';try{return localStorage.getItem(key)||'';}catch{return '';}}
+function showRecovery(job,text){job.recovery.textContent=text;job.recovery.hidden=!text;job.copy.hidden=!text;if(job.dismiss)job.dismiss.hidden=!text;}
+function recover(job,text){
+ const key=recoveryKey(job.field);let retained=text,saved=false;
+ if(key){try{const before=localStorage.getItem(key);retained=before?before+'\n\n'+text:text;localStorage.setItem(key,retained);saved=true;}catch{}}
+ showRecovery(job,retained);job.status.textContent=saved?'Note changed; transcript retained for this trade. Copy it into the intended review note.':'Note changed; transcript retained below. Copy it to the intended note.';
+}
+function reviewDialogClosed(field){return !!field.dataset?.dkReviewRecord&&!field.closest('dialog')?.open;}
 function append(job,text){
  const f=job.field;
- if(!f.isConnected||f.disabled||f.readOnly||context(f)!==job.context||f.value!==job.original){recover(job,text);return false;}
+ if(!f.isConnected||f.disabled||f.readOnly||reviewDialogClosed(f)||context(f)!==job.context||f.value!==job.original){recover(job,text);return false;}
  let event;try{event=new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data:text});}catch(e){event=new Event('beforeinput',{bubbles:true,cancelable:true});}
  if(!f.dispatchEvent(event)||context(f)!==job.context||f.value!==job.original){recover(job,text);return false;}
  const suffix=f.value.length&&!/\s$/.test(f.value)?' ':'';
@@ -47,11 +55,11 @@ async function start(job){
  if(active){if(active===job&&job.recorder?.state==='recording')stop(job);else job.status.textContent='Finish the other voice note first.';return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){job.status.textContent='This browser does not support microphone recording.';return;}
  if(!window.DKTradeLabCloud?.dictationToken){job.status.textContent='Cloud sync unavailable. Reload the app.';return;}
- active=job;job.original=job.field.value;job.context=context(job.field);job.model=job.select.value;job.chunks=[];job.recovery.hidden=true;job.copy.hidden=true;state(job,'starting','Starting…');job.status.textContent='Opening microphone…';
+ active=job;job.original=job.field.value;job.context=context(job.field);job.model=job.select.value;job.chunks=[];if(!recoveryKey(job.field)){job.recovery.hidden=true;job.copy.hidden=true;}state(job,'starting','Starting…');job.status.textContent='Opening microphone…';
  try{
   await window.DKTradeLabCloud.dictationToken();
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});job.stream=stream;
-  if(!job.field.isConnected||context(job.field)!==job.context)throw Error('Note changed before recording started.');
+  if(!job.field.isConnected||reviewDialogClosed(job.field)||context(job.field)!==job.context)throw Error('Note changed before recording started.');
   const supported=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported?.(t));
   job.recorder=supported?new MediaRecorder(stream,{mimeType:supported}):new MediaRecorder(stream);
   job.recorder.ondataavailable=e=>{if(e.data.size)job.chunks.push(e.data);};
@@ -72,12 +80,18 @@ function attach(field){
  const copy=document.createElement('button');copy.type='button';copy.className='dk-voice-copy';copy.textContent='Copy transcript';copy.hidden=true;
  const recovery=document.createElement('div');recovery.className='dk-voice-recovery';recovery.hidden=true;
  const job={field,button,select,status,copy,recovery};state(job,'idle','Dictate note');
+ if(recoveryKey(field)){
+  const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Dismiss recovered transcript';dismiss.hidden=true;job.dismiss=dismiss;
+  dismiss.addEventListener('click',()=>{try{localStorage.removeItem(recoveryKey(field));showRecovery(job,'');}catch{status.textContent='Could not clear saved transcript.';}});
+  const retained=loadReviewRecovery(field);if(retained){showRecovery(job,retained);status.textContent='Recovered transcript for this trade. Copy into the note or dismiss.';}
+ }
  button.addEventListener('pointerdown',e=>e.preventDefault());
  button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();start(job);});
  copy.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();try{await navigator.clipboard.writeText(recovery.textContent);status.textContent='Copied transcript';}catch(e){status.textContent='Select and copy the transcript below.';}});
- row.append(button,select,status,copy,recovery);field.insertAdjacentElement('afterend',row);
+ row.append(button,select,status,copy,recovery);if(job.dismiss)row.append(job.dismiss);field.insertAdjacentElement('afterend',row);
 }
 function scan(){document.querySelectorAll(SELECTOR).forEach(attach);}
+window.DKTradeLabDictation={isBusy:field=>active?.field===field};
 scan();const observer=new MutationObserver(records=>{if(records.some(r=>r.addedNodes.length))scan();});observer.observe(document.body,{childList:true,subtree:true});
 window.addEventListener('pagehide',()=>{if(active){const job=active;active=null;cleanup(job);}});
 })();

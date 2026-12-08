@@ -836,12 +836,13 @@ function appendPostTradeReviewNotes(root,r,{editable=false}={}){
   if(r.rawBroker){section.append(el('p','Reconcile this execution with a journal entry or add journal details before saving a review note.','dk-muted'));}
   else {
    const key='dk-post-trade-review-draft|'+r.id,input=el('textarea'),save=el('button','Save review note','dk-primary');
-   input.rows=4;input.placeholder='What did I notice in replay? What can I improve?';input.setAttribute('aria-label','Post-trade review note');save.type='button';status.setAttribute('role','status');
+   input.rows=4;input.placeholder='What did I notice in replay? What can I improve?';input.dataset.dkReviewRecord=r.id;input.setAttribute('aria-label','Post-trade review note');status.id='dkReplayReviewStatus';save.type='button';status.setAttribute('role','status');
    const replayAt=Number.isFinite(cursor)?cursor*1000:null;
    try{input.value=localStorage.getItem(key)||'';}catch{}
    input.oninput=()=>{try{localStorage.setItem(key,input.value);}catch{}};
    save.onclick=()=>{
     try{
+     if(window.DKTradeLabDictation?.isBusy(input))throw Error('Finish dictating before saving this review note.');
      const current=visibleRecords().find(x=>x.id===r.id);if(!current)throw Error('Journal record no longer available.');
      const n=C.makePostTradeReviewNote(current,input.value,Date.now(),uid(),replayAt);
      if(!persist({...store,records:store.records.map(x=>x.id===current.id?{...x,notes:[...(x.notes||[]),n]}:x)}))throw Error('Could not save review note. Your input has been retained.');
@@ -1188,7 +1189,31 @@ function renderMapping(){
    actions.append(remap,unlink);
   }
   if(row.touched){const cancel=el('button','Undo row');cancel.type='button';cancel.onclick=()=>{const orig=makeMappingState(m).rows.find(x=>x.id===row.id);if(orig.target&&m.rows.some(x=>x.id!==row.id&&x.target===orig.target)){tell('dkBrokerStatus','Reset all changes to restore this assignment.');return;}Object.assign(row,orig);m.dirty=m.rows.some(x=>x.touched);renderMapping();};actions.append(cancel);}
-  card.dataset.mapId=r.id;card.append(pair,state,actions);host.append(card);
+  card.dataset.mapId=r.id;card.append(pair,state,actions);
+  if(!row.linked&&!row.touched){
+   const B=window.DKTradeLabBroker,minutes=Math.min(15,Math.max(1,Number($('dkBrokerTolerance')?.value)||3)),times=B.matchingTimes(r),diagnostic=el('details'),pairs=m.sequence.pairs||[];
+   diagnostic.append(el('summary','Why no automatic match?'),el('p','Using '+times.entryBasis+': '+(Number.isFinite(times.entry)?C.etInput(times.entry).replace('T',' ')+' ET':'unknown')+' · tolerance '+minutes+' min.','dk-muted'));
+   if(Number.isFinite(times.manualExit))diagnostic.append(el('p','Reported final exit: '+C.etInput(times.manualExit).replace('T',' ')+' ET','dk-muted'));
+   const f=r.fields||{},p=r.plan?.fields||f,latest=currentDetails(r);
+   if(['account','instrument','contract','direction'].some(k=>String(latest[k]??'')!==String((k==='direction'?f[k]:p[k]||f[k])??'')))diagnostic.append(el('p','Original/frozen matching fields differ from the latest journal revision. Original evidence is preserved; this matcher still uses original fields.','dk-muted'));
+   const ranked=m.trades.map(t=>({t,d:B.matchDiagnostics(t,r,minutes)})).sort((a,b)=>(a.d.entryDeltaSeconds??Infinity)-(b.d.entryDeltaSeconds??Infinity));
+   if(!ranked.length)diagnostic.append(el('p','No broker trades on the selected ET date. Check the next/previous journal date for overnight executions.','dk-muted'));
+   for(const {t,d} of ranked.slice(0,6)){
+    const item=el('div',undefined,'dk-record'),reasons=d.issues.slice(),pairInfo=pairs.find(x=>x.tradeId===t.id&&x.recordId===r.id);
+    if(assigned.has(t.id)||brokerIds(t).some(id=>reserved.has(id)))reasons.push('Execution already assigned to another journal record');
+    if(pairInfo){
+     const alternateTrades=pairs.filter(x=>x.recordId===r.id).length,alternateRecords=pairs.filter(x=>x.tradeId===t.id).length;
+     if(alternateTrades>1||alternateRecords>1)reasons.push('Ambiguous: '+alternateTrades+' possible broker trade(s) for this journal; '+alternateRecords+' possible journal record(s) for this trade');
+     if(pairInfo.uniqueCandidate&&!reasons.length)reasons.push('Eligible suggestion: use Suggest matches or select it manually');
+    }
+    if(!reasons.length)reasons.push('Eligible for manual selection; review other existing links');
+    const timing=['Entry difference '+(d.entryDeltaSeconds===null?'unknown':d.entryDeltaSeconds.toFixed(1)+'s'),d.manualExitDeltaSeconds===null?null:'Reported exit difference '+d.manualExitDeltaSeconds.toFixed(1)+'s',d.exitDeltaSeconds===null?null:'Manual fill exit difference '+d.exitDeltaSeconds.toFixed(1)+'s'].filter(Boolean).join(' · ');
+    item.append(el('strong',mappingTradeLabel(t)),el('small',timing,'dk-muted'),el('p',reasons.join(' · '),'dk-muted'));diagnostic.append(item);
+   }
+   if(ranked.length>6)diagnostic.append(el('p','Showing the six nearest entries on this date; all eligible unassigned trades remain in the dropdown.','dk-muted'));
+   card.append(diagnostic);
+  }
+  host.append(card);
  }
  const available=m.trades.filter(t=>!m.rows.some(x=>x.target===t.id)&&!m.records.some(r=>r.brokerMatch?.sourceIds?.some(id=>brokerIds(t).includes(id))&&!m.rows.some(x=>x.id===r.id&&x.touched)));
  if(available.length){const details=el('details');details.append(el('summary',available.length+' broker trades not mapped'));for(const t of available){const item=el('div',undefined,'dk-record');item.append(el('p',mappingTradeLabel(t),'dk-muted'));if(!t.unresolved&&!t.uncertainStart){const replay=el('button','Replay'),add=el('button','Add journal details');replay.type=add.type='button';replay.onclick=()=>show('replay',{day:m.day,id:'raw-broker|'+t.id});add.onclick=()=>journalBrokerTrade(t);add.disabled=m.dirty;item.append(replay,add);}details.append(item);}host.append(details);}
@@ -2132,6 +2157,8 @@ panels.replay.innerHTML="<section id=\"dkReplayWorkspace\" class=\"dk-card\"><di
  
  layout.textContent+="#dkReplaySticky{touch-action:auto}#dkTradeThesis{width:100%;box-sizing:border-box;margin:4px 0 0;padding:4px;border:1px solid #41334f;border-radius:10px;background:#15111c;overflow:hidden}#dkTradeThesis .dk-idea-strip{display:flex;align-items:stretch;gap:5px;min-width:0;max-width:100%}#dkTradeThesis .dk-idea-lane{display:flex;align-items:stretch;flex:1 1 0;min-width:0;gap:4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#5c4877 transparent;scroll-snap-type:x proximity;touch-action:pan-x;-webkit-overflow-scrolling:touch;padding:0 0 2px}#dkTradeThesis .dk-idea-node{display:flex;flex:1 0 auto;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-width:61px;padding:6px 9px;background:#20192c;border:1px solid #443654;border-radius:8px;scroll-snap-align:start;line-height:1.12;white-space:nowrap;color:#f1eafc}#dkTradeThesis .dk-idea-node .dk-idea-cap{display:flex;gap:4px;align-items:center;font-size:10px;font-weight:700;letter-spacing:.025em;color:#bcaed1}#dkTradeThesis .dk-idea-node .dk-idea-val{font-size:13px;font-weight:800;letter-spacing:-.012em;color:#f4eeff;white-space:nowrap}#dkTradeThesis .dk-idea-node .dk-choice-glyph{font-size:15px;line-height:1;display:inline-flex;align-items:center}#dkTradeThesis .dk-idea-node .dk-choice-glyph svg{height:15px;width:19px}#dkTradeThesis .dk-idea-node[data-tone=good]{background:#102a23;border-color:#286c4d}#dkTradeThesis .dk-idea-node[data-tone=good] .dk-idea-val{color:#86efac}#dkTradeThesis .dk-idea-node[data-tone=bad]{background:#301a23;border-color:#834352}#dkTradeThesis .dk-idea-node[data-tone=bad] .dk-idea-val{color:#fda4af}#dkTradeThesis .dk-idea-node[data-tone=amber]{border-color:#765523;background:#2b2116}#dkTradeThesis .dk-idea-node[data-tone=amber] .dk-idea-val{color:#fde68a}#dkTradeThesis .dk-idea-node[data-tone=blue] .dk-idea-val{color:#7dd3fc}#dkTradeThesis .dk-idea-node.dk-idea-hero{border-width:1.5px;min-width:118px;padding:6px 10px;flex:1 0 auto}#dkTradeThesis .dk-idea-hero .dk-idea-val{font-size:15px}#dkTradeThesis .dk-idea-chevron{display:flex;align-items:center;color:#9b83bc;font-size:18px;font-weight:700;flex:0 0 auto}#dkTradeThesis .dk-idea-actions{display:flex;flex:0 0 34px;flex-direction:column;gap:3px;justify-content:center;align-items:stretch}#dkTradeThesis .dk-idea-actions button{font-size:15px;min-height:25px!important;padding:2px 4px!important;border-radius:6px;line-height:1}#dkTradeThesis .dk-idea-collapsed{min-height:32px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:1px 5px;font-size:13px;font-weight:800}#dkTradeThesis .dk-idea-collapsed button{min-height:28px!important;padding:3px 8px!important;font-size:11px}#dkIdeaDialog .dk-idea-details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}#dkIdeaDialog .dk-idea-details-grid div{padding:6px 8px;background:#211a2e;border-radius:7px;overflow-wrap:anywhere}#dkIdeaDialog .dk-idea-details-grid small{display:block;color:#bcaed1}#dkIdeaDialog p{white-space:pre-wrap;overflow-wrap:anywhere} @media(max-width:480px){#dkTradeThesis .dk-idea-node{padding:5px 7px;min-width:53px}#dkTradeThesis .dk-idea-hero{padding:5px 8px;min-width:104px}#dkTradeThesis .dk-idea-node .dk-idea-val{font-size:13px}#dkTradeThesis .dk-idea-hero .dk-idea-val{font-size:15px}#dkTradeThesis .dk-idea-lane{gap:3px}#dkTradeThesis .dk-idea-chevron{font-size:15px}#dkTradeThesis .dk-idea-actions{flex-basis:30px}}";
  const ideaDialog=el('dialog',undefined,'dk-modal');ideaDialog.id='dkIdeaDialog';ideaDialog.setAttribute('aria-label','Original trade idea and evidence');panels.replay.append(ideaDialog);
+ function canCloseIdeaDialog(){const field=ideaDialog.querySelector('textarea[data-dk-review-record]');if(field&&window.DKTradeLabDictation?.isBusy(field)){tell('dkReplayReviewStatus','Stop recording and finish transcription before closing.');return false;}return true;}
+ ideaDialog.addEventListener('cancel',event=>{if(!canCloseIdeaDialog())event.preventDefault();});
  function renderTradeThesis(r){
   const t=r?R.thesis(r):null;renderReplayMarketState(t);
   if(!r){thesisBox.hidden=true;thesisRenderKey='';if(ideaDialog.open)ideaDialog.close();return;}
@@ -2161,7 +2188,7 @@ panels.replay.innerHTML="<section id=\"dkReplayWorkspace\" class=\"dk-card\"><di
    if(Array.isArray(f.confluence)&&f.confluence.length)node('Confluence',f.confluence.map(x=>x==='Secret Sauce'?'SS':x==='GEX'&&gexWallLabel(f)?'GEX '+gexWallLabel(f):x).join(' + '),{icon:'✦',tone:'blue',full:f.confluence.join(', ')+(gexWallLabel(f)?' · GEX wall '+gexWallLabel(f):'')});
   }
   const notes=el('button','⋯');notes.type='button';notes.title='View original notes and evidence';notes.setAttribute('aria-label','View original notes and evidence');notes.onclick=()=>{
-   const header=el('div',undefined,'dk-head'),close=el('button','✕');close.type='button';close.setAttribute('aria-label','Close trade details');close.onclick=()=>ideaDialog.close();header.append(el('h3',label+' · '+dir+' · '+strategy),close);
+   const header=el('div',undefined,'dk-head'),close=el('button','✕');close.type='button';close.setAttribute('aria-label','Close trade details');close.onclick=()=>{if(canCloseIdeaDialog())ideaDialog.close();};header.append(el('h3',label+' · '+dir+' · '+strategy),close);
    const grid=el('div',undefined,'dk-idea-details-grid'),cells=[...t.states.map(x=>[x.label,x.value]),['Selected strategy',t.strategy],['Pattern',f.pattern],['Expected move',f.expectedMove],['Entry basis',f.entryBasis],['Location',f.location],['Reference',f.reference],['Failing side / original effort',R.effortDescription(f.effort)],['Failure scope',f.effortScope],['SPX',C.spxSummary(f)],['Room',f.room],['Invalidation',f.invalidation],['Confluence',f.confluence?.join(', ')],...(gexWallLabel(f)?[['GEX wall',gexWallLabel(f)]]:[])];
    for(const [name,value] of cells){const cell=el('div');cell.append(el('small',name),el('strong',value||'Not recorded',stateFieldTone(name,value)));grid.append(cell);}
    ideaDialog.replaceChildren(header,el('p',basis+(inferred?' · Inferred strategy':''),'dk-muted'),grid,el('p',t.summary),el('h3','Original notes'),el('p',t.notes||'No original freestyle notes.'),el('p',t.warning||'Original reasoning unavailable.','dk-muted'));

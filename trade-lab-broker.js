@@ -22,15 +22,39 @@ function groupTopstep(rows){
 }
 function sourceIds(t){return t?.sourceIds||(t?.fills?t.fills.map(f=>f.id):t?[t.id]:[]);}
 function overlaps(a,b){return a.some(x=>b.includes(x));}
-function eligible(t,r){
- if(!t||!r||r.status!=='live'||t.uncertainStart||t.unresolved||t.status==='open_or_missing_exit'||!Number.isFinite(t.exitAt))return false;
+function eligibilityIssues(t,r){
+ const issues=[];
+ if(!t||!r)return ['Missing broker trade or journal record'];
+ if(r.status!=='live')issues.push('Journal is not marked executed');
+ if(t.uncertainStart)issues.push('Broker starting position unverified');
+ if(t.unresolved)issues.push('Broker fill allocation unresolved');
+ if(t.status==='open_or_missing_exit'||!Number.isFinite(t.exitAt))issues.push('Broker final exit unavailable');
  const f=r.fields||{},p=r.plan?.fields||f;
- if(f.direction!==t.direction||(p.instrument||f.instrument)!==t.instrument)return false;
- if(r.calendarDate!==C.etDate(t.entryAt))return false;
+ if(f.direction!==t.direction)issues.push('Direction: original journal '+(f.direction||'unknown')+' vs broker '+(t.direction||'unknown'));
+ if((p.instrument||f.instrument)!==t.instrument)issues.push('Instrument: original journal '+(p.instrument||f.instrument||'unknown')+' vs broker '+(t.instrument||'unknown'));
+ const day=Number.isFinite(t.entryAt)?C.etDate(t.entryAt):null;
+ if(r.calendarDate!==day)issues.push('ET date: journal '+(r.calendarDate||'unknown')+' vs broker '+(day||'unknown'));
  const account=C.accountKey(p.account||f.account),other=C.accountKey(t.accountLabel||t.account);
- if(!account||!other||account!==other)return false;
- if(p.contract&&p.contract!==t.contract)return false;
- return true;
+ if(!account||!other||account!==other)issues.push('Account: original journal '+(account||'unknown')+' vs broker '+(other||'unknown'));
+ if(p.contract&&p.contract!==t.contract)issues.push('Contract: original journal '+p.contract+' vs broker '+(t.contract||'unknown'));
+ return issues;
+}
+function eligible(t,r){return eligibilityIssues(t,r).length===0;}
+function matchingTimes(r){
+ const manual=C.manualEntryAt(r),entry=manual??r.fills?.entryAt??r.reportedEntryAt??r.recordedAt;
+ return {entry,entryBasis:manual!==null?'manual entry time':r.fills?.entryAt?'manual entry marker':r.reportedEntryAt?'retrospective reported entry':'journal submission timestamp',exit:r.fills?.exits?.at(-1)?.at??null,manualExit:C.manualExitAt(r)};
+}
+function matchDiagnostics(t,r,minutes=3){
+ const times=matchingTimes(r),limit=minutes*60,diff=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?Math.abs(a-b)/1000:null;
+ const entryDeltaSeconds=diff(times.entry,t.entryAt),exitDeltaSeconds=diff(times.exit,t.exitAt),manualExitDeltaSeconds=diff(times.manualExit,t.exitAt);
+ const issues=eligibilityIssues(t,r).slice();
+ if(activeMatch(r))issues.push('Journal already has a broker link');
+ if(suppressed(t,r))issues.push('This pairing was explicitly unlinked or remapped');
+ if(entryDeltaSeconds===null)issues.push('Entry timestamp unavailable');
+ else if(entryDeltaSeconds>limit)issues.push('Entry outside '+minutes+' minute tolerance');
+ if(exitDeltaSeconds!==null&&exitDeltaSeconds>limit)issues.push('Manual fill exit outside tolerance');
+ if(manualExitDeltaSeconds!==null&&manualExitDeltaSeconds>limit)issues.push('Reported final exit outside tolerance; manual confirmation required');
+ return {...times,entryDeltaSeconds,exitDeltaSeconds,manualExitDeltaSeconds,issues};
 }
 function mappingEvents(r){return (r?.notes||[]).filter(n=>n.kind==='broker_mapping'&&Number.isFinite(n.at)&&(n.match===null||n.match?.sourceIds?.length)).slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));}
 function activeMatch(r){const events=mappingEvents(r);return events.length?events.at(-1).match:r?.brokerMatch||null;}
@@ -140,7 +164,7 @@ function partitionBrokerImport(imports,broker,account,items){
  }
  return {added,duplicates,conflicts,scanned:items.length};
 }
-return {topstep,ibkr,ibCampaigns,groupTopstep,sourceIds,eligible,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
+return {topstep,ibkr,ibCampaigns,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
 }
 const core=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeBroker(core);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabBroker=api;
