@@ -2463,7 +2463,7 @@ function makeWatermark(label){
  return {paneViews:()=>[view]};
 }
 const replayCharts=new Map();
-function clearReplayCharts(){for(const p of replayCharts.values())p.chart.remove();replayCharts.clear();$('dkChart').replaceChildren();}
+function clearReplayCharts(){for(const p of replayCharts.values()){p.inspection?.clear();p.chart.remove();}replayCharts.clear();$('dkChart').replaceChildren();}
 function showMissingPanes(){clearReplayCharts();for(const spec of paneSpecs()){const box=el('section',undefined,'dk-replay-pane dk-missing-pane');box.dataset.slot=spec.slot;box.append(el('strong',C.optionLabel(spec.symbol)+' '+spec.frame),el('p','No matching completed candle data','dk-muted'));$('dkChart').append(box);}}
 layout.textContent+='#dkChart .dk-missing-pane{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:80px;text-align:center;border:1px solid #332a40}#dkChart .dk-replay-pane .dk-record-top>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}';
 function projectionStartX(times,scale,at){
@@ -2491,17 +2491,103 @@ function makeLevelLayer(ser,chart){
  })})};
  return {attached:p=>{requestUpdate=()=>p.requestUpdate();},detached:()=>{requestUpdate=()=>{};},paneViews:()=>[view],setItems:(next,times)=>{items=next;if(times)timeline=times;requestUpdate();}};
 }
+
+// Replay inspection only uses the candle objects actually published to the series.
+function replayHoverCandle(revealed,time){if(!Number.isFinite(time))return null;const b=revealed.get(time);return b&&[b.open,b.high,b.low,b.close].every(Number.isFinite)?b:null;}
+function measurementText(a,b,symbol){
+ if(!a||!b||![a.price,b.price,a.time,b.time,a.logical,b.logical].every(Number.isFinite))return null;
+ const delta=b.price-a.price,rounded=Math.round(delta*100)/100,pct=a.price===0?null:delta/a.price*100,sign=n=>n>0?'+':'',elapsed=Math.abs(b.time-a.time),h=Math.floor(elapsed/3600),m=Math.floor(elapsed%3600/60),sec=Math.floor(elapsed%60);
+ const duration=[h?h+'h':null,m?m+'m':null,sec||(!h&&!m)?sec+'s':null].filter(Boolean).join(' ');
+ const slots=Math.abs(Math.round(b.logical)-Math.round(a.logical)),unit=['NQ','SPX'].includes(symbol)?' pts':'';
+ return {delta,lines:[sign(rounded)+rounded.toFixed(2)+unit+(pct===null?'':' ('+sign(pct)+pct.toFixed(2)+'%)'),slots+' bar slot'+(slots===1?'':'s')+' · '+duration]};
+}
+function makeReplayMeasureLayer(chart,series,symbol){
+ let start=null,end=null,update=()=>{};
+ const view={zOrder:()=> 'top',renderer:()=>({draw:target=>target.useMediaCoordinateSpace(({context:ctx,mediaSize})=>{
+  const result=measurementText(start,end,symbol);if(!result)return;
+  const scale=chart.timeScale(),x1=scale.logicalToCoordinate(start.logical),x2=scale.logicalToCoordinate(end.logical),y1=series.priceToCoordinate(start.price),y2=series.priceToCoordinate(end.price);
+  if(![x1,x2,y1,y2].every(Number.isFinite))return;
+  const w=mediaSize.width,h=mediaSize.height,c=result.delta<0?'#fb7185':'#60a5fa',left=Math.min(x1,x2),top=Math.min(y1,y2),right=Math.max(x1,x2),bottom=Math.max(y1,y2);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
+  ctx.fillStyle=c;ctx.globalAlpha=.14;ctx.fillRect(left,top,Math.max(1,right-left),Math.max(1,bottom-top));ctx.globalAlpha=.95;ctx.strokeStyle=c;ctx.lineWidth=1;
+  ctx.strokeRect(left,top,Math.max(1,right-left),Math.max(1,bottom-top));ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=c;for(const [x,y] of [[x1,y1],[x2,y2]]){ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();}
+  ctx.font='600 11px sans-serif';const boxW=Math.min(Math.max(1,w-6),Math.max(...result.lines.map(line=>ctx.measureText(line).width))+14),boxH=34;
+  const bx=Math.max(3,Math.min(w-boxW-3,(x1+x2)/2-boxW/2)),by=Math.max(2,Math.min(h-boxH-2,top-boxH-5));
+  ctx.globalAlpha=.96;ctx.fillStyle='#182238';ctx.fillRect(bx,by,boxW,boxH);ctx.strokeStyle=c;ctx.strokeRect(bx,by,boxW,boxH);ctx.fillStyle='#f4f6ff';
+  ctx.textAlign='center';ctx.textBaseline='middle';result.lines.forEach((line,i)=>ctx.fillText(line,bx+boxW/2,by+10+i*14,Math.max(1,boxW-8)));ctx.restore();
+ })})};
+ return {attached:p=>{update=()=>p.requestUpdate();},detached:()=>{update=()=>{};},paneViews:()=>[view],set:(a,b)=>{start=a;end=b;update();}};
+}
+function installReplayInspection(p,spec,host,readout,measureButton){
+ const {chart,series}=p,layer=makeReplayMeasureLayer(chart,series,spec.symbol);
+ series.attachPrimitive(layer);
+ let hoverTime=null,anchor=null,end=null,pointerId=null,armed=false,priorTouch=host.style.touchAction;
+ p.revealed=new Map();
+ const price=v=>Number.isFinite(v)?v.toFixed(2):'—';
+ function showOHLC(){
+  const b=replayHoverCandle(p.revealed,hoverTime),heading=b?C.etInput(b.time*1000).slice(11,spec.frame==='5s'?19:16)+' ET'+(b.developing?' · developing':''):hoverTime!==null?'No revealed candle':'Hover a candle';
+  readout.dataset.tone=b?b.close>=b.open?'up':'down':'neutral';
+  readout.querySelector('.dk-ohlc-time').textContent=heading;
+  for(const [label,key] of [['O','open'],['H','high'],['L','low'],['C','close']])readout.querySelector('[data-ohlc="'+label+'"]').textContent=label+' '+price(b?.[key]);
+ }
+ function hover(param){hoverTime=param?.point&&Number.isFinite(param.time)?param.time:null;showOHLC();}
+ chart.subscribeCrosshairMove(hover);
+ host.addEventListener('pointerleave',()=>{hoverTime=null;showOHLC();});
+ function buttonState(){measureButton.setAttribute('aria-pressed',String(armed||pointerId!==null));host.classList.toggle('dk-measuring',armed||pointerId!==null);host.style.touchAction=armed||pointerId!==null?'none':priorTouch;}
+ function finishPointer(){
+  const id=pointerId;pointerId=null;armed=false;buttonState();
+  if(id!==null){try{if(host.hasPointerCapture(id))host.releasePointerCapture(id);}catch{}}
+ }
+ function clear(){finishPointer();anchor=end=null;layer.set(null,null);}
+ function setData(revealed,{reset=false}={}){
+  p.revealed=revealed;
+  if(reset){clear();hoverTime=null;}
+  showOHLC();
+ }
+ function point(e,clamp=false){
+  const rect=host.getBoundingClientRect(),size=chart.paneSize(0);
+  if(!(size.width>0&&size.height>0)||!p.revealed.size)return null;
+  let x=e.clientX-rect.left,y=e.clientY-rect.top;
+  if(!clamp&&(x<0||y<0||x>=size.width||y>=size.height))return null;
+  x=Math.max(0,Math.min(size.width-1,x));y=Math.max(0,Math.min(size.height-1,y));
+  const ts=chart.timeScale(),logical=ts.coordinateToLogical(x),time=ts.coordinateToTime(x),value=series.coordinateToPrice(y);
+  if(![logical,time,value].every(Number.isFinite))return null;
+  // A ruler can measure arbitrary chart prices, but anchors must use revealed candle time slots.
+  if(!p.revealed.has(time))return null;
+  return {logical,time,price:value};
+ }
+ function block(e){if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();}
+ measureButton.onclick=()=>{if(armed||pointerId!==null){clear();return;}clear();armed=true;buttonState();};
+ host.addEventListener('pointerdown',e=>{
+  if(e.isPrimary===false||e.button!==0||pointerId!==null)return;
+  if(!e.shiftKey&&!armed){if(anchor)clear();return;}
+  const a=point(e);if(!a)return;
+  block(e);stopPlay();anchor=end=a;pointerId=e.pointerId;armed=false;buttonState();layer.set(anchor,end);
+  try{host.setPointerCapture(pointerId);}catch{}
+ },{capture:true,passive:false});
+ host.addEventListener('pointermove',e=>{if(pointerId!==e.pointerId)return;block(e);const b=point(e,true);if(b){end=b;layer.set(anchor,end);hoverTime=b.time;showOHLC();}},{capture:true,passive:false});
+ host.addEventListener('pointerup',e=>{if(pointerId!==e.pointerId)return;block(e);const b=point(e,true);if(b){end=b;layer.set(anchor,end);}finishPointer();},{capture:true,passive:false});
+ host.addEventListener('pointercancel',e=>{if(pointerId===e.pointerId)clear();});
+ host.addEventListener('lostpointercapture',e=>{if(pointerId===e.pointerId)finishPointer();});
+ p.inspection={setData,clear};
+ showOHLC();
+}
+
+layout.textContent+='#dkChart .dk-ohlc{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:1px;min-height:16px;padding:1px 2px 3px;font-size:11px;font-variant-numeric:tabular-nums;color:#c9bedb;line-height:1.2}#dkChart .dk-ohlc span{white-space:nowrap}#dkChart .dk-ohlc-time{color:#a99cbc}#dkChart .dk-ohlc[data-tone=up] [data-ohlc]{color:#86efac}#dkChart .dk-ohlc[data-tone=down] [data-ohlc]{color:#fda4af}#dkChart .dk-measure-button[aria-pressed=true]{background:#364c78;border-color:#93c5fd;color:white}#dkChart .dk-chart-host.dk-measuring{cursor:crosshair;touch-action:none}@media(max-width:480px){#dkChart .dk-ohlc{font-size:9px;column-gap:4px}#dkChart .dk-pane-tools button.dk-measure-button::after{content:"↔";font-size:13px}}';
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||panels.replay.hidden||e.target?.closest?.('input,textarea,select,dialog,[contenteditable=true]')||document.querySelector('dialog[open]'))return;for(const p of replayCharts.values())p.inspection?.clear();});
 function chartPane(L,spec){
  const key=spec.slot+'|'+spec.symbol+'|'+spec.frame,existing=replayCharts.get(key);if(existing)return existing;
  const wrap=el('section',undefined,'dk-replay-pane');wrap.dataset.slot=spec.slot;
- const head=el('div',undefined,'dk-record-top'),title=el('strong',C.optionLabel(spec.symbol)+' '+spec.frame),tools=el('div',undefined,'dk-pane-tools'),framePick=el('select'),fit=el('button','Fit price');framePick.setAttribute('aria-label',C.optionLabel(spec.symbol)+' chart timeframe');fit.type='button';tools.append(framePick,fit);head.append(title,tools);
- const host=el('div',undefined,'dk-chart-host');wrap.append(head,host);$('dkChart').append(wrap);
- const chart=L.createChart(host,{autoSize:true,layout:{background:{type:'solid',color:'#0e0b15'},textColor:'#c9bedb',attributionLogo:true},grid:{vertLines:{color:'#211a2b'},horzLines:{color:'#211a2b'}},timeScale:{timeVisible:true,secondsVisible:spec.frame==='5s',rightOffset:5,shiftVisibleRangeOnNewBar:false,allowShiftVisibleRangeOnWhitespaceReplacement:false,lockVisibleTimeRangeOnResize:true,tickMarkFormatter:(t,type)=>C.tickET(t,type,spec.frame)},localization:{timeFormatter:t=>typeof t==='number'?C.etInput(t*1000).replace('T',' ')+' ET':String(t)}});
+ const head=el('div',undefined,'dk-record-top'),title=el('strong',C.optionLabel(spec.symbol)+' '+spec.frame),tools=el('div',undefined,'dk-pane-tools'),framePick=el('select'),fit=el('button','Fit price'),measure=el('button','Measure','dk-measure-button');framePick.setAttribute('aria-label',C.optionLabel(spec.symbol)+' chart timeframe');fit.type=measure.type='button';measure.title='Shift + drag to measure, or tap Measure. Escape clears.';measure.setAttribute('aria-label','Measure price and time (Shift + drag)');measure.setAttribute('aria-pressed','false');tools.append(framePick,fit,measure);head.append(title,tools);
+ const ohlc=el('div',undefined,'dk-ohlc');ohlc.append(el('span','Hover a candle','dk-ohlc-time'));for(const name of ['O','H','L','C']){const value=el('span',name+' —');value.dataset.ohlc=name;ohlc.append(value);}const host=el('div',undefined,'dk-chart-host');wrap.append(head,ohlc,host);$('dkChart').append(wrap);
+ const chart=L.createChart(host,{autoSize:true,crosshair:{mode:L.CrosshairMode.Normal},layout:{background:{type:'solid',color:'#0e0b15'},textColor:'#c9bedb',attributionLogo:true},grid:{vertLines:{color:'#211a2b'},horzLines:{color:'#211a2b'}},timeScale:{timeVisible:true,secondsVisible:spec.frame==='5s',rightOffset:5,shiftVisibleRangeOnNewBar:false,allowShiftVisibleRangeOnWhitespaceReplacement:false,lockVisibleTimeRangeOnResize:true,tickMarkFormatter:(t,type)=>C.tickET(t,type,spec.frame)},localization:{timeFormatter:t=>typeof t==='number'?C.etInput(t*1000).replace('T',' ')+' ET':String(t)}});
  const series=chart.addSeries(L.CandlestickSeries,{upColor:'#22c55e',downColor:'#ef4444',wickUpColor:'#22c55e',wickDownColor:'#ef4444',borderVisible:false,priceFormat:{type:'price',precision:2,minMove:spec.symbol==='NQ'?0.25:0.01}});
  const layer=makeLevelLayer(series,chart);series.attachPrimitive(makeWatermark(C.optionLabel(spec.symbol)+' '+spec.frame));series.attachPrimitive(layer);
  const state={chart,series,layer,wrap,title,framePick,frameChoiceKey:null,full:[],minutes:[],timeline:[],source:null,minuteSource:null,day:null,lastRenderKey:null,markKey:null,fillPrimitive:null,executionLines:[],initialized:false};
  framePick.onchange=()=>{const next=framePick.value;if(next===paneFrames[spec.slot])return;stopPlay();paneFrames[spec.slot]=next;renderChart(false,false);};
  fit.onclick=()=>chart.priceScale('right').setAutoScale(true);
+ installReplayInspection(state,spec,host,ohlc,measure);
  replayCharts.set(key,state);return state;
 }
 function refreshPaneFrameChoices(p,spec){
@@ -2682,7 +2768,7 @@ async function renderChart(fullSession=false,resetView=false){
  try{
   const L=await getChartLib();if(run!==renderSeq||panels.replay.hidden)return;
   const root=$('dkChart');for(const n of root.querySelectorAll('.dk-missing-pane'))n.remove();
-  const keys=new Set(specs.map(x=>x.slot+'|'+x.symbol+'|'+x.frame));for(const [key,p] of replayCharts)if(!keys.has(key)){p.chart.remove();p.wrap.remove();replayCharts.delete(key);}
+  const keys=new Set(specs.map(x=>x.slot+'|'+x.symbol+'|'+x.frame));for(const [key,p] of replayCharts)if(!keys.has(key)){p.inspection?.clear();p.chart.remove();p.wrap.remove();replayCharts.delete(key);}
   const cutoff=cursor,overlayCtx=replayOverlayContext(r,cutoff),executionRecords=replayExecutionRecords(),bounds=sessionBounds();
   let count=0,markerCount=0,overlayCount=0,missingMarks=0,priceMismatch=0;
   for(const spec of specs){
@@ -2705,12 +2791,14 @@ async function renderChart(fullSession=false,resetView=false){
     // All future slots contain time only. The current higher-TF candle contains
     // only the revealed minute prefix, never OHLC from its eventual close.
     const known=new Map(bars.map(b=>[b.time,b]));
+    p.inspection.setData(known,{reset:changed||reset||p.lastRenderKey!==key});
     if(price&&!reset)ps.setAutoScale(false);
     s.setData(p.timeline.map(time=>known.get(time)||{time}));
     p.lastRenderKey=key;
     if(visibleTime&&!reset)ts.setVisibleRange(visibleTime);else if(logical&&!reset)ts.setVisibleLogicalRange(logical);
     if(price&&!reset)ps.setVisibleRange(price);
    }
+   if(reset&&p.lastRenderKey===key)p.inspection.clear();
    const drawings=replayDrawings(source,overlayCtx);
    p.layer.setItems(drawings,p.timeline);overlayCount+=drawings.length;
    const marks=[];
@@ -2730,7 +2818,7 @@ async function renderChart(fullSession=false,resetView=false){
 }
 $('dkBlind').onclick=()=>{const r=selectedRecord(),d=selectedDatasets();if(!r||!d.length)return tell('dkReplayStatus','Select a record and import candles first.');const packet=C.blindPacket(r,d,store.levels);download(fileFor(packet,'DK-blind-'+r.id+'.json'));tell('dkReplayStatus','Blind packet exported; no original subjective market-state labels or outcome.');};
 $('dkExportCandles').onclick=()=>{const d=selectedDatasets();if(!d.length)return tell('dkReplayStatus','No selected datasets.');download(fileFor({schema:'dk-trade-lab-candles-v1',sources:d},'DK-candle-sources.json'));};
-function show(id,target=null){if(!saveDailyNote())return false;if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay')stopPlay();if(id==='journal'){refreshAccounts();refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();loadStyle();}if(id==='replay'){cursor=null;refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();if(target?.day&&!target.id)$('dkReplayPick').value='';refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);return true;}
+function show(id,target=null){if(!saveDailyNote())return false;if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay'){stopPlay();for(const p of replayCharts.values())p.inspection?.clear();}if(id==='journal'){refreshAccounts();refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();loadStyle();}if(id==='replay'){cursor=null;refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();if(target?.day&&!target.id)$('dkReplayPick').value='';refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);return true;}
 bindDailyImports();recoverOwnPending();migrateCaptureArchive();refreshAccounts();loadDraft();loadDailyNote();renderCaptureArchive();renderSyncConflicts();refreshRecords();refreshLevels();updateQuickKind();loadStyle();refreshSnapshot();refreshBroker();
 if(window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,flushLocal:flushLocalHandoff,hasLocalDraft:()=>meaningfulCapture(draft),replace:next=>{if(!persist(next,true))return false;refreshAccounts();refreshIdleRange();refreshRecords();refreshLevels();refreshBroker();syncSSControls();renderCaptureArchive();renderSyncConflicts();if(!noteDirty&&document.activeElement!==$('dkDailyNote'))loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart();else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
 if(storageFault)tell('dkJStatus','Existing journal storage could not be read. Export or inspect storage before recording.');
