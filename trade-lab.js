@@ -349,8 +349,9 @@ function rangeSaveNote(f){return f?.rangeAutoCorrection?'Range corrected: UB '+f
 function savedTimeText(at){return 'Saved at '+C.etInput(at).slice(11,19)+' ET';}
 $('dkClearRange').onclick=()=>{const f=readRangeInputs();setRangeInputs({...f,rangeUpper:'',rangeLower:''});draft.rangeExplicit=true;draft.rangeInherited=false;draft.rangeDay=C.etDate();draft.fields=readFields();clearRangeFeedback();rememberDailyRange(draft.fields,true);saveDraft();refreshGate();};
 const captureReceipt=el('div');captureReceipt.id='dkCaptureReceipt';captureReceipt.hidden=true;captureReceipt.dataset.tone='success';captureReceipt.innerHTML='<span id="dkCaptureReceiptIcon" aria-hidden="true" style="font-size:23px;font-weight:800">✓</span><div role="status" aria-live="polite" aria-atomic="true"><strong id="dkCaptureReceiptTitle"></strong><small id="dkCaptureReceiptText"></small></div><button type="button" aria-label="Dismiss confirmation">×</button>';document.body.append(captureReceipt);
-let receiptTimer;function hideCaptureReceipt(){clearTimeout(receiptTimer);captureReceipt.hidden=true;}captureReceipt.querySelector('button').onclick=hideCaptureReceipt;
-function showCaptureReceipt(title,detail,tone='success'){clearTimeout(receiptTimer);captureReceipt.dataset.tone=tone;tell('dkCaptureReceiptIcon',tone==='warning'?'!':'✓');captureReceipt.hidden=false;tell('dkCaptureReceiptTitle',title);tell('dkCaptureReceiptText',detail);if(tone!=='warning')receiptTimer=setTimeout(hideCaptureReceipt,5500);}
+const CAPTURE_CONFIRMATION_MS=3000;
+let receiptTimer;function hideCaptureReceipt(){clearTimeout(receiptTimer);receiptTimer=null;captureReceipt.hidden=true;}captureReceipt.querySelector('button').onclick=hideCaptureReceipt;
+function showCaptureReceipt(title,detail,tone='success'){clearTimeout(receiptTimer);captureReceipt.dataset.tone=tone;tell('dkCaptureReceiptIcon',tone==='warning'?'!':'✓');captureReceipt.hidden=false;tell('dkCaptureReceiptTitle',title);tell('dkCaptureReceiptText',detail);if(tone==='success')receiptTimer=setTimeout(hideCaptureReceipt,CAPTURE_CONFIRMATION_MS);}
 function receiptForRecord(r,savedAt){const label=r.fields.label||'Unknown',title=r.status==='live'?'Trade '+label+' submitted successfully':({missed:'Missed trade',unfilled:'Not filled',cancelled:'Cancelled trade'}[r.status]||'Record')+' '+label+' saved';return {title,savedAt,mark:r.status==='live'?'Trade submitted':'Record saved',detail:[r.fields.direction,C.accountLabel(r.fields.account||''),rangeSaveNote(r.fields),'Saved on this device'].filter(Boolean).join(' · ')};}
 function gexWallValid(f){if(!f.confluence?.includes('GEX')||!f.gexWallPrice)return true;return /^\d+(?:\.\d+)?$/.test(f.gexWallPrice)&&Number.isFinite(Number(f.gexWallPrice))&&Number(f.gexWallPrice)>0;}
 function gexWallLabel(f){return f?.confluence?.includes('GEX')&&f.gexWallPrice&&gexWallValid(f)?(f.gexWallSymbol||'SPX')+' '+f.gexWallPrice:null;}
@@ -457,11 +458,15 @@ function journalBrokerTrade(t){
  tell('dkJStatus','Past trade opened as a draft. Nothing is added to the journal until Save past trade.');
  $('dkCaptureCard').scrollIntoView({block:'start',behavior:'smooth'});
 }
-let lastSavedJournalEdit=null;
-function clearSavedJournalEdit(){lastSavedJournalEdit=null;hideCaptureReceipt();$('dkEditSavedBanner').hidden=true;for(const card of $('dkRecords').querySelectorAll('[data-just-edited=true]')){delete card.dataset.justEdited;card.querySelector('.dk-edit-saved-mark')?.remove();}}
+let lastSavedJournalEdit=null,savedBannerTimer=null;
+function clearSavedJournalEdit(){clearTimeout(savedBannerTimer);savedBannerTimer=null;lastSavedJournalEdit=null;hideCaptureReceipt();$('dkEditSavedBanner').hidden=true;for(const card of $('dkRecords').querySelectorAll('[data-just-edited=true]')){delete card.dataset.justEdited;card.querySelector('.dk-edit-saved-mark')?.remove();}}
 $('dkEditSavedDismiss').onclick=clearSavedJournalEdit;
 function renderSavedBanner(receipt,tone='success',warning=''){
+ clearTimeout(savedBannerTimer);savedBannerTimer=null;
  const banner=$('dkEditSavedBanner');banner.dataset.tone=tone;tell('dkSavedBannerIcon',tone==='warning'?'!':'✓');tell('dkEditSavedTitle',receipt.title);tell('dkEditSavedTime',savedTimeText(receipt.savedAt));tell('dkEditSavedDetail',[receipt.detail,warning].filter(Boolean).join(' · '));banner.hidden=false;
+ // A newer confirmation replaces the old timer. Warnings must stay visible.
+ if(tone==='success'&&!warning)savedBannerTimer=setTimeout(clearSavedJournalEdit,CAPTURE_CONFIRMATION_MS);
+ else if(captureReceipt.dataset.tone==='success')hideCaptureReceipt();
 }
 function finishSavedCapture(r,receipt){
  // Confirmation is called only after durable local persistence (or a known saved revision).
