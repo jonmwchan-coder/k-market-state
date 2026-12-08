@@ -73,6 +73,19 @@ function makeReview(C){
  const definitionsCatalog={[previousDecisionDefinitions.version]:previousDecisionDefinitions,[v2DecisionDefinitions.version]:v2DecisionDefinitions,[decisionDefinitions.version]:decisionDefinitions};
  const effortSide=value=>Object.hasOwn(decisionDefinitions.effort,value)?value:null;
  const effortDescription=value=>value==='Buyers'?'Buyers failing':value==='Sellers'?'Sellers failing':value==='Neutral'?'No clear failing side':({'Demonstrated':'Legacy: demonstrated opposing failure (side unrecorded)','Partial':'Legacy: partial opposing failure (side unrecorded)','Not demonstrated':'Legacy: failure not demonstrated'}[value]||value||null);
+ const retrospectiveStateChoices={htf:['Bullish','Neutral','Bearish'],regime:['TrendBull','TrendBear','Transition','Range'],leg:['Up','Rotational','Down'],lean:['Long','Neutral','Short'],pressure:['Bullish','Neutral','Bearish'],noTrade:[true,false]};
+ function retrospectiveStateValue(fields){
+  const x=fields?.retrospectiveMarketState;if(!x||x.retrospective!==true||!x.state||typeof x.state!=='object')return null;
+  const state={};for(const [key,values] of Object.entries(retrospectiveStateChoices))if(values.includes(x.state[key]))state[key]=x.state[key];
+  return {schema:'dk-retrospective-market-state-v1',state,entryReferenceAt:Number.isFinite(x.entryReferenceAt)?x.entryReferenceAt:null,recordedAt:Number.isFinite(x.recordedAt)?x.recordedAt:null,retrospective:true,source:'User recollection entered after trade; not contemporaneous evidence'};
+ }
+ function makeRetrospectiveState(state,entryReferenceAt,recordedAt){
+  return retrospectiveStateValue({retrospectiveMarketState:{state,entryReferenceAt,recordedAt,retrospective:true}});
+ }
+ function retrospectiveStateRows(state){
+  const s=state||{},rows=[['HTF',s.htf],['Regime',s.regime==='TrendBull'?'Trend ↑':s.regime==='TrendBear'?'Trend ↓':s.regime],['Leg',s.leg],['Lean',s.lean],['Pressure',s.pressure]].map(([label,value])=>({label,value:value??null}));
+  if(typeof s.noTrade==='boolean')rows.push({label:'Filter',value:s.noTrade?'NO TRADE':'Not blocked'});return rows;
+ }
  function thesis(r){
   if(!r)return null;
   const entryAt=r.brokerMatch?.trade?.entryAt??r.fills?.entryAt??C.manualEntryAt(r)??r.reportedEntryAt??null;
@@ -83,7 +96,7 @@ function makeReview(C){
   const prospective=!!p&&!r.retrospective&&(entryAt===null||p.at<=entryAt);
   const recordedBefore=entryAt!==null&&r.recordedAt<=entryAt&&!r.retrospective;
   const f=prospective?p.fields:r.fields||{},market=prospective?p.market:r.retrospective?null:r.marketAtRecord;
-  const at=prospective?p.at:r.recordedAt, s=market?.state||{};
+  const at=prospective?p.at:r.recordedAt, recalled=r.retrospective?retrospectiveStateValue(f):null, s=market?.state||recalled?.state||{};
   const basis=prospective?(entryAt===null?'frozen_plan_fill_unverified':'frozen_before_reported_entry'):r.retrospective||entryAt!==null&&!recordedBefore?'retrospective_or_late':r.status==='live'?(recordedBefore?'recorded_before_reported_entry':'at_submission_unverified'):'at_opportunity_decision';
   const dir=f.direction||r.fields?.direction||null;
   const strategy=f.thesis||f.family||null;
@@ -100,7 +113,7 @@ function makeReview(C){
   const notes=String(f.notes||'').trim(),excerpt=notes.replace(/\s+/g,' ').slice(0,180);
   const statement=(dir?dir+' · ':'')+title+(f.pattern?' · '+f.pattern:'')+(location?' at '+location:'')+(effort?' · '+effort:'')+(spx?' · '+spx:'')+(f.effortScope?' · '+f.effortScope:'')+(f.entryBasis?' · '+f.entryBasis:'')+(f.expectedMove?' · '+f.expectedMove:'')+'.';
   const summary=excerpt?statement+' Note: “'+excerpt+(notes.replace(/\s+/g,' ').length>180?'…':'')+'”':statement;
-  return {recordId:r.id,basis,title,strategy,strategyBasis,direction:dir,pattern:f.pattern||null,decisionDefinitionsVersion:f.decisionDefinitionsVersion||null,effortSide:effortSide(f.effort),effortDescription:effort,effortScope:f.effortScope||null,entryBasis:f.entryBasis||null,expectedMove:f.expectedMove||null,at,entryAt,entrySource:r.brokerMatch?'broker-linked':r.fills?'manual':r.reportedEntryAt?'reported':'unavailable',preEntryVerified:prospective&&entryAt!==null&&!!r.brokerMatch,states,steps,facts,summary,notes,originalFields:f,market,gate:prospective?p.gate:r.gateAtRecord||null,warning:'Original user read / rule-based description only, not independent price-action verification.'};
+  return {recordId:r.id,basis,title,strategy,strategyBasis,direction:dir,pattern:f.pattern||null,decisionDefinitionsVersion:f.decisionDefinitionsVersion||null,effortSide:effortSide(f.effort),effortDescription:effort,effortScope:f.effortScope||null,entryBasis:f.entryBasis||null,expectedMove:f.expectedMove||null,at,entryAt,entrySource:r.brokerMatch?'broker-linked':r.fills?'manual':r.reportedEntryAt?'reported':'unavailable',preEntryVerified:prospective&&entryAt!==null&&!!r.brokerMatch,states,steps,facts,summary,notes,originalFields:f,market,retrospectiveMarketState:recalled,stateProvenance:recalled?'user-recalled after entry; hindsight, not a frozen or contemporaneous state':market?'saved market-state observation; see timing basis':'not recorded',gate:prospective?p.gate:r.gateAtRecord||null,warning:recalled?'Market state recalled after the trade. Do not treat it as a pre-entry snapshot or independent price-action verification.':'Original user read / rule-based description only, not independent price-action verification.'};
  }
  function candleEvidence(datasets,day){
   const previous=new Date(Date.parse(day+'T12:00:00Z')-3*86400000).toISOString().slice(0,10),next=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10);
@@ -171,7 +184,7 @@ function makeReview(C){
   if(new Set(findings.map(f=>f.dimension)).size!==findings.length)throw Error('Duplicate review dimensions.');
   return {id,at:now,kind:'independent_review',text:'Imported independent review — '+findings.map(f=>f.dimension+': '+f.status+' — '+f.explanation).join('\n'),review:{schema:'dk-trade-lab-independent-review-v1',recordId:record.id,findings,tags:tagsForFindings(findings),source:String(x.source||'external reviewer; imported by user'),reviewedAt:x.reviewedAt||null,evidenceCutoff:x.evidenceCutoff||null,importedAt:now}};
  }
- return {thesis,candleEvidence,exportCoverage,projectionStyle,reviewNote,reviewTags,tagsForFindings,decisionDefinitions,definitionsCatalog,effortSide,effortDescription};
+ return {thesis,retrospectiveStateChoices,retrospectiveStateValue,makeRetrospectiveState,retrospectiveStateRows,candleEvidence,exportCoverage,projectionStyle,reviewNote,reviewTags,tagsForFindings,decisionDefinitions,definitionsCatalog,effortSide,effortDescription};
 }
 const C=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeReview(C);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabReview=api;
