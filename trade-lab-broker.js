@@ -40,9 +40,20 @@ function eligibilityIssues(t,r){
  return issues;
 }
 function eligible(t,r){return eligibilityIssues(t,r).length===0;}
+// User-reported corrections are authoritative matching hints, never verified fills.
 function matchingTimes(r){
- const manual=C.manualEntryAt(r),entry=manual??r.fills?.entryAt??r.reportedEntryAt??r.recordedAt;
- return {entry,entryBasis:manual!==null?'manual entry time':r.fills?.entryAt?'manual entry marker':r.reportedEntryAt?'retrospective reported entry':'journal submission timestamp',exit:r.fills?.exits?.at(-1)?.at??null,manualExit:C.manualExitAt(r)};
+ const manualEntry=C.manualEntryAt(r),manualExit=C.manualExitAt(r),fillEntry=r.fills?.entryAt??null,fillExit=r.fills?.exits?.at(-1)?.at??null;
+ const entry=manualEntry??fillEntry??r.reportedEntryAt??r.recordedAt;
+ const entryBasis=manualEntry!==null?'manual entry time':Number.isFinite(fillEntry)?'manual entry marker':Number.isFinite(r.reportedEntryAt)?'retrospective reported entry':'journal submission timestamp';
+ const evidence=[],add=(side,at,basis,reported=false)=>{if(Number.isFinite(at))evidence.push({side,at,basis,minutePrecision:reported&&at%60000===0});};
+ if(Number.isFinite(manualEntry)||Number.isFinite(manualExit)){
+  add('entry',manualEntry,'manual entry time',true);add('exit',manualExit,'manual exit time',true);
+ }else{
+  // A submission timestamp is an approximate fallback, not a second veto against a recorded exit.
+  if(Number.isFinite(fillEntry)||Number.isFinite(r.reportedEntryAt)||!Number.isFinite(fillExit))add('entry',entry,entryBasis,entryBasis==='retrospective reported entry');
+  add('exit',fillExit,'manual fill exit marker');
+ }
+ return {entry,entryBasis,exit:fillExit,manualEntry,manualExit,evidence};
 }
 function matchDiagnostics(t,r,minutes=3){
  const times=matchingTimes(r),limit=minutes*60,diff=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?Math.abs(a-b)/1000:null;
@@ -50,11 +61,17 @@ function matchDiagnostics(t,r,minutes=3){
  const issues=eligibilityIssues(t,r).slice();
  if(activeMatch(r))issues.push('Journal already has a broker link');
  if(suppressed(t,r))issues.push('This pairing was explicitly unlinked or remapped');
- if(entryDeltaSeconds===null)issues.push('Entry timestamp unavailable');
- else if(entryDeltaSeconds>limit)issues.push('Entry outside '+minutes+' minute tolerance');
- if(exitDeltaSeconds!==null&&exitDeltaSeconds>limit)issues.push('Manual fill exit outside tolerance');
- if(manualExitDeltaSeconds!==null&&manualExitDeltaSeconds>limit)issues.push('Reported final exit outside tolerance; manual confirmation required');
- return {...times,entryDeltaSeconds,exitDeltaSeconds,manualExitDeltaSeconds,issues};
+ const used=times.evidence.map(e=>{
+  const actual=e.side==='entry'?t.entryAt:t.exitAt,delta=diff(e.at,actual),sameMinute=Number.isFinite(actual)&&Math.floor(e.at/60000)===Math.floor(actual/60000);
+  // A manually entered :00 may mean the entire minute. Rank within that minute equally,
+  // but keep the configured tolerance as a hard limit on actual timestamp discrepancy.
+  const distance=delta===null?Infinity:e.minutePrecision?(sameMinute?0:Math.max(0,actual<e.at?(e.at-actual)/1000:(actual-e.at-60000)/1000)):delta;
+  if(delta===null)issues.push(e.basis+' unavailable');else if(delta>limit)issues.push(e.basis+' outside '+minutes+' minute tolerance');
+  return {...e,deltaSeconds:delta,distance,sameMinute};
+ });
+ if(!used.length)issues.push('No usable journal timestamp');
+ const rankSeconds=used.length?used.reduce((sum,e)=>sum+e.distance,0)/used.length:Infinity;
+ return {...times,entryDeltaSeconds,exitDeltaSeconds,manualExitDeltaSeconds,used,rankSeconds,issues};
 }
 function mappingEvents(r){return (r?.notes||[]).filter(n=>n.kind==='broker_mapping'&&Number.isFinite(n.at)&&(n.match===null||n.match?.sourceIds?.length)).slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));}
 function activeMatch(r){const events=mappingEvents(r);return events.length?events.at(-1).match:r?.brokerMatch||null;}
@@ -82,17 +99,17 @@ function applyMappings(records,trades,changes,now,uid){
  return next;
 }
 function candidates(trades,records,minutes=3){
- const limit=minutes*60000,pairs=[];
+ const pairs=[];
  for(const t of trades)for(const r of records){
-  if(activeMatch(r)||!eligible(t,r)||suppressed(t,r))continue;
-  const manual=C.manualEntryAt(r),entry=manual??r.fills?.entryAt??r.reportedEntryAt??r.recordedAt;
-  if(!Number.isFinite(entry))continue;
-  const diff=Math.abs(entry-t.entryAt);if(diff>limit)continue;
-  const exit=r.fills?.exits?.at(-1)?.at,manualExit=C.manualExitAt(r),exitDiff=Number.isFinite(exit)?Math.abs(exit-t.exitAt):null,manualDiff=Number.isFinite(manualExit)?Math.abs(manualExit-t.exitAt):null;
-  if(exitDiff!==null&&exitDiff>limit)continue;
-  pairs.push({tradeId:t.id,recordId:r.id,entryDeltaSeconds:diff/1000,exitDeltaSeconds:exitDiff===null?null:exitDiff/1000,manualExitAt:manualExit,manualExitDeltaSeconds:manualDiff===null?null:manualDiff/1000,manualExitConflict:manualDiff!==null&&manualDiff>limit,score:diff+(exitDiff??manualDiff??0),entryBasis:manual!==null?'manual entry time':r.fills?.entryAt?'manual entry marker':r.reportedEntryAt?'retrospective reported entry':'journal submission timestamp'});
+  const d=matchDiagnostics(t,r,minutes);
+  if(d.issues.length)continue;
+  pairs.push({tradeId:t.id,recordId:r.id,entryDeltaSeconds:d.entryDeltaSeconds,exitDeltaSeconds:d.exitDeltaSeconds,manualExitAt:d.manualExit,manualExitDeltaSeconds:d.manualExitDeltaSeconds,manualExitConflict:false,score:d.rankSeconds*1000,entryBasis:d.entryBasis,evidence:d.used,allSameMinute:d.used.every(e=>e.sameMinute)});
  }
- return pairs.sort((a,b)=>a.score-b.score).map(p=>({...p,uniqueCandidate:!p.manualExitConflict&&pairs.filter(x=>x.tradeId===p.tradeId).length===1&&pairs.filter(x=>x.recordId===p.recordId).length===1,requiresConfirmation:true}));
+ // Prefer a mutually best pair only if the closest alternative is clearly worse.
+ // Never force a tie, a near tie, or a one-to-many association based on ordering.
+ const margin=30000;
+ const better=(p,others)=>others.every(x=>x===p||x.score-p.score>=margin);
+ return pairs.sort((a,b)=>a.score-b.score).map(p=>({...p,uniqueCandidate:better(p,pairs.filter(x=>x.tradeId===p.tradeId))&&better(p,pairs.filter(x=>x.recordId===p.recordId)),requiresConfirmation:true}));
 }
 function sequence(trades,records,minutes=3){
  const rows=[...trades].filter(t=>!t.uncertainStart&&!t.unresolved&&Number.isFinite(t.entryAt)).sort((a,b)=>a.entryAt-b.entryAt||(a.exitAt??Infinity)-(b.exitAt??Infinity)||a.id.localeCompare(b.id));
@@ -107,8 +124,8 @@ function sequence(trades,records,minutes=3){
  const openTrades=rows.filter(t=>!usedTrades.has(t.id)&&!entries.find(e=>e.tradeId===t.id&&e.status==='conflict'));
  const openRecords=active.filter(r=>!usedRecords.has(r.id)&&!activeMatch(r));
  const pairs=candidates(openTrades,openRecords,minutes);
- // Only unambiguous, one-to-one timestamp matches are eligible for bulk approval.
- // Multiple plausible matches are never forced simply to fill a missing letter.
+ // Only clear, mutually best one-to-one matches are eligible for bulk approval.
+ // Close competitors remain unresolved; journal letters never force an association.
  for(const e of entries){if(e.status!=='unlogged')continue;const options=pairs.filter(p=>p.tradeId===e.tradeId);const p=options.find(p=>p.uniqueCandidate);
   if(p){e.suggestedRecordId=p.recordId;e.originalLabel=openRecords.find(r=>r.id===p.recordId)?.fields?.label||null;e.entryDeltaSeconds=p.entryDeltaSeconds;e.manualExitDeltaSeconds=p.manualExitDeltaSeconds;e.status='suggested';}
   else if(options.length){e.status='ambiguous';e.candidateIds=options.map(p=>p.recordId);}
