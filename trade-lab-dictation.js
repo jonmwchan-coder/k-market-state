@@ -24,14 +24,38 @@ function recover(job,text){
  showRecovery(job,retained);job.status.textContent=saved?'Note changed; transcript retained for this trade. Copy it into the intended review note.':'Note changed; transcript retained below. Copy it to the intended note.';
 }
 function reviewDialogClosed(field){return !!field.dataset?.dkReviewRecord&&!field.closest('dialog')?.open;}
+// Bookmark the textarea's selection synchronously, before a mic tap, focus change or await.
+function selectionBookmark(field){
+ const value=field.value;
+ const clamp=n=>Number.isInteger(n)?Math.max(0,Math.min(value.length,n)):value.length;
+ let start,end;try{start=clamp(field.selectionStart);end=clamp(field.selectionEnd);}catch{start=end=value.length;}
+ return {value,context:context(field),start:Math.min(start,end),end:Math.max(start,end)};
+}
+function insertionFor(value,start,end,text){
+ // Preserve every character outside the selection; add word-boundary spaces only when needed.
+ const left=value.slice(0,start),right=value.slice(end),spoken=String(text).trim();
+ const leading=left&&!/[\s([{“‘]$/.test(left)&&!/^[\s.,!?;:%)\]}”’]/.test(spoken)?' ':'';
+ const trailing=right&&!/^[\s.,!?;:%)\]}”’]/.test(right)&&!/[\s([{“‘]$/.test(spoken)?' ':'';
+ const inserted=leading+spoken+trailing;
+ return {inserted,value:left+inserted+right,caret:left.length+inserted.length};
+}
+function canInsert(job){
+ const f=job.field;
+ return f.isConnected&&!f.disabled&&!f.readOnly&&!reviewDialogClosed(f)&&context(f)===job.context&&f.value===job.original;
+}
 function append(job,text){
  const f=job.field;
- if(!f.isConnected||f.disabled||f.readOnly||reviewDialogClosed(f)||context(f)!==job.context||f.value!==job.original){recover(job,text);return false;}
- let event;try{event=new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data:text});}catch(e){event=new Event('beforeinput',{bubbles:true,cancelable:true});}
- if(!f.dispatchEvent(event)||context(f)!==job.context||f.value!==job.original){recover(job,text);return false;}
- const suffix=f.value.length&&!/\s$/.test(f.value)?' ':'';
- f.value+=suffix+text;
- f.dispatchEvent(new Event('input',{bubbles:true}));
+ if(!canInsert(job)){recover(job,text);return false;}
+ const sel=job.selection||{start:job.original.length,end:job.original.length};
+ const change=insertionFor(job.original,sel.start,sel.end,text);
+ let event;try{event=new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data:change.inserted});}catch(e){event=new Event('beforeinput',{bubbles:true,cancelable:true});}
+ if(!f.dispatchEvent(event)||!canInsert(job)){recover(job,text);return false;}
+ // Use the original bookmarked range, never a later selection or a different note.
+ // Do not force focus or reopen the iPad keyboard.
+ try{f.setRangeText(change.inserted,sel.start,sel.end,'end');}catch{f.value=change.value;}
+ try{f.setSelectionRange(change.caret,change.caret);}catch{}
+ let input;try{input=new InputEvent('input',{bubbles:true,inputType:'insertText',data:change.inserted});}catch{input=new Event('input',{bubbles:true});}
+ f.dispatchEvent(input);
  return true;
 }
 function encode(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});}
@@ -51,11 +75,11 @@ async function send(job){
  }catch(e){finish(job,e.message||'Transcription failed.');}
 }
 function stop(job){if(job.recorder?.state==='recording'){clearTimeout(job.timer);clearInterval(job.clock);state(job,'sending','Transcribing…');job.status.textContent='Finishing recording…';job.recorder.stop();}}
-async function start(job){
+async function start(job,bookmark){
  if(active){if(active===job&&job.recorder?.state==='recording')stop(job);else job.status.textContent='Finish the other voice note first.';return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){job.status.textContent='This browser does not support microphone recording.';return;}
  if(!window.DKTradeLabCloud?.dictationToken){job.status.textContent='Cloud sync unavailable. Reload the app.';return;}
- active=job;job.original=job.field.value;job.context=context(job.field);job.model=job.select.value;job.chunks=[];if(!recoveryKey(job.field)){job.recovery.hidden=true;job.copy.hidden=true;}state(job,'starting','Starting…');job.status.textContent='Opening microphone…';
+ active=job;job.original=job.field.value;job.context=context(job.field);job.selection=bookmark?.value===job.original&&bookmark.context===job.context?bookmark:selectionBookmark(job.field);job.model=job.select.value;job.chunks=[];if(!recoveryKey(job.field)){job.recovery.hidden=true;job.copy.hidden=true;}state(job,'starting','Starting…');job.status.textContent='Opening microphone…';
  try{
   await window.DKTradeLabCloud.dictationToken();
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});job.stream=stream;
@@ -85,8 +109,17 @@ function attach(field){
   dismiss.addEventListener('click',()=>{try{localStorage.removeItem(recoveryKey(field));showRecovery(job,'');}catch{status.textContent='Could not clear saved transcript.';}});
   const retained=loadReviewRecovery(field);if(retained){showRecovery(job,retained);status.textContent='Recovered transcript for this trade. Copy into the note or dismiss.';}
  }
- button.addEventListener('pointerdown',e=>e.preventDefault());
- button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();start(job);});
+ let pressedSelection=null;
+ const bookmarkPress=()=>{if(!active)pressedSelection=selectionBookmark(field);};
+ button.addEventListener('pointerdown',e=>{bookmarkPress();e.preventDefault();});
+ // Older touch/mouse implementations without PointerEvent still snapshot before focus changes.
+ if(!window.PointerEvent){
+  button.addEventListener('touchstart',bookmarkPress,{passive:true});
+  button.addEventListener('mousedown',e=>{if(!pressedSelection)bookmarkPress();e.preventDefault();});
+ }
+ button.addEventListener('pointercancel',()=>{pressedSelection=null;});
+ button.addEventListener('touchcancel',()=>{pressedSelection=null;});
+ button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const bookmark=pressedSelection;pressedSelection=null;start(job,bookmark);});
  copy.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();try{await navigator.clipboard.writeText(recovery.textContent);status.textContent='Copied transcript';}catch(e){status.textContent='Select and copy the transcript below.';}});
  row.append(button,select,status,copy,recovery);if(job.dismiss)row.append(job.dismiss);field.insertAdjacentElement('afterend',row);
 }
