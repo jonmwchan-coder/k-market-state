@@ -67,12 +67,19 @@ function createVault(idb,name){
  return {get,put};
 }
 function create(storage,vault,key,merge,owner=()=>null){
- const compactKey=key+'-compact-v1';
- function token(){return JSON.stringify([storage.getItem(key),storage.getItem(compactKey)]);}
+ const compactKey=key+'-compact-v1',appendPrefix=key+'-append-v1|';
+ // V25.9: independently durable small writes; remove only after verified compaction.
+ const canonical=v=>Array.isArray(v)?'['+v.map(canonical).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}':JSON.stringify(v)??'null';
+ function queuedRaw(){const rows=[];for(let n=0;n<storage.length;n++){const k=storage.key(n);if(k?.startsWith(appendPrefix)){const raw=storage.getItem(k);if(raw!==null)rows.push({key:k,raw});}}return rows;}
+ function queued(){return queuedRaw().map(x=>{const v=JSON.parse(x.raw);if(!['states','captureDrafts'].includes(v.field)||typeof v.event?.id!=='string'||x.key!==appendPrefix+v.field+'|'+v.event.id)throw Error('Invalid incremental journal entry; preserved for recovery.');if(v.owner&&v.owner!==owner())throw Error('Incremental history belongs to another local account; original data retained.');return {...x,...v};});}
+ function append(field,event){if(!['states','captureDrafts'].includes(field)||typeof event?.id!=='string')throw Error('Invalid incremental journal event.');const k=appendPrefix+field+'|'+event.id,raw=JSON.stringify({owner:owner(),field,event}),prior=storage.getItem(k);if(prior!==null){const v=JSON.parse(prior);if(canonical(v.event)!==canonical(event)||v.owner&&v.owner!==owner())throw Error('Conflicting incremental journal event; original retained.');return;}storage.setItem(k,raw);if(storage.getItem(k)!==raw)throw Error('Incremental journal read-back failed.');}
+ function overlay(base,rows=queued()){if(!rows.length)return base;let out=base||{schema:'dk-trade-lab-v1',records:[],states:[],levels:[]};for(const field of ['states','captureDrafts']){const subset=rows.filter(x=>x.field===field);if(!subset.length)continue;const map=new Map((out[field]||[]).map(x=>[x.id,x]));for(const x of subset){const old=map.get(x.event.id);if(old&&canonical(old)!==canonical(x.event)){if(typeof merge!=='function')throw Error('Conflicting incremental journal event; both copies retained.');out=merge(out,{schema:out.schema,records:[],states:[],levels:[],[field]:[x.event]});}else if(!old)map.set(x.event.id,x.event);}const values=[...map.values()];if(field==='states')values.sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));out={...out,[field]:values};}return out;}
+ function pendingCount(){return queuedRaw().length;}
+ function token(){return JSON.stringify([storage.getItem(key),storage.getItem(compactKey),queuedRaw().sort((a,b)=>a.key.localeCompare(b.key))]);}
  function read(){
   const legacy=parse(storage.getItem(key)),compact=parse(storage.getItem(compactKey));
-  if(legacy&&compact){if(typeof merge!=='function')throw Error('Cannot safely merge old and new journal copies.');return merge(compact,legacy);}
-  return compact||legacy;
+  if(legacy&&compact){if(typeof merge!=='function')throw Error('Cannot safely merge old and new journal copies.');return overlay(merge(compact,legacy));}
+  return overlay(compact||legacy);
  }
  function checkedSet(k,raw){
   const packed=pack(raw);
@@ -81,10 +88,11 @@ function create(storage,vault,key,merge,owner=()=>null){
   if(storage.getItem(k)!==packed)throw Error('Journal storage read-back failed; preserve both copies.');
  }
  function write(value){
-  const raw=JSON.stringify(value);parse(raw);
+  const pending=queued(),raw=JSON.stringify(value);parse(raw);
   if(storage.getItem(compactKey)===null&&storage.getItem(key)!==null){
    storage.setItem(key,raw);if(storage.getItem(key)!==raw)throw Error('Journal storage read-back failed.');
   }else checkedSet(compactKey,raw);
+  for(const row of pending){const v=(value[row.field]||[]).find(x=>x.id===row.event.id);if(v&&canonical(v)===canonical(row.event)&&storage.getItem(row.key)===row.raw)storage.removeItem(row.key);}
  }
  function warning(e){return {migrated:false,warning:(e?.name||'Error')+': '+(e?.message||String(e))};}
  async function init(){
@@ -134,9 +142,9 @@ function create(storage,vault,key,merge,owner=()=>null){
    }
   }
  }
- function stats(){const legacy=storage.getItem(key),compact=storage.getItem(compactKey),raw=read();return {storedChars:(legacy?.length||0)+(compact?.length||0),jsonChars:raw?JSON.stringify(raw).length:0,compacted:!!compact?.startsWith(MAGIC)};}
+ function stats(){const legacy=storage.getItem(key),compact=storage.getItem(compactKey),raw=read();return {storedChars:(legacy?.length||0)+(compact?.length||0)+queuedRaw().reduce((n,x)=>n+x.key.length+x.raw.length,0),jsonChars:raw?JSON.stringify(raw).length:0,compacted:!!compact?.startsWith(MAGIC)};}
  async function recovery(){const saved=await vault.get();return saved?.owner===owner()?saved:null;}
- return {init,read,write,token,stats,recovery,compactKey,matchesKey:k=>k===key||k===compactKey};
+ return {init,read,write,append,pendingCount,queuedRaw,token,stats,recovery,compactKey,matchesKey:k=>k===key||k===compactKey||!!k?.startsWith(appendPrefix)};
 }
 const api={pack,unpack,parse,create,createVault};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabHistoryStorage=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
