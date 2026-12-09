@@ -108,25 +108,41 @@ function verifyRow(kind,row,id,ownerId){
 }
 async function collect(c,id,table,key,clock,cutoff,kind,pageSize){
  const filters={user_id:'eq.'+id,[clock]:'lte.'+cutoff};
- // The cloud tables are immutable, with an explicit cutoff and stable keyset ordering.
+ const CAP=200000;
  const ids=await db(c,table,{...filters,select:key,order:key+'.asc',limit:1});
- let rows=[],last=null;
+ const validId=v=>typeof v==='string'&&v.length>0;
+ if(!Array.isArray(ids)||ids.length>1||ids.some(row=>!validId(row?.[key])))throw fail('Backup source returned an invalid first record.',502);
+ // Postgres uses its column collation for both ORDER BY and gt. JavaScript
+ // code-unit comparison is not that collation. Trust the DB cursor order,
+ // but reject duplicates/non-progress and audit against an independent scan.
+ const rows=[],seen=new Set();let last=null;
  for(;;){
-  const data=await db(c,table,{...filters,select:'*',order:key+'.asc',limit:pageSize,...(last?{[key]:'gt.'+last}:{})});
-  if(!Array.isArray(data))throw fail('Backup source returned an invalid page.',502);
-  for(const row of data){verifyRow(kind,row,key,id);if(last&&row[key]<=last)throw fail('Backup source paging was not strictly ordered.',502);last=row[key];rows.push(row);}
-  if(data.length<pageSize)break;
-  if(rows.length>200000)throw fail('Snapshot is too large for the current full-backup worker. No data discarded; use the manual export and upgrade the backup worker.',503);
+  const data=await db(c,table,{...filters,select:'*',order:key+'.asc',limit:pageSize,...(last===null?{}:{[key]:'gt.'+last})});
+  if(!Array.isArray(data)||data.length>pageSize)throw fail('Backup source returned an invalid page.',502);
+  if(!data.length)break;
+  for(const row of data){
+   verifyRow(kind,row,key,id);
+   const value=row[key];
+   if(!validId(value)||seen.has(value))throw fail('Backup source paging repeated an identifier. No verified backup written.',502);
+   seen.add(value);rows.push(row);last=value;
+   if(rows.length>CAP)throw fail('Snapshot is too large for the current full-backup worker. No data discarded; use the manual export and upgrade the backup worker.',503);
+  }
  }
- // Audit exact row IDs with a separate cheap scan; do not report success on partial page coverage.
- let expected=[],after=null;
+ // Independently audit every ID by offset in the same database order.
+ // This catches omitted rows, bad cursors, and unexpected short REST pages.
+ const expected=[],audited=new Set();
  for(;;){
-  const data=await db(c,table,{...filters,select:key,order:key+'.asc',limit:500,...(after?{[key]:'gt.'+after}:{})});
-  for(const row of data){if(after&&row[key]<=after)throw fail('Backup source audit paging failed.',502);after=row[key];expected.push(after);}
-  if(data.length<500)break;
-  if(expected.length>200000)throw fail('Snapshot exceeds current worker capacity.',503);
+  const data=await db(c,table,{...filters,select:key,order:key+'.asc',limit:500,offset:expected.length});
+  if(!Array.isArray(data)||data.length>500)throw fail('Backup source audit returned an invalid page.',502);
+  if(!data.length)break;
+  for(const row of data){
+   const value=row?.[key];
+   if(!validId(value)||audited.has(value))throw fail('Backup source audit repeated an identifier. No verified backup written.',502);
+   audited.add(value);expected.push(value);
+   if(expected.length>CAP)throw fail('Snapshot exceeds current worker capacity.',503);
+  }
  }
- if(ids.length!==Math.min(1,rows.length)||expected.length!==rows.length||expected.some((v,i)=>v!==rows[i][key]))throw fail('Cloud history changed during snapshot or was incomplete. Retry backup.',409);
+ if(ids.length!==Math.min(1,rows.length)||(ids.length&&ids[0][key]!==rows[0][key])||expected.length!==rows.length||expected.some((v,i)=>v!==rows[i][key]))throw fail('Cloud history changed during snapshot or was incomplete. Retry backup.',409);
  return rows;
 }
 function buildArchive(ownerId,cutoff,events,candleChunks){
