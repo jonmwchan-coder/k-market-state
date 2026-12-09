@@ -2944,7 +2944,7 @@ async function renderChart(fullSession=false,resetView=false){
 }
 $('dkBlind').onclick=()=>{const r=selectedRecord(),d=selectedDatasets();if(!r||!d.length)return tell('dkReplayStatus','Select a record and import candles first.');const packet=C.blindPacket(r,d,store.levels);download(fileFor(packet,'DK-blind-'+r.id+'.json'));tell('dkReplayStatus','Blind packet exported; no original subjective market-state labels or outcome.');};
 $('dkExportCandles').onclick=()=>{const d=selectedDatasets();if(!d.length)return tell('dkReplayStatus','No selected datasets.');download(fileFor({schema:'dk-trade-lab-candles-v1',sources:d},'DK-candle-sources.json'));};
-function show(id,target=null){if(!saveDailyNote())return false;if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay'){stopPlay();for(const p of replayCharts.values())p.inspection?.clear();}if(id==='journal'){refreshAccounts();refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();loadStyle();}if(id==='replay'){cursor=null;refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();if(target?.day&&!target.id)$('dkReplayPick').value='';refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);if(id==='replay'&&matchMedia('(min-width:768px) and (pointer:fine)').matches)requestAnimationFrame(()=>$('dkReplayWorkspace').scrollIntoView({block:'start',behavior:'smooth'}));return true;}
+function show(id,target=null){if(!saveDailyNote())return false;if(id!=='journal')v258Ideas?.closeList();if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay'){stopPlay();for(const p of replayCharts.values())p.inspection?.clear();}if(id==='journal'){refreshAccounts();refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();loadStyle();}if(id==='replay'){cursor=null;refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();if(target?.day&&!target.id)$('dkReplayPick').value='';refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);if(id==='replay'&&matchMedia('(min-width:768px) and (pointer:fine)').matches)requestAnimationFrame(()=>$('dkReplayWorkspace').scrollIntoView({block:'start',behavior:'smooth'}));return true;}
 
 function openV258OrderReview(id){
  const r=visibleRecords().find(x=>x.id===id);if(!r)return;
@@ -2960,7 +2960,114 @@ function openV258OrderReview(id){
 let v258SnapTimer=null;
 window.addEventListener('scroll',()=>{if(!document.documentElement.classList.contains('dk-replay-active')||!matchMedia('(min-width:768px) and (pointer:fine)').matches)return;clearTimeout(v258SnapTimer);const last=window.scrollY;v258SnapTimer=setTimeout(()=>{if(!document.documentElement.classList.contains('dk-replay-active'))return;const workspace=$('dkReplayWorkspace'),offset=workspace.getBoundingClientRect().top;if(Math.abs(offset)>3&&Math.abs(offset)<Math.min(220,innerHeight*.28)&&Math.abs(window.scrollY-last)<3)workspace.scrollIntoView({block:'start',behavior:'smooth'});},140);},{passive:true});
 
-bindDailyImports();recoverOwnPending();migrateCaptureArchive();refreshAccounts();loadDraft();loadDailyNote();renderCaptureArchive();renderSyncConflicts();refreshRecords();refreshLevels();updateQuickKind();loadStyle();refreshSnapshot();refreshBroker();
+
+/* V25.8: isolated, day-scoped capture templates. This is separate from Replay's ideaDialog. */
+function initV258SavedIdeas(){
+ const prefix=K+'-saved-ideas-v1',clear=$('dkClear'),header=clear.closest('.dk-capture-header');
+ const indicator=el('div',undefined,'dk-idea-indicator'),popover=el('div',undefined,'dk-ideas-popover'),savedIdeasDialog=el('dialog',undefined,'dk-modal');
+ indicator.hidden=true;popover.hidden=true;header.prepend(indicator);header.after(popover);savedIdeasDialog.id='dkSavedIdeasDialog';document.body.append(savedIdeasDialog);
+ function button(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;}
+ const saveButton=button('Save Idea',()=>saveClick()),listButton=button('Saved Ideas',()=>{if(popover.hidden){renderList();popover.hidden=false;listButton.setAttribute('aria-expanded','true');}else closeList();});
+ listButton.setAttribute('aria-expanded','false');clear.after(saveButton,listButton);
+ function storageKey(){return prefix+'|'+(localStorage.getItem('dk-trade-lab-owner-v1')||'local');}
+ function read(){
+  const today=C.etDate(),key=storageKey(),data=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(data))throw Error('Saved Ideas data is invalid.');
+  const rows=data.filter(x=>x.day===today);if(rows.length!==data.length)localStorage.setItem(key,JSON.stringify(rows));return rows.sort((a,b)=>b.modifiedAt-a.modifiedAt||b.createdAt-a.createdAt);
+ }
+ function write(rows){localStorage.setItem(storageKey(),JSON.stringify(rows));}
+ function active(){try{return read().find(x=>x.id===draft.savedIdeaId)||null;}catch{return null;}}
+ function current(){return {...draft,fields:readFields()};}
+ function normalizedFields(fields){const f=structuredClone(fields||{});delete f.label;return f;}
+ function signature(value){const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;return JSON.stringify(canonical({fields:normalizedFields(value.fields),plan:value.plan||null,planHistory:value.planHistory||[]}));}
+ function dirty(idea){return signature(current())!==signature(idea.capture);}
+ function refresh(){
+  const a=active(),blocked=!!(draft.retro?.enabled||draft.editRecordId);indicator.hidden=!a||blocked;indicator.replaceChildren();
+  if(a&&!blocked){const changed=dirty(a);indicator.append(el('span',a.trigger),el('small',changed?'Unsaved changes':'✓ Saved',changed?'dk-idea-unsaved':'dk-good'));}
+  try{listButton.textContent='Saved Ideas ('+read().length+')';}catch{listButton.textContent='Saved Ideas';}
+  saveButton.disabled=blocked;listButton.disabled=blocked;
+ }
+ function closeList(){popover.hidden=true;listButton.setAttribute('aria-expanded','false');}
+ function openDialog(title){savedIdeasDialog.replaceChildren();const head=el('div',undefined,'dk-head');head.append(el('h2',title),button('×',()=>savedIdeasDialog.close()));savedIdeasDialog.append(head);if(!savedIdeasDialog.open)savedIdeasDialog.showModal();}
+ function error(e){const status=savedIdeasDialog.querySelector('[role=status]');if(status&&savedIdeasDialog.open)status.textContent=e.message||String(e);else tell('dkJStatus',e.message||String(e));}
+ function save(existing,trigger,condition,metadataOnly=false,after=null){
+  const now=Date.now(),rows=read(),old=existing&&rows.find(x=>x.id===existing.id);
+  if(existing&&!old)throw Error('Idea expired or was removed.');
+  if(!trigger.trim())throw Error('Enter a trade trigger.');
+  if(metadataOnly){const updated={...old,trigger:trigger.trim(),condition:condition.trim(),modifiedAt:now};write(rows.map(x=>x.id===old.id?updated:x));}
+  else{
+   if(draft.retro?.enabled||draft.editRecordId)throw Error('Saved Ideas are for live capture drafts only.');
+   const previous=structuredClone(draft),value=current(),market=structuredClone(snapshot());
+   if(!value.plan)value.plan={at:market.at,market,fields:structuredClone(value.fields),gate:gate(value.fields,market)};
+   const id=old?.id||uid(),capture={fields:structuredClone(value.fields),plan:structuredClone(value.plan),planHistory:structuredClone(value.planHistory||[]),rangeExplicit:true,rangeInherited:false,rangeDay:C.etDate(),labelManual:false};
+   const saved={id,day:C.etDate(),trigger:trigger.trim(),condition:condition.trim(),createdAt:old?.createdAt||now,modifiedAt:now,submittedCount:old?.submittedCount||0,lastSubmittedAt:old?.lastSubmittedAt||null,capture};
+   write([...rows.filter(x=>x.id!==id),saved]);
+   draft={...value,savedIdeaId:id,plan:capture.plan,planHistory:capture.planHistory,rangeExplicit:true,rangeInherited:false,rangeDay:capture.rangeDay};
+   if(!saveDraft()){draft=previous;loadDraft();refreshSnapshot();throw Error('Idea saved, but active draft could not be updated. Reload from Saved Ideas.');}
+   loadDraft();refreshSnapshot();
+  }
+  if(savedIdeasDialog.open)savedIdeasDialog.close();
+  refresh();if(!popover.hidden)renderList();showCaptureReceipt(metadataOnly?'Idea updated':'Idea saved',trigger.trim());if(after)after();
+ }
+ function editDialog(existing=null,metadataOnly=false,prefill=null,after=null){
+  openDialog(metadataOnly?'Edit Idea':'Save Idea');
+  const trigger=el('input'),condition=el('textarea'),status=el('p','','dk-status');trigger.type='text';trigger.placeholder='e.g. AOI reclaim long';trigger.value=existing?.trigger||prefill?.trigger||'';condition.rows=2;condition.placeholder='Optional: what needs to happen first?';condition.value=existing?.condition||prefill?.condition||'';status.setAttribute('role','status');
+  const a=el('label','Trade trigger'),b=el('label','Activation condition (optional)');a.append(trigger);b.append(condition);savedIdeasDialog.append(a,b);
+  if(!metadataOnly)savedIdeasDialog.append(el('p',draft.plan?'Existing frozen Market State will be retained. Unfreeze in Order Entry to capture a new live snapshot.':'Current form and a frozen Market State snapshot will be saved.','dk-muted'));
+  const actions=el('div',undefined,'dk-actions');actions.append(button('Cancel',()=>savedIdeasDialog.close()),button(metadataOnly?'Save Changes':'Save Idea',()=>{try{save(existing,trigger.value,condition.value,metadataOnly,after);}catch(e){error(e);}},'dk-primary'));savedIdeasDialog.append(actions,status);trigger.focus();
+ }
+ function saveClick(after=null){
+  try{
+   if(draft.retro?.enabled||draft.editRecordId)return;
+   const a=active();if(!a)return editDialog(null,false,null,after);
+   if(!dirty(a)){showCaptureReceipt('Idea already saved',a.trigger);if(after)after();return;}
+   openDialog('Save changes to existing idea?');savedIdeasDialog.append(el('p','You modified '+a.trigger+'.'));
+   const status=el('p','','dk-status');status.setAttribute('role','status');const actions=el('div',undefined,'dk-actions');
+   actions.append(button('Overwrite Existing Idea',()=>{try{const latest=read().find(x=>x.id===a.id);if(!latest)throw Error('Idea expired or was removed.');save(latest,latest.trigger,latest.condition||'',false,after);}catch(e){error(e);}},'dk-primary'),button('Save as New Idea',()=>editDialog(null,false,a,after)),button('Cancel',()=>savedIdeasDialog.close()));savedIdeasDialog.append(actions,status);
+  }catch(e){error(e);}
+ }
+ function load(idea,approved=false){
+  try{
+   if(draft.retro?.enabled||draft.editRecordId)throw Error('Finish editing the existing journal record first.');
+   const latest=read().find(x=>x.id===idea.id);if(!latest)throw Error('Idea expired or was removed.');
+   const a=active();if(!approved&&(a&&dirty(a)||!a&&meaningfulCapture(current()))){
+    openDialog('Switch saved idea?');savedIdeasDialog.append(el('p','Your current form has unsaved idea changes. The recoverable draft will also be retained.'));
+    const actions=el('div',undefined,'dk-actions');actions.append(button('Save First',()=>saveClick(()=>load(latest,true)),'dk-primary'),button('Discard and Load',()=>{savedIdeasDialog.close();load(latest,true);}),button('Cancel',()=>savedIdeasDialog.close()));savedIdeasDialog.append(actions);return;
+   }
+   const previous=structuredClone(draft);draft.fields=readFields();if(!saveDraft()||!archiveCaptureDraft())return;
+   draft={...structuredClone(latest.capture),savedIdeaId:latest.id,handoffId:uid(),labelManual:false};draft.fields.label=suggestLabel();
+   if(!saveDraft()){draft=previous;loadDraft();refreshSnapshot();return;}
+   loadDraft();refreshSnapshot();closeList();showCaptureReceipt('Idea loaded',latest.trigger+' · Form only');
+  }catch(e){error(e);}
+ }
+ function renderList(){
+  popover.replaceChildren();const head=el('div',undefined,'dk-head');head.append(el('h3','Saved Ideas'),button('×',closeList));popover.append(head,el('p','Most recently modified · Clears at ET date rollover','dk-muted'));
+  try{
+   const rows=read();if(!rows.length)popover.append(el('p','No saved ideas today.','dk-muted'));
+   for(const idea of rows){
+    const card=el('div',undefined,'dk-record'),f=idea.capture.fields||{},loaded=idea.id===draft.savedIdeaId;
+    card.append(el('strong',idea.trigger+(loaded?' · Loaded':'')),el('p',[f.direction,f.instrument,f.thesis].filter(Boolean).join(' · '),'dk-muted'),el('small','Modified '+C.etInput(idea.modifiedAt).replace('T',' ')+' ET · Created '+C.etInput(idea.createdAt).slice(11,19)+' ET','dk-muted'));
+    if(idea.condition)card.append(el('p','Activation: '+idea.condition));
+    if(idea.capture.plan)card.append(el('small','Frozen '+C.etInput(idea.capture.plan.at).replace('T',' ')+' ET','dk-muted'));
+    card.append(el('small',idea.submittedCount?'Submitted '+idea.submittedCount+'× · Last '+C.etInput(idea.lastSubmittedAt).slice(11,19)+' ET':'Not submitted','dk-muted'));
+    const actions=el('div',undefined,'dk-actions');actions.append(button('Load',()=>load(idea),'dk-primary'),button('Edit Idea',()=>editDialog(idea,true)),button('Delete',()=>{try{if(!confirm('Remove '+idea.trigger+' from Saved Ideas?'))return;write(read().filter(x=>x.id!==idea.id));if(draft.savedIdeaId===idea.id){delete draft.savedIdeaId;saveDraft();}renderList();refresh();showCaptureReceipt('Idea removed',idea.trigger);}catch(e){error(e);}}));card.append(actions);popover.append(card);
+   }
+  }catch(e){popover.append(el('p',e.message,'dk-status'));}
+  popover.append(el('small','Loading fills the form only; it never submits a trade.','dk-muted'));
+ }
+ function recordUse(id){try{write(read().map(x=>x.id===id?{...x,submittedCount:(x.submittedCount||0)+1,lastSubmittedAt:Date.now()}:x));}catch(e){console.warn('Idea usage counter not saved',e);}}
+ v258Ideas={refresh,recordUse,closeList};
+ document.addEventListener('pointerdown',e=>{if(!popover.hidden&&!popover.contains(e.target)&&!listButton.contains(e.target)&&!savedIdeasDialog.open)closeList();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!savedIdeasDialog.open)closeList();});
+ window.addEventListener('storage',e=>{if(e.key?.startsWith(prefix)){refresh();if(!popover.hidden)renderList();}});
+ layout.textContent+=`
+ #dkCaptureCard .dk-capture-header{flex-wrap:wrap}#dkCaptureCard .dk-idea-indicator{margin-right:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;font-size:12px;font-weight:700;color:#d8c8ff}#dkCaptureCard .dk-idea-indicator[hidden],.dk-ideas-popover[hidden]{display:none!important}.dk-idea-unsaved{color:#fbbf24}.dk-ideas-popover{position:absolute;right:12px;z-index:30;max-height:65vh;overflow:auto;width:min(470px,calc(100% - 24px));box-sizing:border-box;border:1px solid #8060b4;background:#17131f;padding:12px;border-radius:12px;box-shadow:0 12px 36px #000b}#dkCaptureCard{position:relative}.dk-ideas-popover .dk-record{margin:6px 0}.dk-ideas-popover p{margin:5px 0}.dk-ideas-popover small{display:block;margin:4px 0}#dkSavedIdeasDialog label{display:block;margin:10px 0}#dkSavedIdeasDialog input,#dkSavedIdeasDialog textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px}
+ `;
+ // Retain the original canonical effort select and its data; suppress an accidental duplicate UI group only.
+ const groups=[...$('dkFields').querySelectorAll('[data-field="effort"]')];for(const group of groups.slice(1)){const canonical=groups[0].querySelector('select[name=effort]');if(group.querySelector('select[name=effort]')!==canonical)group.remove();}
+ setInterval(()=>{try{refresh();if(!popover.hidden)renderList();}catch{}},60000);
+}
+
+initV258SavedIdeas();bindDailyImports();recoverOwnPending();migrateCaptureArchive();refreshAccounts();loadDraft();loadDailyNote();renderCaptureArchive();renderSyncConflicts();refreshRecords();refreshLevels();updateQuickKind();loadStyle();refreshSnapshot();refreshBroker();
 if(window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,flushLocal:flushLocalHandoff,hasLocalDraft:()=>meaningfulCapture(draft),replace:next=>{if(!persist(next,true))return false;refreshAccounts();refreshIdleRange();refreshRecords();refreshLevels();refreshBroker();syncSSControls();renderCaptureArchive();renderSyncConflicts();if(!noteDirty&&document.activeElement!==$('dkDailyNote'))loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart();else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
 if(storageFault)tell('dkJStatus','Existing journal storage could not be read. Export or inspect storage before recording.');
 else {logState('app_open_baseline');if(meaningfulCapture(draft))checkpointDraft(draft,'app_open');}
