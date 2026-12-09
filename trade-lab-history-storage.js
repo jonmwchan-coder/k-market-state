@@ -90,6 +90,11 @@ function create(storage,vault,key,merge,owner=()=>null){
  async function init(){
   const legacy=storage.getItem(key),compact=storage.getItem(compactKey),originalOwner=owner();
   if(legacy!==null)parse(legacy);if(compact!==null)parse(compact);
+  // Never merge/delete a second copy without a verified recovery snapshot.
+  if(legacy!==null&&compact!==null&&unpack(legacy)!==unpack(compact)){
+   try{await vault.put({id:'legacy',owner:originalOwner,legacy,previousCompact:compact,target:compact,pending:false,at:Date.now()});}catch(e){return warning(e);}
+   if(storage.getItem(key)!==legacy||storage.getItem(compactKey)!==compact||owner()!==originalOwner)return warning(Error('Another window changed the journal; original copies retained.'));
+  }
   if(legacy===null){
    if(compact!==null)return {migrated:false};
    let saved;try{saved=await vault.get();}catch{return {migrated:false};}
@@ -130,7 +135,8 @@ function create(storage,vault,key,merge,owner=()=>null){
   }
  }
  function stats(){const legacy=storage.getItem(key),compact=storage.getItem(compactKey),raw=read();return {storedChars:(legacy?.length||0)+(compact?.length||0),jsonChars:raw?JSON.stringify(raw).length:0,compacted:!!compact?.startsWith(MAGIC)};}
- return {init,read,write,token,stats,compactKey,matchesKey:k=>k===key||k===compactKey};
+ async function recovery(){const saved=await vault.get();return saved?.owner===owner()?saved:null;}
+ return {init,read,write,token,stats,recovery,compactKey,matchesKey:k=>k===key||k===compactKey};
 }
 const api={pack,unpack,parse,create,createVault};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabHistoryStorage=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
