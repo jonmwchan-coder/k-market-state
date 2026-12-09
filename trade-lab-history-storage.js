@@ -1,0 +1,136 @@
+/* V25.8.1: lossless compact journal storage; IndexedDB protects quota-bound migration.
+   No records, revisions, or source IDs are pruned. Portable backups remain ordinary JSON. */
+(function(root){
+'use strict';
+const MAGIC='DKH1|',MAX=0xd7ff-32,RESET=256,FIRST=257,MAX_BYTES=128*1024*1024;
+const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+function hash(bytes){let h=2166136261;for(const b of bytes)h=Math.imul(h^b,16777619);return (h>>>0).toString(16).padStart(8,'0');}
+function pack(raw){
+ if(typeof raw!=='string')throw Error('Journal encoding requires text.');
+ if(raw.length<16384)return raw;
+ const bytes=encoder.encode(raw);if(bytes.length>MAX_BYTES)throw Error('Journal exceeds compact storage safety limit.');
+ const chunks=[],buf=[];const push=c=>{buf.push(c+32);if(buf.length>=8192){chunks.push(String.fromCharCode(...buf));buf.length=0;}};
+ let dict=new Map(),next=FIRST,p=bytes[0];
+ for(let i=1;i<bytes.length;i++){
+  const b=bytes[i],k=p*256+b,n=dict.get(k);
+  if(n!==undefined){p=n;continue;}
+  push(p);
+  if(next<MAX)dict.set(k,next++);else{push(RESET);dict=new Map();next=FIRST;}
+  p=b;
+ }
+ push(p);if(buf.length)chunks.push(String.fromCharCode(...buf));
+ const packed=MAGIC+bytes.length+'|'+hash(bytes)+'|'+chunks.join('');
+ return packed.length<raw.length&&encoder.encode(packed).length<bytes.length?packed:raw;
+}
+function unpack(raw){
+ if(raw===null)return null;
+ if(typeof raw!=='string')throw Error('Invalid journal storage value.');
+ if(!raw.startsWith(MAGIC))return raw;
+ const a=raw.indexOf('|',MAGIC.length),b=raw.indexOf('|',a+1);
+ if(a<0||b<0)throw Error('Invalid compact journal header.');
+ const size=Number(raw.slice(MAGIC.length,a)),expected=raw.slice(a+1,b);
+ if(!Number.isSafeInteger(size)||size<=0||size>MAX_BYTES||!/^[0-9a-f]{8}$/.test(expected))throw Error('Invalid compact journal length or checksum.');
+ const bytes=new Uint8Array(size),prefix=new Uint16Array(MAX),suffix=new Uint8Array(MAX),stack=new Uint8Array(MAX+1);
+ let next=FIRST,prev=-1,at=0;
+ function emit(c){if(at>=size)throw Error('Compact journal exceeds declared size.');bytes[at++]=c;}
+ function expand(c){
+  let n=0;
+  while(c>=FIRST){if(c>=next||n>=MAX)throw Error('Invalid compact journal dictionary.');stack[n++]=suffix[c];c=prefix[c];}
+  if(c<0||c>255)throw Error('Invalid compact journal symbol.');
+  stack[n++]=c;const first=c;while(n)emit(stack[--n]);return first;
+ }
+ for(let i=b+1;i<raw.length;i++){
+  const code=raw.charCodeAt(i)-32;
+  if(code===RESET){next=FIRST;prev=-1;continue;}
+  if(code<0||code>=MAX||code>next||code===next&&prev<0)throw Error('Invalid compact journal code.');
+  let first;
+  if(code===next){first=expand(prev);emit(first);}else first=expand(code);
+  if(prev>=0&&next<MAX){prefix[next]=prev;suffix[next]=first;next++;}
+  prev=code;
+ }
+ if(at!==size||hash(bytes)!==expected)throw Error('Compact journal checksum mismatch. Original storage retained.');
+ return decoder.decode(bytes);
+}
+function parse(raw){if(raw===null)return null;const obj=JSON.parse(unpack(raw));if(!obj||obj.schema!=='dk-trade-lab-v1'||!['records','states','levels'].every(k=>Array.isArray(obj[k])))throw Error('Unrecognized journal history format. Original storage retained.');return obj;}
+function createVault(idb,name){
+ let dbPromise;
+ function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
+  if(!idb)return reject(Error('IndexedDB recovery storage unavailable.'));
+  const r=idb.open(name,1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('migration'))r.result.createObjectStore('migration',{keyPath:'id'});};
+  r.onsuccess=()=>{r.result.onversionchange=()=>{r.result.close();dbPromise=null;};resolve(r.result);};r.onerror=()=>reject(r.error||Error('Could not open recovery storage.'));r.onblocked=()=>reject(Error('Recovery storage is blocked by another window.'));
+ });return dbPromise;}
+ async function get(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('migration','readonly'),r=tx.objectStore('migration').get('legacy');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}
+ async function put(value){
+  const d=await db();await new Promise((resolve,reject)=>{const tx=d.transaction('migration','readwrite');tx.objectStore('migration').put(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Recovery write aborted.'));});
+  const saved=await get();if(JSON.stringify(saved)!==JSON.stringify(value))throw Error('Recovery copy failed read-back verification.');
+ }
+ return {get,put};
+}
+function create(storage,vault,key,merge,owner=()=>null){
+ const compactKey=key+'-compact-v1';
+ function token(){return JSON.stringify([storage.getItem(key),storage.getItem(compactKey)]);}
+ function read(){
+  const legacy=parse(storage.getItem(key)),compact=parse(storage.getItem(compactKey));
+  if(legacy&&compact){if(typeof merge!=='function')throw Error('Cannot safely merge old and new journal copies.');return merge(compact,legacy);}
+  return compact||legacy;
+ }
+ function checkedSet(k,raw){
+  const packed=pack(raw);
+  if(unpack(packed)!==raw)throw Error('Lossless journal encoding verification failed.');
+  storage.setItem(k,packed);
+  if(storage.getItem(k)!==packed)throw Error('Journal storage read-back failed; preserve both copies.');
+ }
+ function write(value){
+  const raw=JSON.stringify(value);parse(raw);
+  if(storage.getItem(compactKey)===null&&storage.getItem(key)!==null){
+   storage.setItem(key,raw);if(storage.getItem(key)!==raw)throw Error('Journal storage read-back failed.');
+  }else checkedSet(compactKey,raw);
+ }
+ function warning(e){return {migrated:false,warning:(e?.name||'Error')+': '+(e?.message||String(e))};}
+ async function init(){
+  const legacy=storage.getItem(key),compact=storage.getItem(compactKey),originalOwner=owner();
+  if(legacy!==null)parse(legacy);if(compact!==null)parse(compact);
+  if(legacy===null){
+   if(compact!==null)return {migrated:false};
+   let saved;try{saved=await vault.get();}catch{return {migrated:false};}
+   if(saved?.pending){
+    if(saved.owner!==originalOwner)throw Error('An interrupted migration belongs to a different local account; no data was changed.');
+    if(storage.getItem(key)!==null||storage.getItem(compactKey)!==null)return {migrated:false};
+    parse(saved.target);checkedSet(compactKey,unpack(saved.target));
+    try{await vault.put({...saved,pending:false});}catch{}
+    return {migrated:true,recovered:true};
+   }
+   return {migrated:false};
+  }
+  const same=()=>storage.getItem(key)===legacy&&storage.getItem(compactKey)===compact&&owner()===originalOwner;
+  const raw=compact===null?unpack(legacy):JSON.stringify(read()),target=pack(raw);
+  if(unpack(target)!==raw)throw Error('Journal migration encoding verification failed.');
+  if(!same())return warning(Error('Another window changed the journal; refresh after closing it.'));
+  try{
+   storage.setItem(compactKey,target);
+   if(storage.getItem(compactKey)!==target)throw Error('Compact journal read-back failed.');
+   if(storage.getItem(key)===legacy&&owner()===originalOwner)storage.removeItem(key);
+   return {migrated:true};
+  }catch(first){
+   if(!same())return warning(first);
+   const saved={id:'legacy',owner:originalOwner,legacy,previousCompact:compact,target,pending:true,at:Date.now()};
+   try{await vault.put(saved);}catch(e){return warning(e);}
+   if(!same())return warning(Error('Another window changed the journal during migration; original data retained.'));
+   storage.removeItem(key);
+   try{
+    storage.setItem(compactKey,target);
+    if(storage.getItem(compactKey)!==target)throw Error('Compact journal read-back failed.');
+    try{await vault.put({...saved,pending:false});}catch{}
+    return {migrated:true,recoveryCopy:true};
+   }catch(e){
+    try{if(storage.getItem(key)===null&&owner()===originalOwner)storage.setItem(key,legacy);}catch{}
+    if(storage.getItem(key)===null&&storage.getItem(compactKey)===null)throw Error('Migration stopped; verified recovery copy retained in IndexedDB. Reopen to retry.');
+    return warning(e);
+   }
+  }
+ }
+ function stats(){const legacy=storage.getItem(key),compact=storage.getItem(compactKey),raw=read();return {storedChars:(legacy?.length||0)+(compact?.length||0),jsonChars:raw?JSON.stringify(raw).length:0,compacted:!!compact?.startsWith(MAGIC)};}
+ return {init,read,write,token,stats,compactKey,matchesKey:k=>k===key||k===compactKey};
+}
+const api={pack,unpack,parse,create,createVault};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabHistoryStorage=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
