@@ -172,11 +172,13 @@ function parseLevels(text,symbol,kind){
 function postTradeReviewNotes(record){
  return (record?.notes||[]).filter(n=>n.kind==='post_trade_review'&&typeof n.text==='string'&&n.text.trim()&&Number.isFinite(n.at)).slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));
 }
-function makePostTradeReviewNote(record,text,now,id,replayCursorAt=null){
+function makePostTradeReviewNote(record,text,now,id,replayCursorAt=null,origin='replay'){
  if(!record||record.rawBroker||!record.id)throw Error('Select an existing journal record first.');
  const value=String(text??'').trim();if(!value)throw Error('Enter a review note.');
  if(!Number.isFinite(now)||!id)throw Error('Review timestamp unavailable.');
- return {id,kind:'post_trade_review',text:value,at:now,reviewedAt:now,replayCursorAt:Number.isFinite(replayCursorAt)?replayCursorAt:null,retrospective:true,evidencePhase:'post-trade hindsight',source:'user-authored replay observation; not original entry evidence'};
+ const order=origin==='order_entry';
+ const broker=record.brokerMatch?.trade,entryAt=broker?.entryAt??manualEntryAt(record)??record.fills?.entryAt??record.reportedEntryAt??null,exitAt=broker?.exitAt??manualExitAt(record)??record.fills?.exits?.at(-1)?.at??null;
+ return {id,kind:'post_trade_review',text:value,at:now,reviewedAt:now,origin:order?'order_entry':'replay',replayCursorAt:!order&&Number.isFinite(replayCursorAt)?replayCursorAt:null,retrospective:true,evidencePhase:order?'follow-up observation; not original entry evidence':'post-trade hindsight',source:order?'user-authored Order Entry observation; not original entry evidence':'user-authored replay observation; not original entry evidence',tradeEntryAtAtNote:Number.isFinite(entryAt)?entryAt:null,tradeExitAtAtNote:Number.isFinite(exitAt)?exitAt:null,entryTimeBasis:broker?.entryAt!=null?'broker-linked':manualEntryAt(record)!=null?'manual unverified':entryAt!=null?'reported/unverified':'unknown',exitTimeBasis:broker?.exitAt!=null?'broker-linked':manualExitAt(record)!=null?'manual unverified':exitAt!=null?'reported/unverified':'unknown'};
 }
 function blindPacket(record,datasets,levels){
  const cut=record.plan?.at||record.recordedAt;
