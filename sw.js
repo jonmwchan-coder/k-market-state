@@ -1,6 +1,6 @@
 /* Trade Lab beta: static assets only. Never cache authentication or database responses. */
-const CACHE='market-state-trade-lab-25-8-1-storage-hotfix';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=25-8-1-storage-hotfix','./trade-lab-broker.js?v=25-8-1-storage-hotfix','./trade-lab-cloud.js?v=25-8-1-storage-hotfix','./trade-lab-review.js?v=25-8-1-storage-hotfix','./trade-lab-history-storage.js?v=25-8-1-storage-hotfix','./trade-lab.js?v=25-8-1-storage-hotfix','./trade-lab-dictation.js?v=25-8-1-storage-hotfix'];
+const CACHE='market-state-trade-lab-25-9-responsive-ideas';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=25-9-responsive-ideas','./trade-lab-broker.js?v=25-9-responsive-ideas','./trade-lab-cloud.js?v=25-9-responsive-ideas','./trade-lab-review.js?v=25-9-responsive-ideas','./trade-lab-history-storage.js?v=25-9-responsive-ideas','./trade-lab.js?v=25-9-responsive-ideas','./trade-lab-dictation.js?v=25-9-responsive-ideas'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key.startsWith('market-state-')).map(key=>caches.delete(key)))));self.clients.claim();});
 self.addEventListener('fetch',event=>{
