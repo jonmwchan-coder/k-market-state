@@ -1,7 +1,7 @@
 /* Inline Groq dictation for journal and trade notes. Existing input handlers own persistence. */
 (function(){
 'use strict';
-const SELECTOR='textarea[name="notes"],textarea#dkDailyNote,textarea#dkAddNote,textarea[data-dk-review-record]';
+const SELECTOR='textarea[name="notes"],textarea#dkDailyNote,textarea#dkAddNote,textarea[data-dk-review-record],input[data-dk-idea-voice],textarea[data-dk-idea-voice]';
 const MAX_MS=30000, MAX_BYTES=1024*1024;
 const MODELS={'whisper-large-v3-turbo':'Fast','whisper-large-v3':'Accuracy'};
 const icons={mic:'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>',stop:'<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/></svg>'};
@@ -11,7 +11,7 @@ const style=document.createElement('style');
 style.textContent='.dk-voice-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:6px 0 9px;font-size:13px;min-height:44px}.dk-voice-row .dk-voice-button{display:inline-flex;align-items:center;justify-content:center;gap:0;min-height:44px;min-width:44px;width:44px;padding:7px;border-radius:11px;background:#261d36;color:#e9dcff;border:1px solid #624d83;touch-action:manipulation}.dk-voice-row .dk-voice-button[data-state="recording"]{background:#76233d;border-color:#ef718b;color:white}.dk-voice-row .dk-voice-model{font-size:13px;min-height:38px;max-width:110px}.dk-voice-status{font-size:12px;color:#c5b8d8;flex:1;min-width:90px}.dk-voice-copy{min-height:44px}.dk-voice-recovery{width:100%;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}';
 document.head.append(style);
 function readModel(){try{const m=localStorage.getItem('dk-voice-model-v1');return MODELS[m]?m:'whisper-large-v3-turbo';}catch(e){return 'whisper-large-v3-turbo';}}
-function context(field){if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
+function context(field){if(field.dataset?.dkIdeaVoice)return 'saved-idea:'+field.dataset.dkIdeaVoice;if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
 function state(job,s,label){job.button.dataset.state=s;job.button.innerHTML=s==='recording'?icons.stop:icons.mic;job.button.setAttribute('aria-label',label);job.button.title=label;job.button.setAttribute('aria-pressed',s==='recording'?'true':'false');job.button.disabled=s==='starting'||s==='sending';job.select.disabled=s!=='idle';}
 function cleanup(job){clearTimeout(job.timer);clearInterval(job.clock);if(job.stream)job.stream.getTracks().forEach(t=>t.stop());}
 function finish(job,message){cleanup(job);if(active===job)active=null;state(job,'idle','Dictate note');job.status.textContent=message;}
@@ -23,7 +23,7 @@ function recover(job,text){
  if(key){try{const before=localStorage.getItem(key);retained=before?before+'\n\n'+text:text;localStorage.setItem(key,retained);saved=true;}catch{}}
  showRecovery(job,retained);job.status.textContent=saved?'Note changed; transcript retained for this trade. Copy it into the intended review note.':'Note changed; transcript retained below. Copy it to the intended note.';
 }
-function reviewDialogClosed(field){return !!field.dataset?.dkReviewRecord&&!field.closest('dialog')?.open;}
+function reviewDialogClosed(field){return !!(field.dataset?.dkReviewRecord||field.dataset?.dkIdeaVoice)&&!field.closest('dialog')?.open;}
 // Bookmark the textarea's selection synchronously, before a mic tap, focus change or await.
 function selectionBookmark(field){
  const value=field.value;
