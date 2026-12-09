@@ -27,7 +27,7 @@ function persist(next,fromCloud=false){
    else {const map=new Map((disk.dailyNotes||[]).map(r=>[r.id,r]));for(const r of next.dailyNotes||[])if(!map.has(r.id))map.set(r.id,r);next={...next,dailyNotes:[...map.values()]};}
   }
   historyStorage.write(next);store=next;const hadPending=pendingStateEvents.length>0;pendingStateEvents=[];clearStorageIssue();
-  if(!fromCloud||hadPending)window.DKTradeLabCloud?.schedule();return true;
+  if(!fromCloud||hadPending){try{window.DKTradeLabCloud?.schedule();}catch(e){console.warn('Local save succeeded; cloud sync scheduling failed',e);}}return true;
  }catch(e){showStorageIssue(e);return false;}
 }
 function saveDraft(){
@@ -1656,7 +1656,7 @@ async function makeFullBackup(cloudStatus=null,{readOnly=false}={}){
 async function exportStorageEmergency(){
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
  try{const backup=await makeFullBackup({complete:false,reason:'Read-only emergency export'},{readOnly:true});download(fileFor(backup,'DK-read-only-backup-'+stamp+'.json'));return 'Read-only full backup prepared. Confirm the file is retained.';}
- catch(e){const raw={schema:'dk-emergency-raw-history-v1',exportedAtUtc:new Date().toISOString(),reason:e.message||String(e),legacy:localStorage.getItem(K),compact:localStorage.getItem(historyStorage.compactKey),activeDraftRaw:localStorage.getItem(DRAFT),pendingStateEvents,warning:'Raw recovery copy only; not a normal full backup and does not contain candle data.'};download(fileFor(raw,'DK-emergency-raw-history-'+stamp+'.json'));return 'Raw history recovery file prepared; full export unavailable. Retain this and your earlier full backup.';}
+ catch(e){const raw={schema:'dk-emergency-raw-history-v1',exportedAtUtc:new Date().toISOString(),reason:e.message||String(e),legacy:localStorage.getItem(K),compact:localStorage.getItem(historyStorage.compactKey),activeDraftRaw:localStorage.getItem(DRAFT),pendingStateEvents,warning:'Raw recovery copy only; not a normal full backup and does not contain candle data.'};try{raw.migrationRecovery=await historyStorage.recovery();}catch{}download(fileFor(raw,'DK-emergency-raw-history-'+stamp+'.json'));return 'Raw history recovery file prepared; full export unavailable. Retain this and your earlier full backup.';}
 }
 async function readFullBackup(file){return verifyFullBackup(JSON.parse(await file.text()));}
 async function verifyFullBackup(obj){
