@@ -34,9 +34,27 @@ function priceWheelParts(value,symbol){
 function priceWheelValue(integer,fraction){const n=Number(integer.join('')+'.'+fraction);return n>0?n.toFixed(2):'';}
 function dailyPriceReference(saved,day){return saved?.day===day&&num(saved.price)!==null?String(saved.price):'';}
 function wheelSeed(value,entry,reference){return num(value)!==null?String(value):num(entry)!==null?String(entry):num(reference)!==null?String(reference):'0';}
+const mobileDevice=()=>{const nav=root.navigator||{};return nav.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod/i.test(nav.userAgent||'')||(/Mac/i.test(nav.platform||'')&&(nav.maxTouchPoints||0)>1)||!!root.matchMedia?.('(pointer: coarse) and (hover: none)').matches;};
+function makeWheel(doc,choices,start,label,change,quarter=false){
+  const wheel=doc.createElement('div'),strip=doc.createElement('div');wheel.className='dk-price-digit';strip.className='dk-price-digit-strip';wheel.append(strip);
+  if(quarter)wheel.dataset.fraction='quarter';wheel.tabIndex=0;wheel.setAttribute('role','spinbutton');wheel.setAttribute('aria-label',label);wheel.setAttribute('aria-valuemin',String(Number(choices[0])));wheel.setAttribute('aria-valuemax',String(Number(choices.at(-1))));
+  const rows=Array.from({length:5},(_,i)=>{const r=doc.createElement('div');r.className='dk-price-digit-row';r.dataset.offset=String(i-2);r.setAttribute('aria-hidden','true');strip.append(r);return r;});
+  let index=Math.max(0,choices.indexOf(start)),gesture=null;
+  function render(offset=0){rows.forEach((r,i)=>r.textContent=choices[wrapDigit(index+i-2,choices.length)]);strip.style.transform='translateY('+offset+'px)';wheel.setAttribute('aria-valuenow',String(Number(choices[index])));wheel.setAttribute('aria-valuetext',quarter?'.'+choices[index]:choices[index]);}
+  function select(next,offset=0){const i=wrapDigit(next,choices.length);if(i!==index){index=i;change(choices[index]);}render(offset);}
+  function move(e){if(!gesture||gesture.id!==e.pointerId)return;const dy=gesture.y-e.clientY,steps=Math.round(dy/40);gesture.moved=Math.max(gesture.moved,Math.abs(dy));gesture.samples.push({y:e.clientY,t:performance.now()});gesture.samples=gesture.samples.filter(s=>performance.now()-s.t<=110);select(gesture.index+steps,(steps-dy/40)*40);}
+  wheel.addEventListener('pointerdown',e=>{if(gesture||e.button!==0)return;e.preventDefault();gesture={id:e.pointerId,y:e.clientY,index,moved:0,samples:[{y:e.clientY,t:performance.now()}]};wheel.setPointerCapture(e.pointerId);});
+  wheel.addEventListener('pointermove',move);
+  wheel.addEventListener('pointerup',e=>{if(!gesture||gesture.id!==e.pointerId)return;const g=gesture;move(e);if(g.moved<8){const rect=wheel.getBoundingClientRect(),step=Math.max(-2,Math.min(2,Math.round((e.clientY-rect.top-rect.height/2)/40)));if(step)select(g.index+step);else select(g.index);}else{const first=g.samples[0],last=g.samples.at(-1),velocity=first&&last?(first.y-last.y)/Math.max(1,last.t-first.t):0;const extra=Math.abs(velocity)>.65&&g.moved>=18?Math.max(-2,Math.min(2,Math.round(velocity*60/40))):0;select(index+extra);}gesture=null;render();});
+  wheel.addEventListener('pointercancel',()=>{gesture=null;render();});wheel.addEventListener('lostpointercapture',()=>{gesture=null;render();});
+  wheel.addEventListener('keydown',e=>{let next;if(e.key==='ArrowUp')next=index+1;else if(e.key==='ArrowDown')next=index-1;else if(e.key==='Home')next=0;else if(e.key==='End')next=choices.length-1;else if(/^[0-9]$/.test(e.key)&&!quarter)next=choices.indexOf(e.key);else return;e.preventDefault();select(next);});
+  wheel.addEventListener('wheel',e=>{e.preventDefault();if(e.deltaY)select(index+Math.sign(e.deltaY));},{passive:false});
+  render();return wheel;
+ }
+
 function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,labels=priceLabels,memoryField=()=> 'plannedEntry',rememberNames=['plannedEntry'],memoryNamespace='dk-trade-plan-price-wheel-v1-',seedField=name=>name==='plannedEntry'?null:'plannedEntry',referenceFirst=false,normalizeSeed=v=>v,dialogId='dkPriceWheelTitle'}){
  const seedValue=v=>normalizeSeed(String(v??'').trim());
- const mobile=()=>{const nav=root.navigator||{};return nav.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod/i.test(nav.userAgent||'')||(/Mac/i.test(nav.platform||'')&&(nav.maxTouchPoints||0)>1)||!!root.matchMedia?.('(pointer: coarse) and (hover: none)').matches;};
+ const mobile=mobileDevice;
  const day=()=>root.DKTradeLabCore?.etDate()||new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const key=(name,s)=>memoryNamespace+s+(referenceFirst?'-'+memoryField(name):'');
  function reference(name,s){if(!allowReference())return '';try{return dailyPriceReference(JSON.parse(root.localStorage.getItem(key(name,s))||'null'),day());}catch{return '';}}
@@ -78,27 +96,11 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  function value(){return priceWheelValue(session.integer,session.fraction);}
  function paintPreview(){preview.textContent=(session?.typed?manual.value.trim():value())||'0.00';}
  function changed(){session.dirty=true;clearError();paintPreview();}
- function makeWheel(choices,start,label,change,quarter=false){
-  const wheel=doc.createElement('div'),strip=doc.createElement('div');wheel.className='dk-price-digit';strip.className='dk-price-digit-strip';wheel.append(strip);
-  if(quarter)wheel.dataset.fraction='quarter';wheel.tabIndex=0;wheel.setAttribute('role','spinbutton');wheel.setAttribute('aria-label',label);wheel.setAttribute('aria-valuemin',String(Number(choices[0])));wheel.setAttribute('aria-valuemax',String(Number(choices.at(-1))));
-  const rows=Array.from({length:5},(_,i)=>{const r=doc.createElement('div');r.className='dk-price-digit-row';r.dataset.offset=String(i-2);r.setAttribute('aria-hidden','true');strip.append(r);return r;});
-  let index=Math.max(0,choices.indexOf(start)),gesture=null;
-  function render(offset=0){rows.forEach((r,i)=>r.textContent=choices[wrapDigit(index+i-2,choices.length)]);strip.style.transform='translateY('+offset+'px)';wheel.setAttribute('aria-valuenow',String(Number(choices[index])));wheel.setAttribute('aria-valuetext',quarter?'.'+choices[index]:choices[index]);}
-  function select(next,offset=0){const i=wrapDigit(next,choices.length);if(i!==index){index=i;change(choices[index]);}render(offset);}
-  function move(e){if(!gesture||gesture.id!==e.pointerId)return;const dy=gesture.y-e.clientY,steps=Math.round(dy/40);gesture.moved=Math.max(gesture.moved,Math.abs(dy));gesture.samples.push({y:e.clientY,t:performance.now()});gesture.samples=gesture.samples.filter(s=>performance.now()-s.t<=110);select(gesture.index+steps,(steps-dy/40)*40);}
-  wheel.addEventListener('pointerdown',e=>{if(gesture||e.button!==0)return;e.preventDefault();gesture={id:e.pointerId,y:e.clientY,index,moved:0,samples:[{y:e.clientY,t:performance.now()}]};wheel.setPointerCapture(e.pointerId);});
-  wheel.addEventListener('pointermove',move);
-  wheel.addEventListener('pointerup',e=>{if(!gesture||gesture.id!==e.pointerId)return;const g=gesture;move(e);if(g.moved<8){const rect=wheel.getBoundingClientRect(),step=Math.max(-2,Math.min(2,Math.round((e.clientY-rect.top-rect.height/2)/40)));if(step)select(g.index+step);else select(g.index);}else{const first=g.samples[0],last=g.samples.at(-1),velocity=first&&last?(first.y-last.y)/Math.max(1,last.t-first.t):0;const extra=Math.abs(velocity)>.65&&g.moved>=18?Math.max(-2,Math.min(2,Math.round(velocity*60/40))):0;select(index+extra);}gesture=null;render();});
-  wheel.addEventListener('pointercancel',()=>{gesture=null;render();});wheel.addEventListener('lostpointercapture',()=>{gesture=null;render();});
-  wheel.addEventListener('keydown',e=>{let next;if(e.key==='ArrowUp')next=index+1;else if(e.key==='ArrowDown')next=index-1;else if(e.key==='Home')next=0;else if(e.key==='End')next=choices.length-1;else if(/^[0-9]$/.test(e.key)&&!quarter)next=choices.indexOf(e.key);else return;e.preventDefault();select(next);});
-  wheel.addEventListener('wheel',e=>{e.preventDefault();if(e.deltaY)select(index+Math.sign(e.deltaY));},{passive:false});
-  render();return wheel;
- }
  function build(seed){const p=priceWheelParts(seed,session.symbol);session.integer=p.integer;session.fraction=p.fraction;wheels.replaceChildren();
-  p.integer.forEach((d,i)=>wheels.append(makeWheel(digitChoices,d,'Integer digit '+(i+1),v=>{session.integer[i]=v;changed();})));
+  p.integer.forEach((d,i)=>wheels.append(makeWheel(doc,digitChoices,d,'Integer digit '+(i+1),v=>{session.integer[i]=v;changed();})));
   const dot=doc.createElement('span');dot.className='dk-price-wheel-dot';dot.textContent='.';dot.setAttribute('aria-hidden','true');wheels.append(dot);
-  if(session.symbol==='NQ')wheels.append(makeWheel(p.quarterChoices,p.fraction,'Decimal tick',v=>{session.fraction=v;changed();},true));
-  else p.fraction.split('').forEach((d,i)=>wheels.append(makeWheel(digitChoices,d,'Decimal digit '+(i+1),v=>{const a=session.fraction.split('');a[i]=v;session.fraction=a.join('');changed();})));
+  if(session.symbol==='NQ')wheels.append(makeWheel(doc,p.quarterChoices,p.fraction,'Decimal tick',v=>{session.fraction=v;changed();},true));
+  else p.fraction.split('').forEach((d,i)=>wheels.append(makeWheel(doc,digitChoices,d,'Decimal digit '+(i+1),v=>{const a=session.fraction.split('');a[i]=v;session.fraction=a.join('');changed();})));
   paintPreview();
  }
  function typedValue(){const raw=manual.value.trim();if(!raw||/^0+(?:\.0*)?$/.test(raw))return '';if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)||num(raw)===null){error.hidden=false;error.textContent='Enter a valid positive price, or clear the field.';return null;}return raw;}
@@ -173,5 +175,31 @@ function installRangePriceWheels(host,{getSymbol,allowReference}){
   rememberNames:names,memoryField:n=>n,memoryNamespace:'dk-relevant-range-price-wheel-v1-',
   seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
 }
-root.DKTradePlan={geometry,containingBar,install,installRangePriceWheels,priceWheelParts,priceWheelValue,dailyPriceReference,wheelSeed};
+
+/* Inline 24-hour reference editor; canonical input retains the existing HH:MM schema. */
+function installReferenceTime({host,date,time,getDay,getTime}){
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]');
+ const pad=n=>String(n).padStart(2,'0');
+ const validTime=t=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
+ let values=['00','0','0'];
+ function write(){time.value=values[0]+':'+values[1]+values[2];preview.textContent=time.value+' ET';}
+ function render(seed){
+  const t=validTime(seed)?seed:'00:00';values=[t.slice(0,2),t[3],t[4]];wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:24},(_,i)=>pad(i)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
+   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+  write();
+ }
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=!enabled;time.hidden=enabled;return enabled;}
+ function reset(){const enabled=configure();date.value=getDay();if(enabled)render(getTime());else time.value='';}
+ function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+ dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
+ dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
+ dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>render(root.DKTradeLabCore?.etInput(Date.now()).slice(11,16)||getTime()));
+ return {reset};
+}
+
+root.DKTradePlan={geometry,containingBar,install,installRangePriceWheels,installReferenceTime,priceWheelParts,priceWheelValue,dailyPriceReference,wheelSeed};
 })(typeof window==='undefined'?globalThis:window);
