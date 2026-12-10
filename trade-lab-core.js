@@ -355,6 +355,15 @@ function restoredDraftMarket(checkpoint,states=[],restoredAt=Date.now()){
  if(!original.market?.state)original={...original,market:null};
  return {schema:'dk-restored-draft-context-v1',checkpointId:x.id||null,checkpointAt:Number.isFinite(x.savedAt)?x.savedAt:null,restoredAt,original,selected:structuredClone(original),selection:'saved'};
 }
+// Loading a saved capture is template copying, not a journal-record operation.
+function restoreDraftTemplate(checkpoint,context,handoffId,returnCheckpointId,now=Date.now()){
+ const source=checkpoint?.draft||{},fields=structuredClone(source.fields||{}),retro=source.retro;
+ // No record IDs, revision parents, broker links, frozen order, or pending save
+ // identifiers can be inherited. User-entered times remain editable and unverified.
+ const value={fields,handoffId,restoredFrom:checkpoint.id,restoredDraftContext:structuredClone(context),restoreSession:{sourceLabel:fields.label||'Unnamed draft',savedAt:checkpoint.savedAt,returnCheckpointId:returnCheckpointId||null},rangeExplicit:true,rangeInherited:false,rangeDay:etDate(now),labelManual:!!fields.label};
+ if(retro?.enabled&&typeof retro.time==='string'&&retro.time)value.retro={enabled:true,time:retro.time,tradeId:'',...(typeof retro.exitTime==='string'&&retro.exitTime?{exitTime:retro.exitTime}:{})};
+ return value;
+}
 function draftMarketSourceText(source){
  return ({saved_live_state:'Market State saved with draft',frozen_plan:'Original frozen Market State',reconstructed_state_log:'Reconstructed from last same-day state log',retrospective_recollection:'Previously recalled entry state',user_edited:'User-edited historical state',current_copy:'Current state copied after restoration',unknown:'Historical Market State unavailable'})[source]||'Saved draft context';
 }
@@ -365,6 +374,6 @@ function pastTradeTimes(entryText,exitText,now=Date.now()){
  if(exitAt!==null&&exitAt<entryAt)throw Error('Exit cannot precede entry.');
  return {entryAt,exitAt};
 }
-const api={draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,blindPacket};
+const api={restoreDraftTemplate,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
