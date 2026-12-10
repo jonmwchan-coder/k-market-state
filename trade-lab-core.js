@@ -216,7 +216,7 @@ function manualExitAt(record){return manualExitEvent(record)?.exitAt??null;}
 function validateManualExit(record,exitAt,now=Date.now()){if(record?.status!=='live')return 'Exit time is for executed trades only.';if(!Number.isFinite(exitAt)||exitAt>now)return 'Choose a valid exit time that is not in the future.';const entry=record.brokerMatch?.trade?.entryAt??manualEntryAt(record)??record.fills?.entryAt??record.reportedEntryAt;if(Number.isFinite(entry)&&exitAt<entry)return 'Exit cannot precede the recorded entry.';return null;}
 // SPX observations are multi-select; accept historical scalar records unchanged.
 function spxSelections(fields){const raw=Array.isArray(fields?.spxSelections)?fields.spxSelections:Array.isArray(fields?.spx)?fields.spx:typeof fields?.spx==='string'?fields.spx.split(' · '):[];return [...new Set(raw.filter(v=>typeof v==='string').map(v=>v.trim()).filter(Boolean))];}
-function toggleSpxSelection(values,value){const selected=spxSelections({spxSelections:values});if(selected.includes(value))return selected.filter(v=>v!==value);if(value==='Unavailable')return [value];return [...selected.filter(v=>v!=='Unavailable'),value];}
+function toggleSpxSelection(values,value){const selected=spxSelections({spxSelections:values});if(selected.includes(value))return selected.filter(v=>v!==value);if(value==='Unavailable')return [value];const other=value==='Analogous S/R - anticipated'?'Analogous S/R - responding':value==='Analogous S/R - responding'?'Analogous S/R - anticipated':null;return [...selected.filter(v=>v!=='Unavailable'&&v!==other),value];}
 function spxSummary(fields){return spxSelections(fields).join(' · ');}
 // Manually selected range instruments are authoritative; do not infer ticker from price.
 function parseRangePrice(value){
@@ -253,10 +253,10 @@ function dailyRangePreference(day,stored,records=[]){
 // User-selected pattern presets are editable shortcuts, not verified chart signals.
 const tradePatterns=['C. Shoulder','Bull Flag','Bear Flag','2B'];
 function patternPreset(pattern,direction){
- if(pattern==='C. Shoulder')return {entryBasis:'Planned retest',thesis:'Leg reversal',effortScope:'Structural battle',invalidation:'Defined',...(direction==='Short'?{effort:'Buyers',location:'IH'}:direction==='Long'?{effort:'Sellers',location:'IL'}:{})};
- if(pattern==='Bull Flag')return {thesis:'Range rotation',effort:'Sellers',effortScope:'Structural battle'};
- if(pattern==='Bear Flag')return {thesis:'Range rotation',effort:'Buyers',effortScope:'Structural battle'};
- if(pattern==='2B')return {entryBasis:'Anticipatory entry',thesis:'Leg reversal'};
+ if(pattern==='C. Shoulder')return {thesis:'Leg reversal',...(direction==='Short'?{location:'IH'}:direction==='Long'?{location:'IL'}:{})};
+ if(pattern==='Bull Flag')return {thesis:'Range rotation'};
+ if(pattern==='Bear Flag')return {thesis:'Range rotation'};
+ if(pattern==='2B')return {thesis:'Leg reversal'};
  return {};
 }
 const patternManagedFields=['entryBasis','thesis','effort','effortScope','location','invalidation'];
