@@ -251,12 +251,15 @@ function dailyRangePreference(day,stored,records=[]){
  const range=validateRelevantRange(latest.fields).range;return range?{rangeSymbol:range.symbol,rangeUpper:String(range.upper),rangeLower:String(range.lower)}:{rangeSymbol:underlyingSymbol(latest.fields.rangeSymbol)||'NQ',rangeUpper:'',rangeLower:''};
 }
 // User-selected pattern presets are editable shortcuts, not verified chart signals.
-const tradePatterns=['C. Shoulder','Bull Flag','Bear Flag','2B','Xenith Structure','Anomaly Doji'];
+const tradePatterns=['C. Shoulder','Bull Flag','Bear Flag','Anticipatory 2B','Confirmed 2B','Xenith Structure','Anomaly Doji'];
+function patternAllowedForDirection(pattern,direction){
+ return !(direction==='Long'&&pattern==='Bear Flag'||direction==='Short'&&pattern==='Bull Flag');
+}
 function patternPreset(pattern,direction){
  if(pattern==='C. Shoulder')return {thesis:'Leg reversal',...(direction==='Short'?{location:'IH'}:direction==='Long'?{location:'IL'}:{})};
  if(pattern==='Bull Flag')return {thesis:'Range rotation'};
  if(pattern==='Bear Flag')return {thesis:'Range rotation'};
- if(pattern==='2B')return {thesis:'Leg reversal'};
+ if(pattern==='2B'||pattern==='Confirmed 2B')return {thesis:'Leg reversal'};
  return {};
 }
 const patternManagedFields=['entryBasis','thesis','effort','effortScope','location','invalidation'];
@@ -269,6 +272,15 @@ function patternSelectionChange(fields,nextPattern){
  const defaults=patternPreset(nextPattern,fields?.direction),previous=patternAutoValues(fields),values={};
  for(const name of Object.keys(previous))if(!Object.hasOwn(defaults,name))values[name]='';
  return {values:{...values,...defaults},autoFields:defaults};
+}
+function patternDirectionChange(fields,nextDirection){
+ if(fields?.direction===nextDirection)return {values:{},autoFields:patternAutoValues(fields)};
+ if(!patternAllowedForDirection(fields?.pattern,nextDirection)){
+  const change=patternSelectionChange(fields,'');
+  return {values:{...change.values,pattern:''},autoFields:change.autoFields};
+ }
+ const patch=patternDirectionPatch(fields,nextDirection);
+ return {values:patch,autoFields:{...patternAutoValues(fields),...patch}};
 }
 function patternDirectionPatch(fields,nextDirection){
  if(fields?.pattern!=='C. Shoulder'||fields.direction===nextDirection)return {};
@@ -300,6 +312,16 @@ function mergeImportCandles(old,added){
  }
  return {bars:[...map.values()].sort((a,b)=>a.time-b.time),newRows,duplicateRows,edgeConfirmed,conflictRows,conflicts,newTimes};
 }
-const api={mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,blindPacket};
+// Non-resetting five-second checkpoint: continuous typing cannot postpone the save.
+function createTextSaveBuffer(save,{delay=5000,setTimer=setTimeout,clearTimer=clearTimeout}={}){
+ let dirty=false,timer=null;
+ function stop(){if(timer!==null){clearTimer(timer);timer=null;}}
+ function arm(){if(dirty&&timer===null)timer=setTimer(()=>{timer=null;flush();},delay);}
+ function mark(){dirty=true;arm();}
+ function cancel(){stop();dirty=false;}
+ function flush(){stop();if(!dirty)return true;let ok=false;try{ok=save()!==false;}catch(e){console.warn('Buffered text save failed',e);}if(ok)cancel();else{dirty=true;arm();}return ok;}
+ return {mark,flush,cancel,pending:()=>dirty};
+}
+const api={createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
