@@ -281,8 +281,10 @@ function syncCaptureButtons(){
   for(const [value,button] of buttons)button.setAttribute('aria-pressed',String(selected.includes(value)));
   if(legacy){const old=selected.filter(v=>v&&!buttons.has(v));legacy.hidden=!old.length;if(old.length)legacy.textContent='Original legacy value: '+old.join(' · ')+'. Select a current option only if you intend to revise this.';}
  }
- const effortGroup=$('dkCaptureCard').querySelector('[data-field=effortAttempt]');if(effortGroup){effortGroup.dataset.side=quickCapture.get('observedEffortSide')?.select.value||'';updateDirectionalGlyphs(effortGroup,effortGroup.dataset.side==='Sellers');}
- const approachGroup=$('dkCaptureCard').querySelector('[data-field=approachQuality]');if(approachGroup){approachGroup.dataset.direction=quickCapture.get('direction')?.select.value||'';updateDirectionalGlyphs(approachGroup,approachGroup.dataset.direction==='Short');}
+ const effortSide=quickCapture.get('observedEffortSide')?.select.value||'',tradeDirection=quickCapture.get('direction')?.select.value||'';
+ const bearishGlyphs=effortSide==='Sellers'||(effortSide!=='Buyers'&&tradeDirection==='Short');
+ const effortGroup=$('dkCaptureCard').querySelector('[data-field=effortAttempt]');if(effortGroup){effortGroup.dataset.side=effortSide;updateDirectionalGlyphs(effortGroup,bearishGlyphs);}
+ const approachGroup=$('dkCaptureCard').querySelector('[data-field=approachQuality]');if(approachGroup){approachGroup.dataset.direction=tradeDirection;approachGroup.dataset.side=effortSide;updateDirectionalGlyphs(approachGroup,bearishGlyphs);}
  const patternGroup=$('dkPatternGroup');if(patternGroup)patternGroup.dataset.direction=quickCapture.get('direction')?.select.value||'';
  for(const {input,button} of confluenceButtons.values())button.setAttribute('aria-pressed',String(input.checked));
  const gex=!!confluenceButtons.get('GEX')?.input.checked;$('dkGexFields').hidden=!gex;$('dkGexPrice').disabled=!gex;
