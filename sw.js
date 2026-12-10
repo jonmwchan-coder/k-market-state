@@ -1,6 +1,6 @@
 /* Trade Lab beta: static assets only. Never cache authentication or database responses. */
-const CACHE='market-state-trade-lab-26-6-replay-proximity-snap';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=26-6-replay-proximity-snap','./trade-lab-broker.js?v=26-6-replay-proximity-snap','./trade-lab-cloud.js?v=26-6-replay-proximity-snap','./trade-lab-review.js?v=26-6-replay-proximity-snap','./trade-lab-history-storage.js?v=26-6-replay-proximity-snap','./trade-lab-plan.js?v=26-6-replay-proximity-snap','./trade-lab.js?v=26-6-replay-proximity-snap','./trade-lab-dictation.js?v=26-6-replay-proximity-snap'];
+const CACHE='market-state-trade-lab-26-7-doji-patterns';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=26-7-doji-patterns','./trade-lab-broker.js?v=26-7-doji-patterns','./trade-lab-cloud.js?v=26-7-doji-patterns','./trade-lab-review.js?v=26-7-doji-patterns','./trade-lab-history-storage.js?v=26-7-doji-patterns','./trade-lab-plan.js?v=26-7-doji-patterns','./trade-lab.js?v=26-7-doji-patterns','./trade-lab-dictation.js?v=26-7-doji-patterns'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key.startsWith('market-state-')).map(key=>caches.delete(key)))));self.clients.claim();});
 self.addEventListener('fetch',event=>{

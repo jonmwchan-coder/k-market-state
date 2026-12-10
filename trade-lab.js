@@ -249,6 +249,8 @@ function updateDirectionalGlyphs(group,bearish){
  }
 }
 const chartGlyphs={
+ 'Xenith Structure':'<g stroke="currentColor" stroke-width="1.65" fill="none" stroke-linecap="round"><path d="M5 5v15M2 11h6M14 2v15M11 12h6M23 7v15M20 13h6"/></g>',
+ 'Anomaly Doji':'<g stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"><path d="M14 2v20M9 12h10"/></g>',
  'C. Shoulder':'<path d="M2 20 6 10 9 13 13 3 16 17 21 10 26 22" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 10h19" stroke="currentColor" stroke-dasharray="2 2" stroke-width=".9"/><circle cx="21" cy="10" r="2.3" stroke="currentColor" stroke-width="1.2" fill="none"/>',
  'Bull Flag':'<path d="M2 22 9 4 12 10 15 8 18 14 22 11 26 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 3 22 9M10 11 22 16" stroke="currentColor" stroke-dasharray="2 1.5" stroke-width=".9"/>',
  'Bear Flag':'<path d="M2 2 9 20 12 14 15 16 18 10 22 13 26 22" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 21 22 15M10 13 22 8" stroke="currentColor" stroke-dasharray="2 1.5" stroke-width=".9"/>',
@@ -303,7 +305,7 @@ for(const [name,label,values] of fields){
   const l=el('label',label,'dk-thesis-select');opt(select,[{label:'Unclear / Not recorded',value:''},...values]);l.append(select);const help=el('details',undefined,'dk-wide');help.append(el('summary','Thesis & market-state definitions'));for(const [name,definition] of Object.entries(R.decisionDefinitions.theses)){const p=el('p');p.append(el('strong',name+' — '),document.createTextNode(definition));help.append(p);}for(const k of ['regime','leg','transition','range']){const p=el('p');p.append(el('strong',k[0].toUpperCase()+k.slice(1)+' — '),document.createTextNode(R.decisionDefinitions.marketState[k]));help.append(p);}help.append(el('p',R.decisionDefinitions.precedence,'dk-muted'));const row=el('div',undefined,'dk-wide dk-pattern-thesis-row'),group=el('div',undefined,'dk-capture-field dk-pattern-field');group.id='dkPatternGroup';group.dataset.field='pattern';
   const pattern=el('select');pattern.name='pattern';pattern.hidden=true;pattern.style.display='none';pattern.tabIndex=-1;pattern.setAttribute('aria-hidden','true');opt(pattern,[{label:'Not recorded',value:''},...C.tradePatterns]);
   const choices=el('div',undefined,'dk-pattern-choices');choices.setAttribute('role','group');choices.setAttribute('aria-label','Pattern (optional)');const buttons=new Map();
-  for(const v of C.tradePatterns){const button=el('button',undefined,'dk-capture-choice dk-pattern-choice');button.type='button';button.dataset.pattern=v;button.dataset.tone=v==='Bull Flag'?'good':v==='Bear Flag'?'bad':'violet';button.title=v==='C. Shoulder'?'Complacency shoulder':v;button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed','false');button.append(captureGlyph(v),el('span',v));buttons.set(v,button);
+  for(const v of C.tradePatterns){const button=el('button',undefined,'dk-capture-choice dk-pattern-choice');button.type='button';button.dataset.pattern=v;button.dataset.tone=v==='Bull Flag'?'good':v==='Bear Flag'?'bad':'violet';button.title=v==='C. Shoulder'?'Complacency shoulder':v==='Xenith Structure'?'Xenith Structure — sequential, varying dojis; potential turning area, not automatic reversal confirmation.':v==='Anomaly Doji'?'Anomaly Doji — a single standout doji; potential turning area, not automatic reversal confirmation.':v;button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed','false');button.append(captureGlyph(v),el('span',v));buttons.set(v,button);
    button.onclick=()=>{const selected=pattern.value===v?'':v,change=C.patternSelectionChange(readFields(),selected);pattern.value=selected;setCaptureValues(change.values);draft.fields={...draft.fields,patternAutoFields:change.autoFields};syncCaptureButtons();pattern.dispatchEvent(new Event('input',{bubbles:true}));};choices.append(button);
   }
   group.append(el('span','Pattern','dk-capture-caption'),pattern,choices);quickCapture.set('pattern',{select:pattern,buttons,legacy:null});row.append(group,l);$('dkFields').append(row);thesisHelp=help;continue;
@@ -353,12 +355,14 @@ layout.textContent+=`
 syncMini.after($('dkEditSavedBanner'));
 layout.textContent+='#dkEditSavedBanner{max-width:1080px;width:calc(100% - 24px);box-sizing:border-box;margin:0 auto 10px}#dkCaptureCard [data-field=direction] .dk-capture-choice[aria-pressed=false][data-tone=good]{background:#14231a;border-color:#304a37;color:#81a98b;box-shadow:none}#dkCaptureCard [data-field=direction] .dk-capture-choice[aria-pressed=false][data-tone=bad]{background:#2b191c;border-color:#513238;color:#c08b91;box-shadow:none}#dkCaptureCard [data-field=direction] .dk-capture-choice[aria-pressed=false] .dk-choice-glyph{color:inherit}#dkCaptureCard [data-field=direction] .dk-capture-choice[aria-pressed=true][data-tone=good]{background:#16a34a;color:#fff;border-color:#bbf7d0;box-shadow:inset 0 0 0 2px #bbf7d0}#dkCaptureCard [data-field=direction] .dk-capture-choice[aria-pressed=true][data-tone=bad]{background:#dc2626;color:#fff;border-color:#fecaca;box-shadow:inset 0 0 0 2px #fecaca}#dkCaptureCard [data-field=direction] .dk-capture-choice[aria-pressed=true] .dk-choice-glyph{color:inherit}';
 layout.textContent+=`
-#dkCaptureCard .dk-pattern-thesis-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:9px;align-items:end;min-width:0}
+#dkCaptureCard .dk-pattern-thesis-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,24%);gap:9px;align-items:end;min-width:0}
 #dkCaptureCard .dk-pattern-thesis-row .dk-thesis-select{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px}
 #dkCaptureCard .dk-pattern-thesis-row .dk-thesis-select select{min-width:0;width:100%;min-height:44px;padding:8px 5px}
-#dkCaptureCard .dk-pattern-field{min-width:0;gap:4px}
-#dkCaptureCard .dk-pattern-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;min-width:0}
-#dkCaptureCard .dk-pattern-choice{min-width:0;min-height:52px;flex-direction:column;gap:2px;padding:4px 2px;line-height:1.1;font-size:10px;white-space:nowrap;background:#201b27;border-color:#3b3542;color:#817987;box-shadow:none}
+#dkCaptureCard .dk-pattern-field{min-width:0;gap:4px;container-type:inline-size;container-name:dk-pattern}
+#dkCaptureCard .dk-pattern-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-width:0}
+@container dk-pattern (min-width:420px){#dkCaptureCard .dk-pattern-choices{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@container dk-pattern (max-width:275px){#dkCaptureCard .dk-pattern-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#dkCaptureCard .dk-pattern-choice{min-width:0;min-height:52px;flex-direction:column;gap:2px;padding:4px 2px;line-height:1.1;font-size:10px;white-space:normal;overflow-wrap:anywhere;text-align:center;background:#201b27;border-color:#3b3542;color:#817987;box-shadow:none}
 #dkCaptureCard .dk-pattern-choice .dk-choice-glyph{color:inherit}
 #dkCaptureCard .dk-pattern-choice .dk-choice-glyph svg{width:27px;height:23px}
 #dkCaptureCard .dk-pattern-choice[aria-pressed=false]{background:#201b27;border-color:#3b3542;color:#817987;box-shadow:none}

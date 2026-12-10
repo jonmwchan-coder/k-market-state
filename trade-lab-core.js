@@ -251,7 +251,7 @@ function dailyRangePreference(day,stored,records=[]){
  const range=validateRelevantRange(latest.fields).range;return range?{rangeSymbol:range.symbol,rangeUpper:String(range.upper),rangeLower:String(range.lower)}:{rangeSymbol:underlyingSymbol(latest.fields.rangeSymbol)||'NQ',rangeUpper:'',rangeLower:''};
 }
 // User-selected pattern presets are editable shortcuts, not verified chart signals.
-const tradePatterns=['C. Shoulder','Bull Flag','Bear Flag','2B'];
+const tradePatterns=['C. Shoulder','Bull Flag','Bear Flag','2B','Xenith Structure','Anomaly Doji'];
 function patternPreset(pattern,direction){
  if(pattern==='C. Shoulder')return {thesis:'Leg reversal',...(direction==='Short'?{location:'IH'}:direction==='Long'?{location:'IL'}:{})};
  if(pattern==='Bull Flag')return {thesis:'Range rotation'};
