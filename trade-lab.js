@@ -225,8 +225,8 @@ const directionalGlyphs={
  'Shallow pullback':{level:[24],segments:[['with',[[5,42],[14,31],[20,34],[34,7],[42,5]]],['against',[[42,5],[50,15],[57,12],[65,20],[72,23]]]],points:[[72,23]],tip:'Established directional leg followed by a small opposing retracement into the entry area.'},
  'Deepening pullback':{level:[38],segments:[['with',[[5,42],[15,29],[21,33],[34,7],[40,5]]],['against',[[40,5],[47,17],[53,13],[61,28],[66,24],[73,38]]]],points:[[73,38]],tip:'Opposing swings expand and retrace a much larger portion of the prior directional leg.'},
  Decelerating:{level:[40],segments:[['against',[[5,6],[19,25],[27,20],[39,34],[47,30],[57,38],[64,36],[73,40]]]],points:[[73,40]],tip:'Opposing approach loses speed: successive pushes become smaller near the reference.'},
- 'Strong opposing move':{level:[40],segments:[['with',[[5,38],[13,24],[20,28],[29,7]]],['against',[[29,7],[34,12],[39,12],[46,25],[51,25],[61,36],[66,36],[73,44]]]],points:[[68,40]],candles:[[42,14,24],[53,25,34],[65,34,43]],tip:'Strong opposing displacement with large directional bodies and minimal retracement.'},
- 'Rotation / Chop':{level:[10,38],segments:[['neutral',[[5,24],[12,11],[20,34],[28,15],[36,37],[44,13],[51,34],[59,12],[66,31],[73,22]]]],tip:'Overlapping swings rotate between range boundaries without clear directional progress.'},
+ 'Strong opposing move':{level:[40],segments:[['with',[[5,38],[13,24],[20,28],[29,7]]],['against',[[29,7],[34,12],[39,12],[46,25],[51,25],[61,34],[66,34],[73,40]]]],points:[[73,40]],candles:[[42,14,24],[53,25,32],[65,33,39]],tip:'Strong opposing displacement with large directional bodies and minimal retracement.'},
+ 'Rotation / Chop':{level:[10,38],segments:[['neutral',[[5,24],[12,11],[20,34],[28,15],[36,37],[44,13],[51,34],[59,12],[66,25],[73,37]]]],points:[[73,37]],tip:'Overlapping swings rotate between range boundaries and approach the intended entry-side boundary without clear directional progress.'},
  'Retest after reaction':{level:[36],segments:[['against',[[5,8],[14,19],[20,14],[28,38]]],['with',[[28,38],[37,20],[44,9],[51,13]]],['against',[[51,13],[59,23],[64,21],[73,35]]]],points:[[28,38],[73,35]],tip:'A meaningful response already occurred at the reference. Price returns to retest the relevant structure; the next reaction is not assumed.'}
 };
 function directionalGlyphMarkup(key,bearish=false){
@@ -282,9 +282,12 @@ function syncCaptureButtons(){
   if(legacy){const old=selected.filter(v=>v&&!buttons.has(v));legacy.hidden=!old.length;if(old.length)legacy.textContent='Original legacy value: '+old.join(' · ')+'. Select a current option only if you intend to revise this.';}
  }
  const effortSide=quickCapture.get('observedEffortSide')?.select.value||'',tradeDirection=quickCapture.get('direction')?.select.value||'';
- const bearishGlyphs=effortSide==='Sellers'||(effortSide!=='Buyers'&&tradeDirection==='Short');
- const effortGroup=$('dkCaptureCard').querySelector('[data-field=effortAttempt]');if(effortGroup){effortGroup.dataset.side=effortSide;updateDirectionalGlyphs(effortGroup,bearishGlyphs);}
- const approachGroup=$('dkCaptureCard').querySelector('[data-field=approachQuality]');if(approachGroup){approachGroup.dataset.direction=tradeDirection;approachGroup.dataset.side=effortSide;updateDirectionalGlyphs(approachGroup,bearishGlyphs);}
+ // Effort illustrates the monitored side's objective; approach illustrates price returning
+ // toward the planned entry area. These are independent dimensions of the decision.
+ const bearishEffort=effortSide==='Sellers'||(effortSide!=='Buyers'&&tradeDirection==='Short');
+ const bearishApproach=tradeDirection==='Short';
+ const effortGroup=$('dkCaptureCard').querySelector('[data-field=effortAttempt]');if(effortGroup){effortGroup.dataset.side=effortSide;updateDirectionalGlyphs(effortGroup,bearishEffort);}
+ const approachGroup=$('dkCaptureCard').querySelector('[data-field=approachQuality]');if(approachGroup){approachGroup.dataset.direction=tradeDirection;updateDirectionalGlyphs(approachGroup,bearishApproach);}
  const patternGroup=$('dkPatternGroup');if(patternGroup)patternGroup.dataset.direction=quickCapture.get('direction')?.select.value||'';
  for(const {input,button} of confluenceButtons.values())button.setAttribute('aria-pressed',String(input.checked));
  const gex=!!confluenceButtons.get('GEX')?.input.checked;$('dkGexFields').hidden=!gex;$('dkGexPrice').disabled=!gex;
