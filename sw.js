@@ -1,6 +1,6 @@
 /* Trade Lab beta: static assets only. Never cache authentication or database responses. */
-const CACHE='market-state-trade-lab-27-sticky-draft-templates';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=27-sticky-draft-templates','./trade-lab-broker.js?v=27-sticky-draft-templates','./trade-lab-cloud.js?v=27-sticky-draft-templates','./trade-lab-review.js?v=27-sticky-draft-templates','./trade-lab-history-storage.js?v=27-sticky-draft-templates','./trade-lab-plan.js?v=27-sticky-draft-templates','./trade-lab.js?v=27-sticky-draft-templates','./trade-lab-dictation.js?v=27-sticky-draft-templates'];
+const CACHE='market-state-trade-lab-27-1-mobile-price-wheels';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=27-1-mobile-price-wheels','./trade-lab-broker.js?v=27-1-mobile-price-wheels','./trade-lab-cloud.js?v=27-1-mobile-price-wheels','./trade-lab-review.js?v=27-1-mobile-price-wheels','./trade-lab-history-storage.js?v=27-1-mobile-price-wheels','./trade-lab-plan.js?v=27-1-mobile-price-wheels','./trade-lab.js?v=27-1-mobile-price-wheels','./trade-lab-dictation.js?v=27-1-mobile-price-wheels'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key.startsWith('market-state-')).map(key=>caches.delete(key)))));self.clients.claim();});
 self.addEventListener('fetch',event=>{
