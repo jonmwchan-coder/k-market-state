@@ -1,6 +1,6 @@
 /* Trade Lab beta: static assets only. Never cache authentication or database responses. */
-const CACHE='market-state-trade-lab-26-manual-trade-plan';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=26-manual-trade-plan','./trade-lab-broker.js?v=26-manual-trade-plan','./trade-lab-cloud.js?v=26-manual-trade-plan','./trade-lab-review.js?v=26-manual-trade-plan','./trade-lab-history-storage.js?v=26-manual-trade-plan','./trade-lab-plan.js?v=26-manual-trade-plan','./trade-lab.js?v=26-manual-trade-plan','./trade-lab-dictation.js?v=26-manual-trade-plan'];
+const CACHE='market-state-trade-lab-26-1-optional-entry-state';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=26-1-optional-entry-state','./trade-lab-broker.js?v=26-1-optional-entry-state','./trade-lab-cloud.js?v=26-1-optional-entry-state','./trade-lab-review.js?v=26-1-optional-entry-state','./trade-lab-history-storage.js?v=26-1-optional-entry-state','./trade-lab-plan.js?v=26-1-optional-entry-state','./trade-lab.js?v=26-1-optional-entry-state','./trade-lab-dictation.js?v=26-1-optional-entry-state'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key.startsWith('market-state-')).map(key=>caches.delete(key)))));self.clients.claim();});
 self.addEventListener('fetch',event=>{

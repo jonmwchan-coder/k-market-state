@@ -484,7 +484,7 @@ function enterRetro(time,tradeId){
  if(first){if(!checkpointDraft({...draft,fields},'before_past_trade'))return false;draft={...draft,handoffId:uid(),plan:null,planHistory:[]};}
  draft.retro={enabled:true,time,tradeId:tradeId||'',...(liveReturn?{liveReturn}:{})};draft.fields=fields;
  if(e)draft.labelManual=false;
- const recalled=R.retrospectiveStateValue(fields);if(recalled&&recalled.entryReferenceAt!==entryAt)draft.fields.retrospectiveMarketState=R.makeRetrospectiveState(recalled.state,entryAt,Date.now());
+ const recalled=R.retrospectiveStateValue(fields);if(recalled&&recalled.entryReferenceAt!==entryAt){if(recalled.captureMethod==='current_state_confirmed')delete draft.fields.retrospectiveMarketState;else draft.fields.retrospectiveMarketState=R.makeRetrospectiveState(recalled.state,entryAt,Date.now());}
  if(e){draft.retro.time=C.etInput(e.trade.entryAt);draft.fields.direction=e.trade.direction;draft.fields.instrument=e.trade.instrument;draft.fields.account=C.accountKey(e.trade.accountLabel||e.trade.account);draft.fields.label=e.label;}else if(!draft.labelManual)draft.fields.label=suggestLabel();
  if(!saveDraft()){draft=previous;return false;}loadDraft();refreshSnapshot();return true;
 }
@@ -679,6 +679,15 @@ function releaseFrozenPlan(value,at){if(!value?.plan)return value;return {...val
 function canRecallMarketState(){return !!draft.retro?.enabled&&(!draft.editRecordId||!!editTarget()?.retrospective);}
 function renderRetrospectiveMarketState(){
  const host=$('dkSnapshot'),recalled=R.retrospectiveStateValue(draft.fields),state=recalled?.state||{};
+ const key=String(draft.handoffId||'')+'|'+String(draft.retro?.time||'');
+ const wasOpen=host.dataset.retroEditorKey===key&&!!host.querySelector('.dk-retro-editor')?.open;
+ host.dataset.retroEditorKey=key;
+ function saveRecalled(next,captureMethod,recordedAt=Date.now()){
+  if(!canRecallMarketState())return;
+  let entryAt;try{entryAt=C.fromET(draft.retro.time);if(!Number.isFinite(entryAt))throw Error('Invalid entry time');}catch(e){tell('dkJStatus','Choose the past trade entry date/time first.');return;}
+  const before=draft,fields=readFields();draft={...draft,fields:{...fields,retrospectiveMarketState:R.makeRetrospectiveState(next,entryAt,recordedAt,captureMethod)}};
+  if(!saveDraft()){draft=before;return;}renderRetrospectiveMarketState();
+ }
  const captions={htf:'65m HTF',regime:'5m Regime',leg:'1m Leg',lean:'Lean',pressure:'Pressure',noTrade:'Trade filter'};
  const labels={TrendBull:'Trend ↑',TrendBear:'Trend ↓'};
  const controls=el('div',undefined,'dk-retro-state-grid');
@@ -691,25 +700,30 @@ function renderRetrospectiveMarketState(){
     if(!canRecallMarketState())return;
     const fields=readFields(),previous=R.retrospectiveStateValue(fields),next={...(previous?.state||{})};
     if(next[key]===value)delete next[key];else next[key]=value;
-    let entryAt;try{entryAt=C.fromET(draft.retro.time);}catch(e){tell('dkJStatus','Choose the past trade entry date/time first.');return;}
-    const before=draft;draft={...draft,fields:{...fields,retrospectiveMarketState:R.makeRetrospectiveState(next,entryAt,Date.now())}};
-    if(!saveDraft()){draft=before;return;}renderRetrospectiveMarketState();
+    saveRecalled(next);
    };
    choices.append(b);
   }
   cell.append(choices);controls.append(cell);
  }
- const count=Object.keys(state).length,sub=el('p','Recall the state at '+(draft.retro?.time?.replace('T',' ')||'the reported entry')+' ET. Tap a choice to select; tap it again to leave it unknown.','dk-muted');
- const footer=el('div',undefined,'dk-retro-state-footer'),clear=el('button','Clear recalled state');clear.type='button';clear.disabled=!count;
- clear.onclick=()=>{if(!canRecallMarketState())return;const before=draft,fields=readFields();draft={...draft,fields:{...fields,retrospectiveMarketState:R.makeRetrospectiveState({},C.fromET(draft.retro.time),Date.now())}};if(!saveDraft()){draft=before;return;}renderRetrospectiveMarketState();};
- footer.append(el('small',count+' / 6 selected · unselected = unknown','dk-muted'),clear);
- host.replaceChildren(sub,controls,footer);
+ const count=Object.keys(state).length,sub=el('p','Set the state at '+(draft.retro?.time?.replace('T',' ')||'the reported entry')+' ET only if needed. Unselected fields remain unknown.','dk-muted');
+ const quick=el('div',undefined,'dk-retro-quick'),same=el('button','Same as current','dk-capture-choice'),clear=el('button','Clear','dk-capture-choice');
+ same.type=clear.type='button';same.title='Confirm that the current Market State also applied at the reported entry time';same.setAttribute('aria-pressed',String(recalled?.captureMethod==='current_state_confirmed'&&count>0));
+ same.onclick=()=>{const live=snapshot();saveRecalled(live.state,'current_state_confirmed',live.at);};
+ clear.disabled=!count;clear.onclick=()=>saveRecalled({});
+ const status=el('small',count?(recalled?.captureMethod==='current_state_confirmed'?'Current state confirmed unchanged':'Recalled state saved'):'Optional — submit without selecting a state.','dk-muted');
+ quick.append(same,clear,status);
+ const editor=el('details',undefined,'dk-retro-editor');editor.open=wasOpen;editor.append(el('summary','Set a different entry state (optional)'),sub,controls);
+ const nodes=[quick];
+ if(count){const saved=el('div',undefined,'dk-retro-saved');appendStateValues(saved,R.retrospectiveStateRows(state).filter(x=>x.value!=null).map(x=>({text:x.label+': '+stateLabel(x.value),value:x.value})));nodes.push(saved);}
+ nodes.push(editor);host.replaceChildren(...nodes);
 }
 layout.textContent+='#dkCaptureContext[data-mode=retro]{position:static;box-shadow:none;border-color:#88633a}#dkCaptureContext[data-mode=retro] #dkContextMode{color:#fcd34d}#dkCaptureContext[data-mode=retro] #dkSnapshot{display:block}#dkCaptureContext[data-mode=retro] .dk-retro-state-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#dkCaptureContext .dk-retro-state-field{min-width:0;border:1px solid #443654;background:#1c1626;border-radius:9px;padding:6px}#dkCaptureContext .dk-retro-state-field small{display:block;color:#c9bedb;font-weight:700;font-size:12px;margin-bottom:5px}#dkCaptureContext .dk-retro-state-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#dkCaptureContext .dk-retro-state-choices button{min-height:39px;width:100%;min-width:0;font-size:12px;padding:5px 3px;white-space:normal;overflow-wrap:anywhere;border-radius:7px}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=good]{background:#163a29;border-color:#4ade80;color:#bbf7d0}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=bad]{background:#48202e;border-color:#fb7185;color:#fecdd3}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=amber]{background:#49351b;border-color:#fbbf24;color:#fde68a}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=neutral]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkCaptureContext .dk-retro-state-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px}#dkCaptureContext .dk-retro-state-footer button{font-size:11px;min-height:32px;padding:3px 6px}@media(max-width:600px){#dkCaptureContext[data-mode=retro] .dk-retro-state-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}';
+layout.textContent+='#dkCaptureContext .dk-retro-quick{display:flex;align-items:center;flex-wrap:wrap;gap:6px}#dkCaptureContext .dk-retro-quick button{font-size:12px;min-height:36px;padding:5px 10px}#dkCaptureContext .dk-retro-quick button[aria-pressed=true]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkCaptureContext .dk-retro-quick small{font-size:11px;flex:1 1 130px}#dkCaptureContext .dk-retro-saved{font-size:12px;line-height:1.5;margin:5px 0}#dkCaptureContext .dk-retro-editor{margin-top:6px;font-size:12px}#dkCaptureContext .dk-retro-editor summary{cursor:pointer;padding:5px 0;color:#c9bedb}';
 function refreshSnapshot(){
  if(!$('dkSnapshot'))return;const live=snapshot(),context=planContext(draft,live),frozen=!!draft.plan&&!draft.retro?.enabled,retro=!!draft.retro?.enabled,history=draft.planHistory?.length||0;
  const wrap=$('dkCaptureContext'),button=$('dkFreeze');wrap.dataset.mode=retro?'retro':frozen?'frozen':'live';button.hidden=retro;button.disabled=retro;button.setAttribute('aria-pressed',String(frozen));button.textContent=frozen?'Unfreeze Market State':'Freeze Market State';
- if(retro){if(canRecallMarketState()){tell('dkContextMode','Recalled market state · retrospective');renderRetrospectiveMarketState();}else{tell('dkContextMode','Editing saved trade · original state retained');$('dkSnapshot').replaceChildren(el('div','Original live/frozen market state remains unchanged. Edit journal details below.','dk-muted'));}refreshGate();return;}
+ if(retro){if(canRecallMarketState()){tell('dkContextMode','Market state at entry · optional');renderRetrospectiveMarketState();}else{tell('dkContextMode','Editing saved trade · original state retained');$('dkSnapshot').replaceChildren(el('div','Original live/frozen market state remains unchanged. Edit journal details below.','dk-muted'));}refreshGate();return;}
  const s=context.state;
  tell('dkContextMode',frozen?'Frozen · '+C.etInput(draft.plan.at).replace('T',' ')+' ET':'Live market state'+(history?' · '+history+' prior snapshot'+(history===1?'':'s'):''));
  tell('dkFrozen',frozen?'Frozen market state and original reasoning retained. Entry fields remain editable; final fields and market state at submission are saved separately. Unfreeze to follow live context.':'Freeze the plan above to pin this trade’s market state and reasoning before placing the order. '+(history?history+' prior frozen snapshot(s) retained. ':'')+'Save draft does not freeze the live context.');
