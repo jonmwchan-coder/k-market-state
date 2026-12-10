@@ -322,6 +322,49 @@ function createTextSaveBuffer(save,{delay=5000,setTimer=setTimeout,clearTimer=cl
  function flush(){stop();if(!dirty)return true;let ok=false;try{ok=save()!==false;}catch(e){console.warn('Buffered text save failed',e);}if(ok)cancel();else{dirty=true;arm();}return ok;}
  return {mark,flush,cancel,pending:()=>dirty};
 }
-const api={createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,blindPacket};
+// A draft checkpoint's market observation is not a verified entry observation.
+function draftSavedMarket(value,live=null){
+ const v=value||{},choice=v.restoredDraftContext?.selected;
+ if(choice&&typeof choice.source==='string')return structuredClone(choice);
+ if(v.retro?.enabled){
+  const r=v.fields?.retrospectiveMarketState;
+  if(r?.retrospective===true&&r.state&&Object.keys(r.state).length)return {source:'retrospective_recollection',market:{at:Number.isFinite(r.recordedAt)?r.recordedAt:null,state:structuredClone(r.state)}};
+  if(live?.state&&Number.isFinite(live.at))return {source:'saved_live_state',market:structuredClone(live)};
+  return structuredClone(v.lastSavedMarket||{source:'unknown',market:null});
+ }
+ if(v.plan?.market?.state&&Number.isFinite(v.plan.market.at))return {source:'frozen_plan',market:structuredClone(v.plan.market)};
+ if(live?.state&&Number.isFinite(live.at))return {source:'saved_live_state',market:structuredClone(live)};
+ return structuredClone(v.lastSavedMarket||{source:'unknown',market:null});
+}
+function savedMarketSignature(value){
+ const v=value||{};return JSON.stringify({source:v.source||'unknown',state:v.market?.state||null,...(v.source==='saved_live_state'?{}:{at:v.market?.at??null})});
+}
+function restoredDraftMarket(checkpoint,states=[],restoredAt=Date.now()){
+ const x=checkpoint||{},v=x.draft||{};
+ let original=x.savedMarket||v.lastSavedMarket||v.restoredDraftContext?.selected||null;
+ if(!original){
+  const known=draftSavedMarket(v);
+  if(known.market?.state)original=known;
+  else if(Number.isFinite(x.savedAt)){
+   const eligible=states.filter(s=>Number.isFinite(s.at)&&s.at<=x.savedAt&&etDate(s.at)===etDate(x.savedAt)&&s.state&&typeof s.state==='object');
+   const at=eligible.reduce((max,s)=>Math.max(max,s.at),-Infinity),latest=eligible.filter(s=>s.at===at);
+   if(latest.length&&latest.every(s=>JSON.stringify(s.state)===JSON.stringify(latest[0].state)))original={source:'reconstructed_state_log',market:{at,state:structuredClone(latest[0].state)},stateEventId:latest[0].id||null};
+  }
+ }
+ original=structuredClone(original||{source:'unknown',market:null});
+ if(!original.market?.state)original={...original,market:null};
+ return {schema:'dk-restored-draft-context-v1',checkpointId:x.id||null,checkpointAt:Number.isFinite(x.savedAt)?x.savedAt:null,restoredAt,original,selected:structuredClone(original),selection:'saved'};
+}
+function draftMarketSourceText(source){
+ return ({saved_live_state:'Market State saved with draft',frozen_plan:'Original frozen Market State',reconstructed_state_log:'Reconstructed from last same-day state log',retrospective_recollection:'Previously recalled entry state',user_edited:'User-edited historical state',current_copy:'Current state copied after restoration',unknown:'Historical Market State unavailable'})[source]||'Saved draft context';
+}
+function pastTradeTimes(entryText,exitText,now=Date.now()){
+ const parse=(value,label)=>{try{const at=fromET(value);if(!Number.isFinite(at)||etInput(at).slice(0,value.length)!==value||at>now)throw Error();return at;}catch{throw Error('Enter a valid '+label+' date/time (ET), not in the future.');}};
+ if(!entryText)throw Error('Enter the past trade entry time.');
+ const entryAt=parse(entryText,'entry'),exitAt=exitText?parse(exitText,'exit'):null;
+ if(exitAt!==null&&exitAt<entryAt)throw Error('Exit cannot precede entry.');
+ return {entryAt,exitAt};
+}
+const api={draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
