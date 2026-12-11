@@ -1669,13 +1669,13 @@ function refreshRecords(){
 }
 $('dkDay').onchange=()=>{refreshBroker();};
 $('dkAppend').onclick=()=>{let id=$('dkRecordPick').value,txt=$('dkAddNote').value.trim();if(!id||!txt)return tell('dkJStatus','Select a record and enter a note.');if(window.DKTradeLabDictation?.isBusy($('dkAddNote')))return tell('dkJStatus','Finish dictating before submitting.');const target=visibleRecords().find(r=>r.id===id);if(!target)return tell('dkJStatus','Trade no longer available.');const n=C.makeTradeNarration(txt,Date.now(),uid(),id,'saved_trade_followup',true);const next=store.records.map(r=>r.id===id?{...r,notes:[...(r.notes||[]),n]}:r);if(persist({...store,records:next})){$('dkAddNote').value='';refreshRecords();tell('dkJStatus','Note appended; original notes preserved.');}};
-const brokerBox=el('section',undefined,'dk-card');brokerBox.innerHTML='<h2>Broker reconciliation (beta)</h2><p class="dk-muted">Select your account label, choose the daily CSV, then press Import CSV. The date is detected from the executions. All imported trades are directly replayable; linking journal notes is optional. Trade letters are assigned by actual execution time. Clear matches are preselected for your review; press Save changes to confirm. Manually entered entry and exit times are optional and take precedence. Uncertain links stay unresolved. IBKR timestamps must be Eastern; starting inventory must be known before interpreting a closed campaign. Unmatched fills are retained; no automatic missed/cancelled trade conversions.</p><div class="dk-form"><label>Account<select id="dkBrokerAccount"></select></label><label id="dkBrokerTypeLabel" hidden>Broker<input id="dkBrokerType" readonly></label><label class="dk-wide">Broker CSV<input id="dkBrokerFile" type="file" accept=".csv,text/csv"></label><div id="dkIBKROptions" class="dk-wide" hidden><label><span><input id="dkBrokerEastern" type="checkbox"> Export times are Eastern (ET)</span></label><label><span><input id="dkBrokerFlat" type="checkbox"> I had no open positions in these contracts at the beginning of the export</span></label><small>If you held an option overnight, leave the second box unchecked. The app will preserve fills without assuming the first fill opened a trade.</small></div><label>Match tolerance (minutes)<input id="dkBrokerTolerance" type="number" value="3" min="1" max="15"></label></div><div class="dk-actions"><button id="dkBrokerImport">Import CSV</button><button id="dkBrokerRefresh">Refresh matches</button></div><p id="dkBrokerStatus" class="dk-status"></p><p id="dkBrokerSummary" class="dk-muted"></p><p id="dkBrokerIssues" class="dk-status"></p><div class="dk-actions"><button id="dkBrokerApply" class="dk-primary">Confirm suggested matches</button><button id="dkReplayImported">Replay imported day</button></div><details><summary>Saved broker CSV imports</summary><div id="dkSavedImports" class="dk-list"></div></details><div id="dkBrokerMatches" class="dk-list"></div>';$('dkDailyBrokerDetails').append(brokerBox);const brokerShortcut=el('button','Open daily imports & reconciliation');brokerShortcut.type='button';brokerShortcut.onclick=()=>{const day=$('dkDay').value;journalView='daily';if(show('dailyJournal')){switchJournalDay(day);dailyImportBox.open=true;$('dkDailyBrokerDetails').open=true;$('dkDailyImports').scrollIntoView({block:'start'});}};panels.settings.append(brokerShortcut);$('dkBrokerAccount').addEventListener('change',()=>{localStorage.setItem('dk-broker-account-label',$('dkBrokerAccount').value);updateBrokerAccount();});
+const brokerBox=el('section',undefined,'dk-card');brokerBox.innerHTML='<h2>Broker reconciliation (beta)</h2><p class="dk-muted">Select your account label, choose the daily CSV, then press Import CSV. The date is detected from the executions. All imported trades are directly replayable; linking journal notes is optional. Trade letters are assigned by actual execution time. Clear matches are preselected for your review; press Save changes to confirm. Manually entered entry and exit times are optional and take precedence. Uncertain links stay unresolved. IBKR timestamps must be Eastern. Full-day 0DTE exports assume flat starting inventory; other contracts require confirmation. Unmatched fills are retained; no automatic missed/cancelled trade conversions.</p><div class="dk-form"><label>Account<select id="dkBrokerAccount"></select></label><label id="dkBrokerTypeLabel" hidden>Broker<input id="dkBrokerType" readonly></label><label class="dk-wide">Broker CSV<input id="dkBrokerFile" type="file" accept=".csv,text/csv"></label><div id="dkIBKROptions" class="dk-wide" hidden><label><span><input id="dkBrokerEastern" type="checkbox"> Export times are Eastern (ET)</span></label><label id="dkBrokerFlatLabel" hidden><span><input id="dkBrokerFlat" type="checkbox"> Non-0DTE contracts: no open positions at start of export</span></label><small>0DTE: flat starting position is assumed for full-day exports. Incomplete or unresolved executions are retained for review.</small></div><label>Match tolerance (minutes)<input id="dkBrokerTolerance" type="number" value="3" min="1" max="15"></label></div><div class="dk-actions"><button id="dkBrokerImport">Import CSV</button><button id="dkBrokerRefresh">Refresh matches</button></div><p id="dkBrokerStatus" class="dk-status"></p><p id="dkBrokerSummary" class="dk-muted"></p><p id="dkBrokerIssues" class="dk-status"></p><div class="dk-actions"><button id="dkBrokerApply" class="dk-primary">Confirm suggested matches</button><button id="dkReplayImported">Replay imported day</button></div><details><summary>Saved broker CSV imports</summary><div id="dkSavedImports" class="dk-list"></div></details><div id="dkBrokerMatches" class="dk-list"></div>';$('dkDailyBrokerDetails').append(brokerBox);const brokerShortcut=el('button','Open daily imports & reconciliation');brokerShortcut.type='button';brokerShortcut.onclick=()=>{const day=$('dkDay').value;journalView='daily';if(show('dailyJournal')){switchJournalDay(day);dailyImportBox.open=true;$('dkDailyBrokerDetails').open=true;$('dkDailyImports').scrollIntoView({block:'start'});}};panels.settings.append(brokerShortcut);$('dkBrokerAccount').addEventListener('change',()=>{localStorage.setItem('dk-broker-account-label',$('dkBrokerAccount').value);updateBrokerAccount();});
 const toleranceKey='dk-broker-match-tolerance';try{$('dkBrokerTolerance').value=String(Math.min(15,Math.max(1,Number(localStorage.getItem(toleranceKey))||3)));}catch{}
 $('dkBrokerTolerance').onchange=()=>{try{const n=Math.min(15,Math.max(1,Number($('dkBrokerTolerance').value)||3));$('dkBrokerTolerance').value=String(n);localStorage.setItem(toleranceKey,String(n));}catch{}refreshBroker();};
 function updateBrokerAccount(){const a=accounts().find(x=>x.key===$('dkBrokerAccount').value);$('dkBrokerType').value=a?.broker||'Topstep';$('dkIBKROptions').hidden=a?.broker!=='IBKR';}
 let brokerIssues=[];
 function brokerIds(t){return t.sourceIds|| (t.fills?t.fills.map(f=>f.id):[t.id]);}
-function brokerRows(){const top=new Map(),ib=new Map(),labels=new Map(),imports=store.brokerImports||[];brokerIssues=[];for(const imp of imports){for(const conflict of imp.importAudit?.conflicts||[])brokerIssues.push((imp.filename||'Broker CSV')+' · '+conflict.reason+' · '+String(conflict.id).slice(0,120));for(const t of imp.items||[]){if(imp.broker==='Topstep'){const account=C.accountKey(t.account),key=account+'|'+(t.source?.Id||t.id.split('|').at(-1)),old=top.get(key);if(old){const signature=x=>JSON.stringify([x.contract,x.entryAt,x.exitAt,x.entryPrice,x.exitPrice,x.quantity,x.direction,x.gross,x.fees,x.commission,x.net]);if(signature(old)!==signature(t)){brokerIssues.push('Conflicting Topstep trade '+key+'. First imported version retained for review.');continue;}old.sourceIds=[...new Set([...old.sourceIds,t.id])];}else top.set(key,{...t,accountLabel:account,sourceIds:[t.id]});}else{const old=ib.get(t.id);if(old&&window.DKTradeLabBroker.brokerFingerprint(old)!==window.DKTradeLabBroker.brokerFingerprint(t)){brokerIssues.push('Conflicting IBKR fill '+t.id.slice(0,70));continue;}ib.set(t.id,t);if(!labels.has(t.id))labels.set(t.id,imp.accountLabel||'IBKR 0DTE');else if(labels.get(t.id)!==(imp.accountLabel||'IBKR 0DTE'))brokerIssues.push('IBKR fill imported under multiple account labels; first retained.');}}}const b=window.DKTradeLabBroker;if(!b)return [...top.values()];const result=b.ibCampaigns([...ib.values()].sort((a,b)=>a.at-b.at||a.orderAt-b.orderAt),{confirmedFlatAtStart:imports.filter(x=>x.broker==='IBKR').every(x=>x.flatAtStart)});for(const issue of result.issues)brokerIssues.push(issue.reason);return [...b.groupTopstep([...top.values()]),...result.campaigns.map(t=>({...t,accountLabel:labels.get(t.fills?.[0]?.id)||'IBKR 0DTE'}))].sort((a,b)=>a.entryAt-b.entryAt);}
+function brokerRows(){const top=new Map(),ib=new Map(),labels=new Map(),confirmedStarts=new Set(),imports=store.brokerImports||[];brokerIssues=[];for(const imp of imports){for(const conflict of imp.importAudit?.conflicts||[])brokerIssues.push((imp.filename||'Broker CSV')+' · '+conflict.reason+' · '+String(conflict.id).slice(0,120));for(const t of imp.items||[]){if(imp.broker==='Topstep'){const account=C.accountKey(t.account),key=account+'|'+(t.source?.Id||t.id.split('|').at(-1)),old=top.get(key);if(old){const signature=x=>JSON.stringify([x.contract,x.entryAt,x.exitAt,x.entryPrice,x.exitPrice,x.quantity,x.direction,x.gross,x.fees,x.commission,x.net]);if(signature(old)!==signature(t)){brokerIssues.push('Conflicting Topstep trade '+key+'. First imported version retained for review.');continue;}old.sourceIds=[...new Set([...old.sourceIds,t.id])];}else top.set(key,{...t,accountLabel:account,sourceIds:[t.id]});}else{const old=ib.get(t.id);if(old&&window.DKTradeLabBroker.brokerFingerprint(old)!==window.DKTradeLabBroker.brokerFingerprint(t)){brokerIssues.push('Conflicting IBKR fill '+t.id.slice(0,70));continue;}ib.set(t.id,t);if(imp.flatAtStart)confirmedStarts.add(t.id);if(!labels.has(t.id))labels.set(t.id,imp.accountLabel||'IBKR 0DTE');else if(labels.get(t.id)!==(imp.accountLabel||'IBKR 0DTE'))brokerIssues.push('IBKR fill imported under multiple account labels; first retained.');}}}const b=window.DKTradeLabBroker;if(!b)return [...top.values()];const result=b.ibCampaigns([...ib.values()].sort((a,b)=>a.at-b.at||a.orderAt-b.orderAt),{confirmedFlatAtStart:f=>confirmedStarts.has(f.id)});for(const issue of result.issues)brokerIssues.push(issue.reason);return [...b.groupTopstep([...top.values()],{overrides:imports.map(x=>x.groupingEvent).filter(Boolean),links:visibleRecords().map(r=>b.activeMatch(r)?.sourceIds).filter(Boolean)}),...result.campaigns.map(t=>({...t,accountLabel:labels.get(t.fills?.[0]?.id)||'IBKR 0DTE'}))].sort((a,b)=>a.entryAt-b.entryAt);}
 function brokerDay(){return $('dkJournalDay').value;}
 function daySequence(day){const trades=brokerRows().filter(t=>C.etDate(t.entryAt)===day),records=visibleRecords().filter(r=>r.calendarDate===day||r.brokerMatch?.trade?.entryAt&&C.etDate(r.brokerMatch.trade.entryAt)===day),minutes=Math.min(15,Math.max(1,Number($('dkBrokerTolerance')?.value)||3));return window.DKTradeLabBroker.sequence(trades,records,minutes);}
 $('dkBrokerApply').onclick=()=>{if(!mappingState||mappingState.stale)return;stageSuggestedMappings(mappingState);renderMapping();tell('dkBrokerStatus','Suggestions staged. Review and press Save changes.');};
@@ -1700,7 +1700,7 @@ async function saveBrokerCSV(file,broker,account,{eastern=false,flatAtStart=fals
  const newDates=[...new Set(result.added.map(x=>C.etDate(x.entryAt||x.at)))].sort();
  if(!result.added.length)return {status:audit.conflictRows?'conflict':'duplicate',days,newDates,...audit};
  if(before.some(x=>x.id===id))throw Error('Import identity already exists; original imports retained. Inspect reconciliation before retrying.');
- const imp={id,broker,accountLabel:account,filename:file.name,recordedAt:Date.now(),flatAtStart,calendarDates:days,newCalendarDates:newDates,items:result.added,importAudit:audit};
+ const imp={id,broker,accountLabel:account,filename:file.name,recordedAt:Date.now(),flatAtStart:broker==='IBKR'&&(flatAtStart||items.every(B.is0DTEFill)),calendarDates:days,newCalendarDates:newDates,items:result.added,importAudit:audit};
  if(!persist({...store,brokerImports:[...before,imp]}))throw Error('Could not save broker import.');
  return {status:'saved',days,newDates,...audit};
 }
@@ -1795,18 +1795,70 @@ function renderMapping(){
  $('dkBrokerApply').disabled=m.stale||!m.sequence.entries.some(e=>e.status==='suggested'&&m.rows.some(x=>x.id===e.suggestedRecordId&&!x.target&&!x.touched&&!x.linked));
  $('dkBrokerApply').textContent='Suggest matches';
 }
+
+// Append-only Topstep grouping corrections; raw imported rows and mapping history are never edited.
+const groupingPanel=el('details'),groupingHost=el('div',undefined,'dk-list');
+groupingPanel.append(el('summary','Merge / split Topstep trades'),groupingHost);
+$('dkBrokerMatches').before(groupingPanel);
+let groupingRenderToken=null;
+function renderGrouping(ctx){
+ const scopes=new Map();
+ for(const t of ctx.trades.filter(t=>t.broker==='Topstep'&&t.sourceRows?.length)){
+  const key=t.groupingScope;if(!scopes.has(key))scopes.set(key,[]);scopes.get(key).push(t);
+ }
+ const choices=[...scopes].filter(([,ts])=>ts.reduce((n,t)=>n+t.sourceRows.length,0)>1);
+ groupingPanel.hidden=!choices.length;
+ if(!choices.length){groupingHost.replaceChildren();groupingRenderToken=null;return;}
+ const token=JSON.stringify([ctx.day,choices.map(([scope,ts])=>[scope,ts.map(t=>t.sourceRows.map(r=>r.id))]),(store.brokerImports||[]).filter(x=>x.groupingEvent&&x.calendarDates?.includes(ctx.day)).map(x=>x.id).sort()]);
+ if(groupingRenderToken===token)return;groupingRenderToken=token;
+ const select=el('select'),wrap=el('div',undefined,'dk-list'),label=el('label','Account / contract / direction');
+ const oldScope=groupingHost.querySelector('select')?.value;
+ opt(select,choices.map(([scope,ts])=>({label:C.accountLabel(ts[0].accountLabel||ts[0].account)+' · '+ts[0].contract+' · '+ts[0].direction,value:scope})));
+ if(choices.some(([key])=>key===oldScope))select.value=oldScope;
+ label.append(select);groupingHost.replaceChildren(el('p','Move whole broker rows between trade groups. Same-position overlaps group automatically. Assign a separate group to split, or the same group to merge. Save explicitly. Unlink affected journal mappings before regrouping; original CSV and notes stay intact.','dk-muted'),label,wrap);
+ function renderScope(){
+  const scope=select.value,ts=scopes.get(scope)||[],raw=ts.flatMap((t,i)=>t.sourceRows.map(r=>({...r,group:i+1}))).sort((a,b)=>a.entryAt-b.entryAt||a.exitAt-b.exitAt||a.id.localeCompare(b.id)),picks=[];
+  wrap.replaceChildren();
+  for(const row of raw){
+   const box=el('div',undefined,'dk-record'),pick=el('select'),lab=el('label','Trade group');
+   opt(pick,Array.from({length:raw.length},(_,i)=>({label:'Group '+(i+1)+(i>=ts.length?' (new)':''),value:String(i+1)})));pick.value=String(row.group);picks.push({row,pick});lab.append(pick);
+   box.append(el('strong',mappingTime(row.entryAt)+' → '+mappingTime(row.exitAt)+' ET · '+row.quantity+' qty'),el('p',row.entryPrice+' → '+row.exitPrice+' · Net '+row.net.toFixed(2),'dk-muted'),lab);wrap.append(box);
+  }
+  const actions=el('div',undefined,'dk-actions'),save=el('button','Save grouping','dk-primary'),reset=el('button','Use automatic grouping');save.type=reset.type='button';actions.append(save,reset);wrap.append(actions);
+  const partition=groups=>JSON.stringify(groups.map(g=>g.slice().sort()).sort((a,b)=>a[0].localeCompare(b[0])));
+  function write(groups){
+   try{
+    if(mappingState?.dirty)throw Error('Save or reset pending journal mappings first.');
+    const fresh=mappingContext();if(fresh.token!==ctx.token||fresh.day!==ctx.day)throw Error('Broker data changed. Refresh matches before regrouping.');
+    const liveLinks=visibleRecords().map(r=>window.DKTradeLabBroker.activeMatch(r)?.sourceIds).filter(Boolean);
+    const before=ts.map(t=>t.sourceRows.map(r=>r.id));
+    if(groups&&partition(groups)===partition(before)){tell('dkBrokerStatus','Grouping unchanged.');return;}
+    const afterSets=groups?new Set(groups.map(g=>JSON.stringify(g.slice().sort()))):null;
+    const changed=ts.filter(t=>!afterSets||!afterSets.has(JSON.stringify(t.sourceRows.map(r=>r.id).sort())));
+    if(changed.some(t=>brokerIds(t).some(id=>liveLinks.some(link=>link.includes(id)))))throw Error('Unlink the affected journal trade(s), save mappings, then adjust groups.');
+    const at=Date.now(),id=uid(),event={id,scope,at,groups},imp={id:'grouping|'+id,broker:'Topstep',accountLabel:ts[0].accountLabel||ts[0].account,filename:'Topstep grouping correction',recordedAt:at,calendarDates:[ctx.day],newCalendarDates:[],items:[],groupingEvent:event};
+    if(!persist({...store,brokerImports:[...(store.brokerImports||[]),imp]}))throw Error('Could not save grouping.');
+    mappingState=null;groupingRenderToken=null;refreshRecords();refreshBroker();tell('dkBrokerStatus','Grouping saved. Review journal matches; original executions retained.');
+   }catch(e){tell('dkBrokerStatus',e.message||String(e));}
+  }
+  save.onclick=()=>{const groups=new Map();for(const {row,pick} of picks){if(!groups.has(pick.value))groups.set(pick.value,[]);groups.get(pick.value).push(row.id);}write([...groups.values()]);};
+  reset.onclick=()=>write(null);
+ }
+ select.onchange=renderScope;renderScope();
+}
+
 function refreshBroker(){try{
  const ctx=mappingContext();
  if(!mappingState||mappingState.day!==ctx.day||!mappingState.dirty&&mappingState.token!==ctx.token)mappingState=makeMappingState(ctx);
  else if(mappingState.token!==ctx.token)mappingState.stale=true;
- $('dkBrokerSummary').textContent=ctx.trades.length+' broker trades for '+ctx.day+' · '+(store.brokerImports||[]).length+' saved CSV imports';
+ $('dkBrokerSummary').textContent=ctx.trades.length+' broker trades for '+ctx.day+' · '+(store.brokerImports||[]).filter(x=>!x.groupingEvent).length+' saved CSV imports · '+ctx.trades.filter(t=>!t.uncertainStart&&!t.unresolved&&Number.isFinite(t.exitAt)&&t.status!=='open_or_missing_exit').length+' closed / matchable'+(ctx.sequence.excluded.length?' · '+ctx.sequence.excluded.length+' excluded (review starting position or allocation)':'');
  $('dkBrokerIssues').textContent=brokerIssues.join('\n');
- $('dkSavedImports').replaceChildren(...(store.brokerImports||[]).slice().sort((a,b)=>b.recordedAt-a.recordedAt).map(imp=>{const card=el('article',undefined,'dk-record'),open=el('button','Open date'),dates=(imp.calendarDates||[]).slice().sort();open.disabled=!dates.length;open.onclick=()=>{switchJournalDay(dates.at(-1));refreshBroker();};card.append(el('strong',imp.filename||'Saved CSV'),el('p',C.accountLabel(imp.accountLabel||imp.broker)+' · '+dates.join(', ')+' · '+(imp.items||[]).length+' source rows','dk-muted'),open);return card;}));
- renderMapping();
+ $('dkSavedImports').replaceChildren(...(store.brokerImports||[]).filter(x=>!x.groupingEvent).slice().sort((a,b)=>b.recordedAt-a.recordedAt).map(imp=>{const card=el('article',undefined,'dk-record'),open=el('button','Open date'),dates=(imp.calendarDates||[]).slice().sort();open.disabled=!dates.length;open.onclick=()=>{switchJournalDay(dates.at(-1));refreshBroker();};card.append(el('strong',imp.filename||'Saved CSV'),el('p',C.accountLabel(imp.accountLabel||imp.broker)+' · '+dates.join(', ')+' · '+(imp.items||[]).length+' source rows','dk-muted'),open);return card;}));
+ renderMapping();renderGrouping(ctx);
  }catch(e){tell('dkBrokerStatus',e.message||String(e));}}
 
 async function linkBroker(t,id){try{const sourceIds=brokerIds(t),already=visibleRecords().some(r=>r.brokerMatch?.sourceIds?.some(x=>sourceIds.includes(x)));if(already)throw Error('Execution already linked.');const link={sourceIds,trade:t,linkedAt:Date.now(),source:'broker CSV; user-confirmed linkage'};let rows;if(id){const old=store.records.find(r=>r.id===id);if(!old||C.isRemoved(old.id,store.visibility)||old.status!=='live'||old.brokerMatch)throw Error('Record not available for linking');rows=store.records.map(r=>r.id===id?{...r,brokerMatch:link}:r);}else{const newId='broker-'+await shaText(JSON.stringify(sourceIds.slice().sort()));if(store.records.some(r=>r.id===newId))throw Error('Already recorded. Restore the removed record from Trade Journal.');rows=[...store.records,{id:newId,recordedAt:Date.now(),calendarDate:C.etDate(t.entryAt),status:'live',fields:{direction:t.direction,instrument:t.instrument,account:t.accountLabel||C.accountKey(t.account),notes:'',label:'',confluence:[],paReferences:[]},plan:null,marketAtRecord:null,notes:[],fills:null,brokerMatch:link,provenance:'broker-imported; no contemporaneous journal observation'}];}if(persist({...store,records:rows})){refreshRecords();refreshBroker();tell('dkBrokerStatus','Execution linked; original journal fields preserved.');}}catch(e){tell('dkBrokerStatus',e.message||String(e));}}
-$('dkBrokerFile').onchange=()=>{if($('dkBrokerFile').files.length)tell('dkBrokerStatus','File selected. '+($('dkBrokerType').value==='Topstep'&&!$('dkBrokerAccount').value.trim()?'Enter your stable account label (e.g. Combine), then press Import CSV.':'Press Import CSV to load the trades.'));};$('dkReplayImported').onclick=()=>show('replay',{day:brokerDay()});$('dkBrokerRefresh').onclick=refreshBroker;
+$('dkBrokerFile').onchange=async()=>{const file=$('dkBrokerFile').files[0];$('dkBrokerFlat').checked=false;$('dkBrokerFlatLabel').hidden=true;if(file&&$('dkBrokerType').value==='IBKR')try{const B=window.DKTradeLabBroker,rows=B.ibkr(await file.text(),'America/New_York');if($('dkBrokerFile').files[0]===file)$('dkBrokerFlatLabel').hidden=!rows.some(x=>!B.is0DTEFill(x));}catch{}if($('dkBrokerFile').files.length)tell('dkBrokerStatus','File selected. '+($('dkBrokerType').value==='Topstep'&&!$('dkBrokerAccount').value.trim()?'Enter your stable account label (e.g. Combine), then press Import CSV.':'Press Import CSV to load the trades.'));};$('dkReplayImported').onclick=()=>show('replay',{day:brokerDay()});$('dkBrokerRefresh').onclick=refreshBroker;
 function dailyBrokerRecords(day){
  const seq=daySequence(day),entries=new Map(seq.entries.map(e=>[e.tradeId,e])),map=new Map();
  for(const t of brokerRows().filter(t=>C.etDate(t.entryAt)===day)){
@@ -1837,7 +1889,7 @@ function dailyUploadButton(label,hint){
 function refreshDailyImports(day=brokerDay()){
  if(panels.dailyJournal.hidden||journalView!=='daily')return;
  tell('dkDailyImportDate',day+' ET · file timestamps determine saved dates.');
- const items=dailyBrokerRecords(day),imports=(store.brokerImports||[]).filter(x=>x.calendarDates?.includes(day));
+ const items=dailyBrokerRecords(day),imports=(store.brokerImports||[]).filter(x=>!x.groupingEvent&&x.calendarDates?.includes(day));
  const accountsHost=$('dkDailyAccounts');accountsHost.replaceChildren();
  for(const a of accounts()){
   const saved=imports.filter(x=>x.accountLabel===a.key),trades=items.filter(x=>x.broker&&C.accountKey(x.account)===a.key);
@@ -1912,7 +1964,7 @@ function renderDailyBatch(){
     const label=el('label','Account'),select=el('select');opt(select,[{label:'Choose account',value:''},...accounts().filter(a=>a.broker===item.kind).map(a=>({label:a.label,value:a.key}))]);
     select.value=item.account||'';select.disabled=dailyBatchBusy;select.onchange=()=>{item.account=select.value;renderDailyBatch();};label.append(select);controls.append(label);
     if(item.kind==='IBKR'){
-     controls.append(dailyBatchCheckbox(!!item.eastern,'Export timestamps are Eastern (ET)',v=>item.eastern=v),dailyBatchCheckbox(!!item.flatAtStart,'No open starting positions in these contracts',v=>item.flatAtStart=v));
+     controls.append(dailyBatchCheckbox(!!item.eastern,'Export timestamps are Eastern (ET)',v=>item.eastern=v));if(item.hasNon0DTE)controls.append(dailyBatchCheckbox(!!item.flatAtStart,'Non-0DTE contracts: no open starting positions',v=>item.flatAtStart=v));
     }
    }
    if(dateMismatch(item.days,brokerDay())){
@@ -1944,7 +1996,7 @@ async function stageDailyFiles(files,hint={}){
      const B=window.DKTradeLabBroker,parsed=item.kind==='Topstep'?B.topstep(item.raw,'PREVIEW_ONLY'):B.ibkr(item.raw,'America/New_York');
      if(!parsed.length)throw Error('No execution rows detected.');
      if(item.kind==='IBKR'&&new Set(parsed.map(x=>x.account)).size>1)throw Error('Multiple IBKR source accounts; export separately.');
-     item.rows=parsed.length;item.days=[...new Set(parsed.map(x=>C.etDate(x.entryAt||x.at)))].sort();
+     item.hasNon0DTE=item.kind==='IBKR'&&parsed.some(x=>!B.is0DTEFill(x));item.rows=parsed.length;item.days=[...new Set(parsed.map(x=>C.etDate(x.entryAt||x.at)))].sort();
      if(hint.account&&hint.kind===item.kind)item.account=hint.account;
     }else throw Error('Unrecognized CSV headers. Use original broker or TradingView CSV export.');
    }catch(e){item.error=e.message||String(e);}

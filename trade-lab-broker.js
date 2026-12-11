@@ -1,4 +1,4 @@
-/* Broker adapter prototype. CSV-only; no account connections. IBKR timezone and starting inventory must be confirmed. No private sample records committed. */
+/* CSV-only broker adapter. Full-day 0DTE imports use the user's flat-start convention; other instruments require confirmation. No private sample records committed. */
 (function(root){
 function makeBroker(C){
 'use strict';
@@ -9,16 +9,42 @@ function ibTime(s,zone){if(zone!=='America/New_York')throw Error('Confirm IBKR e
 function topstep(text,account,stats=null){if(!account?.trim())throw Error('Choose a stable Topstep account label before import.');account=account.trim();const required=['Id','ContractName','EnteredAt','ExitedAt','EntryPrice','ExitPrice','Fees','PnL','Size','Type','TradeDay','Commissions'];const rows=getRows(text,required);const map=new Map();for(const r of rows){const at=topTime(r.EnteredAt),exitAt=topTime(r.ExitedAt),size=finite(r.Size,'size'),gross=finite(r.PnL,'PnL'),fees=finite(r.Fees,'fees'),commission=finite(r.Commissions,'commission');if(!r.Id||!r.ContractName||!['Long','Short'].includes(r.Type)||exitAt<at||size<=0||fees<0||commission<0)throw Error('Invalid Topstep trade '+r.Id);const item={id:'topstep|'+account+'|'+r.Id,broker:'Topstep',account,contract:r.ContractName,instrument:'Futures',direction:r.Type,entryAt:at,exitAt,entryPrice:finite(r.EntryPrice,'entry price'),exitPrice:finite(r.ExitPrice,'exit price'),quantity:size,gross,fees,commission,net:gross-fees-commission,tradeDay:r.TradeDay,source:r};if(map.has(item.id)){if(brokerFingerprint(map.get(item.id))!==brokerFingerprint(item))throw Error('Conflicting Topstep ID '+r.Id);if(stats)stats.duplicates=(stats.duplicates||0)+1;continue;}map.set(item.id,item);}return [...map.values()].sort((a,b)=>a.entryAt-b.entryAt||a.id.localeCompare(b.id));}
 function optionInfo(s){const m=s.match(/^([A-Z0-9.]+)\s+(\d{6})([CP])(\d{8})$/);return m?{underlying:m[1],expiry:'20'+m[2].slice(0,2)+'-'+m[2].slice(2,4)+'-'+m[2].slice(4,6),right:m[3],strike:Number(m[4])/1000}:null;}
 function ibkr(text,zone){const required=['ClientAccountID','Symbol','Buy/Sell','Quantity','Price','Amount','Commission','NetCash','TradeDate','CurrencyPrimary','AssetClass','OrderTime','Date/Time'];const rows=getRows(text,required),count=new Map();return rows.map(r=>{const at=ibTime(r['Date/Time'],zone),orderAt=ibTime(r.OrderTime,zone),qty=finite(r.Quantity,'quantity'),price=finite(r.Price,'price'),commission=finite(r.Commission,'commission'),netCash=finite(r.NetCash,'net cash'),side=r['Buy/Sell'];if(!r.ClientAccountID||!r.Symbol||!qty||!['BUY','SELL'].includes(side)||((qty>0)!==(side==='BUY')))throw Error('Invalid IBKR fill');const symbol=r.Symbol.replace(/\s+/g,' ');const signature=JSON.stringify([r.ClientAccountID,symbol,side,qty,price,at,orderAt,commission,netCash,r.Amount,r.CurrencyPrimary,r.AssetClass,r.Exchange||'',r.OrderType||'']);const occurrence=(count.get(signature)||0)+1;count.set(signature,occurrence);return {id:'ibkr|'+signature+'|'+occurrence,broker:'IBKR',account:r.ClientAccountID,contract:symbol,option:optionInfo(symbol),side,quantity:qty,price,at,orderAt,commission,netCash,currency:r.CurrencyPrimary,asset:r.AssetClass,source:r,occurrence};}).sort((a,b)=>a.at-b.at||a.orderAt-b.orderAt);}
-function ibCampaigns(fills,{confirmedFlatAtStart=false}={}){const result=[],issues=[],groups=new Map();for(const f of fills){const key=JSON.stringify([f.account,f.contract,f.currency]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(f);}for(const list of groups.values()){let pos=0,active=null,uncertain=!confirmedFlatAtStart;for(const f of list){if(!active){active={id:'campaign|'+f.id,broker:'IBKR',account:f.account,contract:f.contract,option:f.option,instrument:f.option?(f.option.expiry===C.etDate(f.at)?'0DTE':'Options'):f.asset,entryAt:f.at,exitAt:null,entryPrice:null,exitPrice:null,direction:f.option?(f.quantity>0?(f.option.right==='C'?'Long':'Short'):(f.option.right==='C'?'Short':'Long')):(f.quantity>0?'Long':'Short'),fills:[],entryQuantity:0,exitQuantity:0,entryValue:0,exitValue:0,netCash:0,commission:0,uncertainStart:uncertain,currency:f.currency};}if(pos!==0&&Math.sign(pos)!==Math.sign(f.quantity)&&Math.abs(f.quantity)>Math.abs(pos)){issues.push({contract:f.contract,fillId:f.id,reason:'Cross-zero reversal requires explicit allocation; not inferred'});active.unresolved=true;active.fills.push(f);result.push(active);active=null;pos=0;uncertain=true;continue;}const opening=pos===0||Math.sign(pos)===Math.sign(f.quantity);const n=Math.abs(f.quantity);active.fills.push(f);active.netCash+=f.netCash;active.commission+=f.commission;if(opening){active.entryQuantity+=n;active.entryValue+=n*f.price;}else{active.exitQuantity+=n;active.exitValue+=n*f.price;active.exitAt=f.at;}pos+=f.quantity;active.entryPrice=active.entryValue/active.entryQuantity;active.exitPrice=active.exitQuantity?active.exitValue/active.exitQuantity:null;if(!pos){active.status=active.uncertainStart?'closed_candidate_start_unverified':'closed';active.net=active.uncertainStart?null:active.netCash;result.push(active);active=null;uncertain=false;}}if(active){active.status='open_or_missing_exit';active.remaining=pos;active.net=null;result.push(active);}}return {campaigns:result.sort((a,b)=>a.entryAt-b.entryAt),issues};}
-function groupTopstep(rows){
- const groups=new Map();
- for(const t of rows){const key=JSON.stringify([C.accountKey(t.accountLabel||t.account),t.contract,t.direction,t.entryAt]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t);}
- return [...groups.values()].map(list=>{
-  if(list.length===1)return list[0];
-  list.sort((a,b)=>a.exitAt-b.exitAt||a.id.localeCompare(b.id));
-  const first=list[0],quantity=list.reduce((n,t)=>n+t.quantity,0),sum=k=>list.reduce((n,t)=>n+t[k],0),weighted=k=>list.reduce((n,t)=>n+t[k]*t.quantity,0)/quantity;
-  return {...first,id:'topstep-group|'+JSON.stringify([C.accountKey(first.accountLabel||first.account),first.contract,first.direction,first.entryAt]),sourceIds:[...new Set(list.flatMap(t=>t.sourceIds||[t.id]))].sort(),quantity,entryPrice:weighted('entryPrice'),exitPrice:weighted('exitPrice'),exitAt:Math.max(...list.map(t=>t.exitAt)),gross:sum('gross'),fees:sum('fees'),commission:sum('commission'),net:sum('net'),partialExits:list.map(t=>({id:t.id,sourceIds:t.sourceIds||[t.id],at:t.exitAt,price:t.exitPrice,qty:t.quantity,gross:t.gross,fees:t.fees,commission:t.commission,net:t.net})),groupedRows:list.length};
- }).sort((a,b)=>a.entryAt-b.entryAt||a.id.localeCompare(b.id));
+function is0DTEFill(f){return !!f?.option&&f.option.expiry===C.etDate(f.at);}
+function ibCampaigns(fills,{confirmedFlatAtStart=false}={}){const result=[],issues=[],groups=new Map();for(const f of fills){const key=JSON.stringify([f.account,f.contract,f.currency]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(f);}for(const list of groups.values()){list.sort((a,b)=>a.at-b.at||a.orderAt-b.orderAt);const flat=list.every(is0DTEFill)||(typeof confirmedFlatAtStart==='function'?confirmedFlatAtStart(list[0]):confirmedFlatAtStart);let pos=0,active=null,uncertain=!flat;for(const f of list){if(!active){active={id:'campaign|'+f.id,broker:'IBKR',account:f.account,contract:f.contract,option:f.option,instrument:f.option?(f.option.expiry===C.etDate(f.at)?'0DTE':'Options'):f.asset,entryAt:f.at,exitAt:null,entryPrice:null,exitPrice:null,direction:f.option?(f.quantity>0?(f.option.right==='C'?'Long':'Short'):(f.option.right==='C'?'Short':'Long')):(f.quantity>0?'Long':'Short'),fills:[],entryQuantity:0,exitQuantity:0,entryValue:0,exitValue:0,netCash:0,commission:0,uncertainStart:uncertain,currency:f.currency};}if(pos!==0&&Math.sign(pos)!==Math.sign(f.quantity)&&Math.abs(f.quantity)>Math.abs(pos)){issues.push({contract:f.contract,fillId:f.id,reason:'Cross-zero reversal requires explicit allocation; not inferred'});active.unresolved=true;active.fills.push(f);result.push(active);active=null;pos=0;uncertain=true;continue;}const opening=pos===0||Math.sign(pos)===Math.sign(f.quantity);const n=Math.abs(f.quantity);active.fills.push(f);active.netCash+=f.netCash;active.commission+=f.commission;if(opening){active.entryQuantity+=n;active.entryValue+=n*f.price;}else{active.exitQuantity+=n;active.exitValue+=n*f.price;active.exitAt=f.at;}pos+=f.quantity;active.entryPrice=active.entryValue/active.entryQuantity;active.exitPrice=active.exitQuantity?active.exitValue/active.exitQuantity:null;if(!pos){active.status=active.uncertainStart?'closed_candidate_start_unverified':'closed';active.net=active.uncertainStart?null:active.netCash;result.push(active);active=null;uncertain=false;}}if(active){active.status='open_or_missing_exit';active.remaining=pos;active.net=null;result.push(active);}}return {campaigns:result.sort((a,b)=>a.entryAt-b.entryAt),issues};}
+// Campaign grouping uses broker-paired entry/exit rows, not an invented fill allocation.
+// Touching intervals are separate (flat/re-entry at the same second is ambiguous).
+function topstepScope(t){return JSON.stringify([C.accountKey(t.accountLabel||t.account),t.contract,t.direction,C.etDate(t.entryAt)]);}
+function groupTopstep(rows,{overrides=[],links=[]}={}){
+ const scopes=new Map(),out=[];
+ for(const t of rows){const key=topstepScope(t);if(!scopes.has(key))scopes.set(key,[]);scopes.get(key).push(t);}
+ const ids=t=>t.sourceIds||[t.id];
+ const claims=list=>new Set(links.map((link,i)=>list.some(t=>ids(t).some(id=>link.includes(id)))?i:-1).filter(i=>i>=0));
+ const sortRows=(a,b)=>a.entryAt-b.entryAt||a.exitAt-b.exitAt||a.id.localeCompare(b.id);
+ for(const [scope,items] of scopes){
+  const list=items.slice().sort(sortRows),byId=new Map(list.map(t=>[t.id,t])),used=new Set(),partitions=[];
+  const last=overrides.filter(e=>e?.scope===scope).slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id))).at(-1);
+  if(Array.isArray(last?.groups)){
+   const flat=last.groups.flat(),valid=last.groups.every(g=>Array.isArray(g)&&g.length)&&flat.length===new Set(flat).size&&flat.every(id=>byId.has(id));
+   if(valid)for(const g of last.groups){partitions.push({rows:g.map(id=>byId.get(id)).sort(sortRows),manual:true});g.forEach(id=>used.add(id));}
+  }
+  const automatic=[];
+  for(const t of list.filter(t=>!used.has(t.id))){
+   const p=automatic.at(-1),same=p&&p.rows[0].entryAt===t.entryAt,overlap=p&&t.entryAt<p.end;
+   if(p&&(same||overlap)&&claims([...p.rows,t]).size<=1){p.rows.push(t);p.end=Math.max(p.end,t.exitAt);}
+   else automatic.push({rows:[t],end:t.exitAt,manual:false});
+  }
+  partitions.push(...automatic);
+  const startCounts=new Map();for(const p of partitions){const at=p.rows[0].entryAt;startCounts.set(at,(startCounts.get(at)||0)+1);}
+  for(const p of partitions){
+   const list=p.rows.slice().sort(sortRows),first=list[0],sourceRows=list.map(t=>({id:t.id,sourceIds:ids(t),entryAt:t.entryAt,exitAt:t.exitAt,entryPrice:t.entryPrice,exitPrice:t.exitPrice,quantity:t.quantity,gross:t.gross,fees:t.fees,commission:t.commission,net:t.net}));
+   if(list.length===1){out.push({...first,sourceRows,groupingScope:scope});continue;}
+   const quantity=list.reduce((n,t)=>n+t.quantity,0),sum=k=>list.reduce((n,t)=>n+t[k],0),weighted=k=>list.reduce((n,t)=>n+t[k]*t.quantity,0)/quantity;
+   const entryFills=[];for(const t of list){const prev=entryFills.find(e=>e.at===t.entryAt&&e.price===t.entryPrice);if(prev)prev.qty+=t.quantity;else entryFills.push({at:t.entryAt,price:t.entryPrice,qty:t.quantity});}
+   const sourceIds=[...new Set(list.flatMap(ids))].sort(),id=startCounts.get(first.entryAt)>1?'topstep-group-partition|'+JSON.stringify(sourceIds):'topstep-group|'+JSON.stringify([C.accountKey(first.accountLabel||first.account),first.contract,first.direction,first.entryAt]);
+   out.push({...first,id,sourceIds,quantity,initialQuantity:list.filter(t=>t.entryAt===first.entryAt).reduce((n,t)=>n+t.quantity,0),entryPrice:weighted('entryPrice'),exitPrice:weighted('exitPrice'),exitAt:Math.max(...list.map(t=>t.exitAt)),gross:sum('gross'),fees:sum('fees'),commission:sum('commission'),net:sum('net'),entryFills,partialExits:list.slice().sort((a,b)=>a.exitAt-b.exitAt||a.id.localeCompare(b.id)).map(t=>({id:t.id,sourceIds:ids(t),at:t.exitAt,price:t.exitPrice,qty:t.quantity,entryAt:t.entryAt,entryPrice:t.entryPrice,gross:t.gross,fees:t.fees,commission:t.commission,net:t.net})),groupedRows:list.length,sourceRows,groupingScope:scope});
+  }
+ }
+ return out.sort((a,b)=>a.entryAt-b.entryAt||a.id.localeCompare(b.id));
 }
 function sourceIds(t){return t?.sourceIds||(t?.fills?t.fills.map(f=>f.id):t?[t.id]:[]);}
 function overlaps(a,b){return a.some(x=>b.includes(x));}
@@ -117,7 +143,7 @@ function sequence(trades,records,minutes=3){
  const ids=t=>t.sourceIds||(t.fills?t.fills.map(f=>f.id):[t.id]);
  for(let i=0;i<rows.length;i++){
   const t=rows[i],links=active.filter(r=>activeMatch(r)?.sourceIds?.some(id=>ids(t).includes(id)));
-  const r=links.length===1&&!usedRecords.has(links[0].id)?links[0]:null;
+  const r=links.length===1&&!usedRecords.has(links[0].id)&&rows.filter(x=>activeMatch(links[0])?.sourceIds?.some(id=>ids(x).includes(id))).length===1?links[0]:null;
   if(r){usedRecords.add(r.id);usedTrades.add(t.id);}
   entries.push({label:C.letterLabel(i+1),tradeId:t.id,sourceIds:ids(t),trade:t,recordId:r?.id||null,originalLabel:r?.fields?.label||null,status:r?'linked':links.length?'conflict':'unlogged',ambiguousTime:rows.some((x,j)=>j!==i&&x.entryAt===t.entryAt)});
  }
@@ -181,7 +207,7 @@ function partitionBrokerImport(imports,broker,account,items){
  }
  return {added,duplicates,conflicts,scanned:items.length};
 }
-return {topstep,ibkr,ibCampaigns,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
+return {topstep,ibkr,is0DTEFill,ibCampaigns,topstepScope,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
 }
 const core=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeBroker(core);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabBroker=api;
