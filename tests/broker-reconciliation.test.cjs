@@ -1,0 +1,65 @@
+// Reproducible isolated broker reconciliation tests. No private trade/account data.
+const B=require('../trade-lab-broker.js'),C=require('../trade-lab-core.js');
+const T=Date.parse('2026-01-05T15:00:00Z');
+let count=0;
+function assert(ok,description){if(!ok)throw Error('FAIL: '+description);count++;}
+const row=(id,entry,exit,entryPrice,exitPrice,quantity=1,account='Main',direction='Long')=>({id,broker:'Topstep',account,accountLabel:account,contract:'MNQH6',instrument:'Futures',direction,entryAt:T+entry*1000,exitAt:T+exit*1000,entryPrice,exitPrice,quantity,gross:(exitPrice-entryPrice)*quantity*2,fees:.72*quantity,commission:.5*quantity,net:(exitPrice-entryPrice)*quantity*2-1.22*quantity,sourceIds:[id]});
+const rows=[row('a',0,25,100,120),row('b',0,50,100,125),row('c',15,100,122,140),row('d',110,130,150,140,2),row('e',130,145,140,145,1)];
+const auto=B.groupTopstep(rows),first=auto[0],scope=B.topstepScope(rows[0]);
+assert(auto.length===3,'overlapping rows grouped; touching intervals separate');
+assert(first.quantity===3&&first.initialQuantity===2&&first.entryFills.length===2&&first.partialExits.length===3,'initial and added quantity, full exits');
+assert(Math.abs(first.net-rows.slice(0,3).reduce((s,r)=>s+r.net,0))<1e-9,'net conserved');
+assert(first.exitAt===rows[2].exitAt,'final exit');
+assert(B.groupTopstep(rows,{links:[['a','b'],['c']]}).length===4,'separately linked campaigns protected');
+const manual={scope,id:'m1',at:T,groups:[['a','b'],['c'],['d','e']]};
+const split=B.groupTopstep(rows,{overrides:[manual]});
+assert(split.length===3&&split[0].quantity===2&&split[1].quantity===1&&split[2].quantity===3,'manual split and merge');
+assert(new Set(split.flatMap(B.sourceIds)).size===5,'all source IDs preserved');
+assert(B.groupTopstep(rows,{overrides:[manual,{...manual,id:'m2',at:T+1,groups:null}]})[0].quantity===3,'reset to auto');
+assert(B.groupTopstep([...rows,row('f',1,25,100,110,1,'Combine')]).length===4,'account separation');
+assert(B.groupTopstep([...rows,row('f',1,25,100,110,1,'Main','Short')]).length===4,'direction separation');
+assert(B.groupTopstep(rows,{overrides:[{...manual,groups:[['a'],['b'],['c'],['d'],['e']]}]}).length===5,'split same timestamp');
+const sameTime=B.groupTopstep(rows,{overrides:[{...manual,groups:[['a','c'],['b','d'],['e']]}]});
+assert(sameTime.length===new Set(sameTime.map(t=>t.id)).size,'distinct same-time group IDs');
+const fill=(id,at,qty,expiry='2026-01-05',contract='SPXW 260105P07000000',price=qty>0?1.4:2.05,account='TEST')=>({id,broker:'IBKR',account,contract,option:{underlying:'SPXW',expiry,right:'P',strike:7000},side:qty>0?'BUY':'SELL',quantity:qty,price,at:T+at*1000,orderAt:T+at*1000,commission:-1.6,netCash:-qty*price*100-1.6,currency:'USD',asset:'OPT'});
+const fills=[fill('p1',0,1),fill('p2',330,-1)];
+const camp=B.ibCampaigns(fills,{confirmedFlatAtStart:false}).campaigns[0];
+assert(camp.status==='closed'&&!camp.uncertainStart&&Math.abs(camp.net-61.8)<1e-9,'previously unchecked expiry-day import');
+assert(camp.direction==='Short'&&camp.instrument==='0DTE','put direction and instrument');
+const swing=[fill('s1',0,1,'2026-01-06','SPXW 260106P07000000'),fill('s2',100,-1,'2026-01-06','SPXW 260106P07000000')];
+assert(B.ibCampaigns(swing).campaigns[0].uncertainStart,'non0DTE conservative');
+assert(B.ibCampaigns(swing,{confirmedFlatAtStart:f=>f.id==='s1'}).campaigns[0].status==='closed','non0DTE confirmed');
+assert(B.ibCampaigns([fills[0]]).campaigns[0].status==='open_or_missing_exit','missing exit retained');
+assert(B.ibCampaigns([fills[0],fill('cross',1,-2)]).campaigns[0].unresolved,'cross-zero retained unresolved');
+const pts=C.executionPoints({brokerMatch:{trade:first}},'NQ');
+assert(pts.filter(p=>p.entry).length===2&&pts.filter(p=>!p.entry).length===3,'replay individual entry and exit markers');
+const record={id:'test-journal',status:'live',calendarDate:'2026-01-05',recordedAt:T,fields:{account:'IBKR 0DTE',instrument:'0DTE',direction:'Short',label:'F'},notes:[]};
+assert(B.eligible({...camp,accountLabel:'IBKR 0DTE'},record),'IBKR campaign eligible for matching');
+assert(B.sequence([{...camp,accountLabel:'IBKR 0DTE'}],[record]).entries[0].status==='suggested','IBKR journal candidate visible');
+const more=[fill('p1',0,1),fill('p2',10,1),fill('p3',20,-1),fill('p4',30,-1)];
+const ibScope=B.ibkrScope(more[0]),ibOverride={scope:ibScope,id:'i1',at:T,groups:[['p1','p3'],['p2','p4']]};
+const ibSplit=B.ibCampaigns(more,{overrides:[ibOverride]}).campaigns;
+assert(B.ibCampaigns(more).campaigns.length===1&&ibSplit.length===2,'split closed IBKR position into complete fill sets');
+assert(ibSplit.every(t=>t.status==='closed'&&t.fills.length===2),'split campaigns fully balanced');
+assert(Math.abs(ibSplit.reduce((n,t)=>n+t.net,0)-more.reduce((n,f)=>n+f.netCash,0))<1e-9,'IBKR net conserved');
+assert(new Set(ibSplit.flatMap(B.sourceIds)).size===more.length,'IBKR fills conserved');
+const sequential=[fill('q1',0,1),fill('q2',10,-1),fill('q3',20,1),fill('q4',30,-1)];
+const merged=B.ibCampaigns(sequential,{overrides:[{scope:ibScope,id:'i2',at:T,groups:[sequential.map(f=>f.id)]}]}).campaigns;
+assert(merged.length===1&&merged[0].entryQuantity===2&&merged[0].exitQuantity===2&&merged[0].fills.length===4,'merge closed same-direction IBKR trades');
+let failed=0;
+for(const bad of [[['p1'],['p2','p3','p4']],[['p1','p3'],['p1','p4']],[['p1','p2','p3']]])try{B.validateIBKRGrouping(more,bad);}catch{failed++;}
+assert(failed===3,'reject unbalanced, duplicate or missing fill partitions');
+const reverse=[fill('r1',0,1),fill('r2',10,-1),fill('r3',20,-1),fill('r4',30,1)];
+let invalidDirection=false;try{B.validateIBKRGrouping(reverse,[reverse.map(f=>f.id)]);}catch{invalidDirection=true;}
+assert(invalidDirection,'reject mixing opposite directions');
+let invalidAccount=false;try{B.validateIBKRGrouping([fill('x',0,1),fill('y',10,-1,'2026-01-05','SPXW 260105P07000000',2.05,'OTHER')],[['x','y']]);}catch{invalidAccount=true;}
+assert(invalidAccount,'reject mixing IBKR source accounts');
+const resetIB=B.ibCampaigns(more,{overrides:[ibOverride,{...ibOverride,id:'reset',at:T+1,groups:null}]}).campaigns;
+assert(resetIB.length===1,'IBKR reset to automatic');
+const incomplete=B.ibCampaigns([...more,fill('p5',40,1)],{overrides:[ibOverride]});
+assert(incomplete.campaigns.some(t=>t.status==='open_or_missing_exit')&&incomplete.issues.length>0,'incomplete extension does not hide unresolved fill');
+const extended=B.ibCampaigns([...more,fill('p5',40,1),fill('p6',50,-1)],{overrides:[ibOverride]}).campaigns;
+assert(extended.length===3&&new Set(extended.flatMap(B.sourceIds)).size===6,'new closed fills preserved outside saved groups');
+const oldLink={...record,id:'old',brokerMatch:{sourceIds:more.map(f=>f.id),trade:B.ibCampaigns(more).campaigns[0]}};
+assert(B.sequence(ibSplit.map(t=>({...t,accountLabel:'IBKR 0DTE'})),[oldLink]).entries.every(e=>e.status==='conflict'),'stale split mapping remains explicit conflict');
+console.log(count+' reconciliation assertions passed');

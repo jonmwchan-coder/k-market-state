@@ -10,7 +10,51 @@ function topstep(text,account,stats=null){if(!account?.trim())throw Error('Choos
 function optionInfo(s){const m=s.match(/^([A-Z0-9.]+)\s+(\d{6})([CP])(\d{8})$/);return m?{underlying:m[1],expiry:'20'+m[2].slice(0,2)+'-'+m[2].slice(2,4)+'-'+m[2].slice(4,6),right:m[3],strike:Number(m[4])/1000}:null;}
 function ibkr(text,zone){const required=['ClientAccountID','Symbol','Buy/Sell','Quantity','Price','Amount','Commission','NetCash','TradeDate','CurrencyPrimary','AssetClass','OrderTime','Date/Time'];const rows=getRows(text,required),count=new Map();return rows.map(r=>{const at=ibTime(r['Date/Time'],zone),orderAt=ibTime(r.OrderTime,zone),qty=finite(r.Quantity,'quantity'),price=finite(r.Price,'price'),commission=finite(r.Commission,'commission'),netCash=finite(r.NetCash,'net cash'),side=r['Buy/Sell'];if(!r.ClientAccountID||!r.Symbol||!qty||!['BUY','SELL'].includes(side)||((qty>0)!==(side==='BUY')))throw Error('Invalid IBKR fill');const symbol=r.Symbol.replace(/\s+/g,' ');const signature=JSON.stringify([r.ClientAccountID,symbol,side,qty,price,at,orderAt,commission,netCash,r.Amount,r.CurrencyPrimary,r.AssetClass,r.Exchange||'',r.OrderType||'']);const occurrence=(count.get(signature)||0)+1;count.set(signature,occurrence);return {id:'ibkr|'+signature+'|'+occurrence,broker:'IBKR',account:r.ClientAccountID,contract:symbol,option:optionInfo(symbol),side,quantity:qty,price,at,orderAt,commission,netCash,currency:r.CurrencyPrimary,asset:r.AssetClass,source:r,occurrence};}).sort((a,b)=>a.at-b.at||a.orderAt-b.orderAt);}
 function is0DTEFill(f){return !!f?.option&&f.option.expiry===C.etDate(f.at);}
-function ibCampaigns(fills,{confirmedFlatAtStart=false}={}){const result=[],issues=[],groups=new Map();for(const f of fills){const key=JSON.stringify([f.account,f.contract,f.currency]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(f);}for(const list of groups.values()){list.sort((a,b)=>a.at-b.at||a.orderAt-b.orderAt);const flat=list.every(is0DTEFill)||(typeof confirmedFlatAtStart==='function'?confirmedFlatAtStart(list[0]):confirmedFlatAtStart);let pos=0,active=null,uncertain=!flat;for(const f of list){if(!active){active={id:'campaign|'+f.id,broker:'IBKR',account:f.account,contract:f.contract,option:f.option,instrument:f.option?(f.option.expiry===C.etDate(f.at)?'0DTE':'Options'):f.asset,entryAt:f.at,exitAt:null,entryPrice:null,exitPrice:null,direction:f.option?(f.quantity>0?(f.option.right==='C'?'Long':'Short'):(f.option.right==='C'?'Short':'Long')):(f.quantity>0?'Long':'Short'),fills:[],entryQuantity:0,exitQuantity:0,entryValue:0,exitValue:0,netCash:0,commission:0,uncertainStart:uncertain,currency:f.currency};}if(pos!==0&&Math.sign(pos)!==Math.sign(f.quantity)&&Math.abs(f.quantity)>Math.abs(pos)){issues.push({contract:f.contract,fillId:f.id,reason:'Cross-zero reversal requires explicit allocation; not inferred'});active.unresolved=true;active.fills.push(f);result.push(active);active=null;pos=0;uncertain=true;continue;}const opening=pos===0||Math.sign(pos)===Math.sign(f.quantity);const n=Math.abs(f.quantity);active.fills.push(f);active.netCash+=f.netCash;active.commission+=f.commission;if(opening){active.entryQuantity+=n;active.entryValue+=n*f.price;}else{active.exitQuantity+=n;active.exitValue+=n*f.price;active.exitAt=f.at;}pos+=f.quantity;active.entryPrice=active.entryValue/active.entryQuantity;active.exitPrice=active.exitQuantity?active.exitValue/active.exitQuantity:null;if(!pos){active.status=active.uncertainStart?'closed_candidate_start_unverified':'closed';active.net=active.uncertainStart?null:active.netCash;result.push(active);active=null;uncertain=false;}}if(active){active.status='open_or_missing_exit';active.remaining=pos;active.net=null;result.push(active);}}return {campaigns:result.sort((a,b)=>a.entryAt-b.entryAt),issues};}
+function buildIBCampaigns(fills,{confirmedFlatAtStart=false}={}){const result=[],issues=[],groups=new Map();for(const f of fills){const key=JSON.stringify([f.account,f.contract,f.currency]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(f);}for(const list of groups.values()){list.sort((a,b)=>a.at-b.at||a.orderAt-b.orderAt);const flat=list.every(is0DTEFill)||(typeof confirmedFlatAtStart==='function'?confirmedFlatAtStart(list[0]):confirmedFlatAtStart);let pos=0,active=null,uncertain=!flat;for(const f of list){if(!active){active={id:'campaign|'+f.id,broker:'IBKR',account:f.account,contract:f.contract,option:f.option,instrument:f.option?(f.option.expiry===C.etDate(f.at)?'0DTE':'Options'):f.asset,entryAt:f.at,exitAt:null,entryPrice:null,exitPrice:null,direction:f.option?(f.quantity>0?(f.option.right==='C'?'Long':'Short'):(f.option.right==='C'?'Short':'Long')):(f.quantity>0?'Long':'Short'),fills:[],entryQuantity:0,exitQuantity:0,entryValue:0,exitValue:0,netCash:0,commission:0,uncertainStart:uncertain,currency:f.currency};}if(pos!==0&&Math.sign(pos)!==Math.sign(f.quantity)&&Math.abs(f.quantity)>Math.abs(pos)){issues.push({contract:f.contract,fillId:f.id,reason:'Cross-zero reversal requires explicit allocation; not inferred'});active.unresolved=true;active.fills.push(f);result.push(active);active=null;pos=0;uncertain=true;continue;}const opening=pos===0||Math.sign(pos)===Math.sign(f.quantity);const n=Math.abs(f.quantity);active.fills.push(f);active.netCash+=f.netCash;active.commission+=f.commission;if(opening){active.entryQuantity+=n;active.entryValue+=n*f.price;}else{active.exitQuantity+=n;active.exitValue+=n*f.price;active.exitAt=f.at;}pos+=f.quantity;active.entryPrice=active.entryValue/active.entryQuantity;active.exitPrice=active.exitQuantity?active.exitValue/active.exitQuantity:null;if(!pos){active.status=active.uncertainStart?'closed_candidate_start_unverified':'closed';active.net=active.uncertainStart?null:active.netCash;result.push(active);active=null;uncertain=false;}}if(active){active.status='open_or_missing_exit';active.remaining=pos;active.net=null;result.push(active);}}return {campaigns:result.sort((a,b)=>a.entryAt-b.entryAt),issues};}
+
+// Manual 0DTE grouping operates on complete, whole source fills only. Never invent a
+// fractional allocation, mix accounts/contracts/directions within a group, or hide cash flows.
+function ibkrScope(f){return JSON.stringify(['IBKR',f.account,f.contract,f.currency,C.etDate(f.at)]);}
+function fillOrder(a,b){return a.at-b.at||a.orderAt-b.orderAt;}
+function validateIBKRGrouping(fills,groups){
+ if(!fills.length||!fills.every(f=>is0DTEFill(f)&&ibkrScope(f)===ibkrScope(fills[0])))throw Error('Manual IBKR grouping requires one full-day 0DTE contract and source account.');
+ const byId=new Map(fills.map(f=>[f.id,f]));
+ if(!Array.isArray(groups)||!groups.every(g=>Array.isArray(g)&&g.length))throw Error('Choose non-empty groups.');
+ const flat=groups.flat();
+ if(flat.length!==fills.length||new Set(flat).size!==fills.length||!flat.every(id=>byId.has(id)))throw Error('Every source fill must appear in exactly one group.');
+ return groups.map(group=>{
+  const list=group.map(id=>byId.get(id)).sort(fillOrder),built=buildIBCampaigns(list,{confirmedFlatAtStart:true}),parts=built.campaigns;
+  if(built.issues.length||!parts.length||parts.some(t=>t.status!=='closed'||t.uncertainStart||t.unresolved))throw Error('Each IBKR group must start and finish flat without crossing through zero on a fill. Choose complete entry/exit fills.');
+  if(parts.some(t=>t.direction!==parts[0].direction))throw Error('An IBKR group cannot combine opposite trade directions.');
+  const first=parts[0],sum=k=>parts.reduce((n,t)=>n+t[k],0),entryQuantity=sum('entryQuantity'),exitQuantity=sum('exitQuantity'),entryValue=sum('entryValue'),exitValue=sum('exitValue'),netCash=sum('netCash');
+  return {...first,entryQuantity,exitQuantity,entryValue,exitValue,entryPrice:entryValue/entryQuantity,exitPrice:exitValue/exitQuantity,exitAt:Math.max(...parts.map(t=>t.exitAt)),fills:list,netCash,net:netCash,commission:sum('commission')};
+ }).sort((a,b)=>a.entryAt-b.entryAt||a.id.localeCompare(b.id));
+}
+function ibCampaigns(fills,options={}){
+ const base=buildIBCampaigns(fills,options),overrides=options.overrides||[],contracts=new Map(),replaced=new Set(),result=[],issues=base.issues.slice();
+ for(const f of fills){const key=JSON.stringify([f.account,f.contract,f.currency]);if(!contracts.has(key))contracts.set(key,[]);contracts.get(key).push(f);}
+ for(const list of contracts.values()){
+  if(!list.length||!list.every(is0DTEFill))continue;
+  const scope=ibkrScope(list[0]),ids=new Set(list.map(f=>f.id)),original=base.campaigns.filter(t=>t.fills?.some(f=>ids.has(f.id)));
+  const last=overrides.filter(e=>e?.scope===scope).slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id))).at(-1);
+  if(!original.length||original.some(t=>t.status!=='closed'||t.uncertainStart||t.unresolved)){
+   if(Array.isArray(last?.groups))issues.push({contract:list[0].contract,reason:'Saved grouping is inactive until all source fills form resolved closed 0DTE campaigns.'});
+   continue;
+  }
+  let selected=original;
+  if(Array.isArray(last?.groups)){
+   try{
+    const prior=last.groups.flat(),remaining=list.filter(f=>!prior.includes(f.id)),extra=buildIBCampaigns(remaining,{confirmedFlatAtStart:true});
+    if(extra.issues.length||extra.campaigns.some(t=>t.status!=='closed'||t.unresolved))throw Error('Additional fills are not yet a complete closed group.');
+    selected=validateIBKRGrouping(list,[...last.groups,...extra.campaigns.map(t=>t.fills.map(f=>f.id))]);
+   }catch(e){issues.push({contract:list[0].contract,reason:'Saved IBKR grouping not applied: '+e.message});}
+  }
+  original.forEach(t=>replaced.add(t.id));
+  for(const t of selected)result.push({...t,groupingScope:scope,sourceRows:t.fills.map(f=>({id:f.id,sourceIds:[f.id],at:f.at,side:f.side,quantity:Math.abs(f.quantity),price:f.price,netCash:f.netCash}))});
+ }
+ return {campaigns:[...base.campaigns.filter(t=>!replaced.has(t.id)),...result].sort((a,b)=>a.entryAt-b.entryAt||a.id.localeCompare(b.id)),issues};
+}
+
 // Campaign grouping uses broker-paired entry/exit rows, not an invented fill allocation.
 // Touching intervals are separate (flat/re-entry at the same second is ambiguous).
 function topstepScope(t){return JSON.stringify([C.accountKey(t.accountLabel||t.account),t.contract,t.direction,C.etDate(t.entryAt)]);}
@@ -207,7 +251,7 @@ function partitionBrokerImport(imports,broker,account,items){
  }
  return {added,duplicates,conflicts,scanned:items.length};
 }
-return {topstep,ibkr,is0DTEFill,ibCampaigns,topstepScope,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
+return {topstep,ibkr,is0DTEFill,ibCampaigns,ibkrScope,validateIBKRGrouping,topstepScope,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
 }
 const core=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeBroker(core);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabBroker=api;

@@ -1,6 +1,6 @@
 /* Trade Lab beta: static assets only. Never cache authentication or database responses. */
-const CACHE='market-state-trade-lab-28-0-reconciliation';
-const ASSETS=['./','./index.html','./manifest.webmanifest?v=27-9','./mountain-v27-9-180.png','./mountain-v27-9-192.png','./mountain-v27-9-512.png','./mountain-v27-9.svg','./trade-lab-core.js?v=28-0-reconciliation','./trade-lab-broker.js?v=28-0-reconciliation','./trade-lab-cloud.js?v=27-6-timestamped-trade-notes','./trade-lab-review.js?v=27-8-inputs-startup-v7','./trade-lab-history-storage.js?v=27-6-timestamped-trade-notes','./trade-lab-plan.js?v=27-8-inputs-startup-v7','./trade-lab.js?v=28-0-reconciliation','./trade-lab-dictation.js?v=27-6-timestamped-trade-notes'];
+const CACHE='market-state-trade-lab-28-0-reconciliation-2';
+const ASSETS=['./','./index.html','./manifest.webmanifest?v=27-9','./mountain-v27-9-180.png','./mountain-v27-9-192.png','./mountain-v27-9-512.png','./mountain-v27-9.svg','./trade-lab-core.js?v=28-0-reconciliation','./trade-lab-broker.js?v=28-0-reconciliation-2','./trade-lab-cloud.js?v=27-6-timestamped-trade-notes','./trade-lab-review.js?v=27-8-inputs-startup-v7','./trade-lab-history-storage.js?v=27-6-timestamped-trade-notes','./trade-lab-plan.js?v=27-8-inputs-startup-v7','./trade-lab.js?v=28-0-reconciliation-2','./trade-lab-dictation.js?v=27-6-timestamped-trade-notes'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key.startsWith('market-state-')).map(key=>caches.delete(key)))));self.clients.claim();});
 self.addEventListener('fetch',event=>{
