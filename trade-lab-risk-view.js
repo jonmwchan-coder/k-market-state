@@ -11,7 +11,7 @@ function mount(h){
    const r=c.current(),pending=c.pending(h.account());
    box.replaceChildren(make('strong','Daily risk - Swing Risk Desk'));
    if(!h.account()||!B.isFreshRisk(r)||pending){
-    box.append(make('p',pending?'Entry acknowledgement pending. Capacity unverified.':c.loading?'Checking linked daily risk...':c.error||'Risk Desk not connected.'));
+    box.append(make('p',pending?'Entry or broker acknowledgement pending. Capacity unverified.':c.loading?'Checking linked daily risk...':c.error||'Risk Desk not connected.'));
     box.style.color='#facc15';
    }else{
     const blocked=r.locked||r.unresolvedReceipts||r.syncStatus!=='confirmed';
