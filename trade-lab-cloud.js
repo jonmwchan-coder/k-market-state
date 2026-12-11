@@ -182,5 +182,19 @@ async function backupToken(){
  return data.session.access_token;
 }
 function restoreCloudEvents(rows){return mergeEvents({schema:'dk-trade-lab-v1',records:[],states:[],levels:[]},rows);}
-window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken,syncForBackup,backupToken,restoreCloudEvents};
+// Upload an already-saved immutable entry independently of candle sync.
+async function syncRiskDeskRecord(recordId){
+ const user=sessionUser;if(!client||!user||!api)throw Error('Sign in to sync the confirmed trade.');
+ requireOwner(user);
+ const rec=api.get().records.find(x=>x.id===recordId);
+ if(!rec?.riskDeskEntry||rec.riskDeskEntry.recordId!==recordId)throw Error('Saved confirmed execution unavailable.');
+ const event_id='record-'+await digest(rec);
+ requireOwner(user);
+ const row={user_id:user,event_id,kind:'record',captured_at:new Date(rec.recordedAt).toISOString(),payload:rec};
+ const {error}=await client.from('trade_lab_events').upsert([row],{onConflict:'user_id,event_id',ignoreDuplicates:true});
+ if(error)throw error;requireOwner(user);
+ const index=remoteIndices.get('trade_lab_events');if(index?.user===user)index.ids.add(event_id);
+ return true;
+}
+window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken,syncForBackup,backupToken,restoreCloudEvents,syncRiskDeskRecord};
 })();
