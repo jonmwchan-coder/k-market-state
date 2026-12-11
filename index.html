@@ -777,12 +777,19 @@
       position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh;
       z-index: 2147483647; display: grid; place-items: center; overflow: hidden;
       isolation: isolate; background: #050b12; opacity: 1;
-      transition: opacity 320ms ease-out, visibility 320ms;
+      transition: opacity 320ms ease-out, visibility 0s linear 320ms;
       color: #e5f9f6; text-align: center;
     }
     #marketStateStartup.is-leaving { opacity: 0; visibility: hidden; pointer-events: none; }
     #marketStateStartup video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; background: #050b12; }
-    #marketStateStartup .startup-fallback { position: absolute; inset: 0; display: none; place-content: center; gap: 12px; background: #050b12; }
+    /* Keep the native mobile video surface covered until its opening frame is ready. */
+    #marketStateStartup .startup-curtain { position: absolute; inset: 0; z-index: 1; background: #050b12; }
+    #marketStateStartup .startup-curtain canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; visibility: hidden; }
+    #marketStateStartup .startup-curtain.has-frame canvas { visibility: visible; }
+    #marketStateStartup.is-video-ready .startup-curtain { visibility: hidden; }
+    #marketStateStartup.is-video-ready .startup-curtain canvas { visibility: hidden; }
+    #marketStateStartup.is-static .startup-curtain { display: none; }
+    #marketStateStartup .startup-fallback { position: absolute; inset: 0; z-index: 1; display: none; place-content: center; gap: 12px; background: #050b12; }
     #marketStateStartup.is-static .startup-fallback { display: grid; }
     #marketStateStartup.is-static video { display: none; }
     #marketStateStartup .startup-wordmark { color: #dcf5f2; font: 650 clamp(17px,4vw,28px)/1.4 system-ui,sans-serif; letter-spacing: .18em; }
@@ -791,7 +798,7 @@
     #marketStateStartup .startup-skip:focus-visible { outline: 2px solid #70e5d1; outline-offset: 3px; }
     @media(prefers-reduced-motion: reduce) {
       #marketStateStartup { transition: none; }
-      #marketStateStartup video { display: none; }
+      #marketStateStartup video, #marketStateStartup .startup-curtain { display: none; }
       #marketStateStartup .startup-fallback { display: grid; }
     }
   </style>
@@ -801,6 +808,7 @@
 <body>
   <section id="marketStateStartup" aria-label="Market State startup">
     <video id="marketStateStartupVideo" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+    <div class="startup-curtain" aria-hidden="true"><canvas></canvas></div>
     <div class="startup-fallback" aria-hidden="true">
       <svg viewBox="0 0 120 48" width="108" height="44" style="justify-self:center" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M8 40L32 8L55 28L76 12V40" stroke="#def5f1" stroke-width="5" stroke-linejoin="round"/>
@@ -815,56 +823,213 @@
       'use strict';
       const splash = document.getElementById('marketStateStartup');
       const video = document.getElementById('marketStateStartupVideo');
+      const curtain = splash.querySelector('.startup-curtain');
+      const canvas = curtain.querySelector('canvas');
       const skip = splash.querySelector('.startup-skip');
       const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let ready = false, settled = false, closed = false, startDeadline = 0, hardDeadline = 0;
+      const hasFrameAPI = typeof video.requestVideoFrameCallback === 'function';
+      const afterPaint = fn => requestAnimationFrame(() => requestAnimationFrame(fn));
+      const MAX_FIRST_FRAME = 0.18;
+      let ready = false, settled = false, closed = false;
+      let primed = false, warming = false, painted = false, confirmed = false;
+      let playRequested = false, playingSeen = false, revealed = false, retried = false;
+      let generation = 0, frameId = null, hasSnapshot = false;
+      let startDeadline = 0, hardDeadline = 0, warmTimer = 0, poll = 0, presentationDeadline = 0;
+      const live = run => !closed && !settled && generation === run;
+
+      function cancelFrame() {
+        if (frameId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+          video.cancelVideoFrameCallback(frameId);
+        }
+        frameId = null;
+      }
+      function stopPreparation() {
+        generation++;
+        clearTimeout(startDeadline); clearTimeout(warmTimer); clearTimeout(presentationDeadline);
+        clearInterval(poll); cancelFrame();
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
       function leave(force = false) {
         if (closed || (!force && (!ready || !settled))) return;
         closed = true;
-        clearTimeout(startDeadline); clearTimeout(hardDeadline);
+        stopPreparation(); clearTimeout(hardDeadline);
         window.removeEventListener('marketstate:layout-ready', markReady);
         window.removeEventListener('pageshow', restored);
         video.pause();
         splash.classList.add('is-leaving');
+        // Keep the video source attached until the overlay has fully faded.
         setTimeout(() => { video.removeAttribute('src'); video.load(); splash.remove(); }, reduced ? 0 : 350);
       }
       function markReady() {
-        // Allow the dynamically inserted responsive layout to paint before revealing it.
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          ready = true;
-          leave();
-        }));
+        afterPaint(() => { if (!closed) { ready = true; leave(); } });
       }
       function useFallback() {
         if (closed || settled) return;
-        clearTimeout(startDeadline);
-        video.pause();
-        splash.classList.add('is-static');
-        settled = true;
+        settled = true; stopPreparation(); video.pause();
+        // Do not flash a different logo immediately before revealing a ready dashboard.
+        if (!ready || reduced) splash.classList.add('is-static');
         leave();
       }
       function restored(e) { if (e.persisted) leave(true); }
+
+      function snapshotFirstFrame() {
+        if (hasSnapshot || video.readyState < 2 || video.currentTime > 0.02 ||
+            !video.videoWidth || !video.videoHeight) return;
+        try {
+          // Use the real opening frame, not an unrelated poster. Limit mobile canvas memory.
+          canvas.width = Math.min(video.videoWidth, 960);
+          canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
+          const ctx = canvas.getContext('2d', { alpha: false });
+          if (!ctx) return;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          hasSnapshot = true;
+          curtain.classList.add('has-frame');
+        } catch (_) { /* Keep the solid curtain until a video frame is confirmed. */ }
+      }
+      function startupVisible() {
+        if (revealed && playingSeen) {
+          clearTimeout(startDeadline); clearTimeout(warmTimer); clearTimeout(presentationDeadline);
+          clearInterval(poll);
+        }
+      }
+      function reveal() {
+        if (closed || settled || revealed) return;
+        revealed = true;
+        splash.classList.add('is-video-ready');
+        clearTimeout(presentationDeadline);
+        startupVisible();
+      }
+      function confirmFrame(run, mediaTime) {
+        if (!live(run) || revealed) return;
+        if (mediaTime > MAX_FIRST_FRAME || (playRequested && video.currentTime > MAX_FIRST_FRAME + 0.06)) {
+          retryFromZero(run);
+          return;
+        }
+        confirmed = true;
+        if (painted) reveal();
+      }
+      function retryFromZero(run) {
+        if (!live(run) || revealed) return;
+        if (retried) { useFallback(); return; }
+        retried = true;
+        generation++; cancelFrame(); clearTimeout(presentationDeadline);
+        primed = false; painted = false; confirmed = false; playRequested = false; playingSeen = false;
+        video.pause();
+        try { video.currentTime = 0; }
+        catch (_) { useFallback(); return; }
+        maybePrime();
+      }
+      function startPlayback(run) {
+        if (!live(run) || playRequested || document.visibilityState === 'hidden') return;
+        playRequested = true;
+        try {
+          const attempt = video.play();
+          if (attempt && attempt.catch) attempt.catch(() => { if (live(run)) useFallback(); });
+        } catch (_) { if (live(run)) useFallback(); }
+      }
+      function maybePrime() {
+        if (closed || settled || primed || video.seeking || document.visibilityState === 'hidden') return;
+        snapshotFirstFrame();
+        if (video.readyState < 3) return;
+        clearTimeout(warmTimer);
+        if (warming) {
+          warming = false;
+          video.pause();
+          // Some mobile browsers need play() to activate preload. Rewind while still covered.
+          if (video.currentTime > 0.001) {
+            try { video.currentTime = 0; } catch (_) { useFallback(); return; }
+            if (video.seeking) return;
+          }
+          snapshotFirstFrame();
+        }
+        if (video.seeking || video.readyState < 3) return;
+        primed = true;
+        const run = ++generation;
+        if (hasFrameAPI) {
+          frameId = video.requestVideoFrameCallback((_, meta) => {
+            if (!live(run)) return;
+            frameId = null;
+            confirmFrame(run, meta.mediaTime);
+          });
+        }
+        // Give the covered, paused opening frame time to paint before starting the clock.
+        afterPaint(() => {
+          if (!live(run)) return;
+          painted = true;
+          if (confirmed) {
+            reveal();
+            afterPaint(() => startPlayback(run));
+          } else {
+            startPlayback(run);
+          }
+        });
+      }
+      function onPlaying() {
+        if (closed || settled) return;
+        if (warming) { maybePrime(); return; }
+        if (!primed || !playRequested) return;
+        playingSeen = true;
+        if (revealed) { startupVisible(); return; }
+        const run = generation;
+        if (!hasFrameAPI) {
+          // Compatibility path for older browsers without a compositor callback.
+          afterPaint(() => { if (live(run)) confirmFrame(run, video.currentTime); });
+        } else {
+          // Do not uncover a late or unconfirmed native video surface.
+          clearTimeout(presentationDeadline);
+          presentationDeadline = setTimeout(() => { if (live(run) && !revealed) retryFromZero(run); }, 500);
+        }
+      }
+      function onVisibility() {
+        if (document.visibilityState === 'hidden' || closed || settled) return;
+        if (primed && painted && !playRequested) startPlayback(generation);
+        else maybePrime();
+      }
+      function warmDecoder() {
+        if (closed || settled || primed || warming || document.visibilityState === 'hidden') return;
+        if (video.readyState >= 3) { maybePrime(); return; }
+        warming = true;
+        try {
+          const attempt = video.play();
+          if (attempt && attempt.catch) attempt.catch(err => {
+            if (!closed && !settled && warming && (!err || err.name !== 'AbortError')) useFallback();
+          });
+        } catch (_) { useFallback(); }
+      }
+
       window.addEventListener('marketstate:layout-ready', markReady, {once:true});
       if (window.__marketStateLayoutReady) markReady();
       window.addEventListener('pageshow', restored);
       skip.addEventListener('click', () => {
         if (closed) return;
-        useFallback();
+        if (!settled) {
+          settled = true; stopPreparation(); video.pause();
+          if (!ready && !revealed && !hasSnapshot) splash.classList.add('is-static');
+        }
         skip.hidden = true;
         leave();
       });
-      hardDeadline = setTimeout(() => leave(true), 8000);
+      hardDeadline = setTimeout(() => leave(true), 11000);
       if (reduced) { useFallback(); return; }
       video.defaultMuted = true;
       video.muted = true;
       video.playsInline = true;
-      video.addEventListener('playing', () => clearTimeout(startDeadline), {once:true});
-      video.addEventListener('ended', () => { settled = true; leave(); }, {once:true});
+      video.addEventListener('loadeddata', maybePrime);
+      video.addEventListener('canplay', maybePrime);
+      video.addEventListener('seeked', maybePrime);
+      video.addEventListener('playing', onPlaying);
+      video.addEventListener('ended', () => {
+        if (!revealed) { useFallback(); return; }
+        settled = true; stopPreparation(); leave();
+      }, {once:true});
       video.addEventListener('error', useFallback, {once:true});
-      startDeadline = setTimeout(useFallback, 2000);
+      document.addEventListener('visibilitychange', onVisibility);
+      startDeadline = setTimeout(useFallback, 4000);
+      warmTimer = setTimeout(warmDecoder, 750);
+      poll = setInterval(maybePrime, 100);
       video.src = './market-state-opening-v7.mp4';
-      try { const attempt = video.play(); if (attempt && attempt.catch) attempt.catch(useFallback); }
-      catch (_) { useFallback(); }
+      video.load();
+      maybePrime();
     })();
   </script>
 
