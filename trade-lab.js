@@ -493,9 +493,10 @@ const accountRiskStatus=el('div',undefined,'dk-wide dk-record');accountRiskStatu
   if(!historical&&capture.value&&ok&&choose)localStorage.setItem(accountMemoryKey(mode),capture.value);
  }
 if(window.DKRiskBridgeView)riskUI=window.DKRiskBridgeView.mount({
- enabled:()=>!ACCOUNT_PREVIEW_ONLY,owner:()=>localStorage.getItem('dk-trade-lab-owner-v1'),records:()=>store.records,
+ enabled:()=>!ACCOUNT_PREVIEW_ONLY,owner:()=>localStorage.getItem('dk-trade-lab-owner-v1'),records:()=>store.records,imports:()=>store.brokerImports||[],
  account:()=>$('dkCaptureAccount').value,instrument:()=>form.elements.namedItem('instrument').value,statusBox:accountRiskStatus,paint:()=>planUI.paint(),
  onReceipt:(r,response)=>showCaptureReceipt(response.status==='accepted'?'Trade received by Risk Desk':'Trade retained - Risk Desk review',response.warnings?.join(' / ')||response.receipt?.reason||'Original journal record preserved.',response.status==='accepted'?'success':'warning'),
+ onImport:(imp,report)=>tell('dkBrokerStatus',report.status==='verified'?'Risk Desk reconciliation verified - '+report.matched+' matched, '+report.added+' added, '+report.duplicates+' duplicate executions skipped.':'Risk Desk review required - '+report.pending+' pending. Original export retained.'),
  onError:(r,e)=>showCaptureReceipt('Trade saved - Risk Desk not confirmed',e.message+' / retry the same record.','warning')
  });
  function accounts(){return C.typedTradingAccounts(store.accounts||[],store.brokerImports||[]);}
@@ -1743,10 +1744,22 @@ async function saveBrokerCSV(file,broker,account,{eastern=false,flatAtStart=fals
  const before=store.brokerImports||[],result=B.partitionBrokerImport(before,broker,account,items);
  const audit={rows:items.length+stats.duplicates,newRows:result.added.length,duplicateRows:result.duplicates+stats.duplicates,conflictRows:result.conflicts.length,conflicts:result.conflicts};
  const newDates=[...new Set(result.added.map(x=>C.etDate(x.entryAt||x.at)))].sort();
- if(!result.added.length)return {status:audit.conflictRows?'conflict':'duplicate',days,newDates,...audit};
+ let bridgeExport=null;
+ if(!ACCOUNT_PREVIEW_ONLY&&broker==='IBKR'&&items.every(B.is0DTEFill)&&accounts().some(a=>a.key===account&&a.accountType==='Options')&&!audit.conflictRows){
+  if(text.length>900000)throw Error('Export exceeds linked reconciliation size limit. Import separately by session.');
+  const exportId='risk-bridge-import-'+await shaText(JSON.stringify([account,text]));
+  bridgeExport=before.find(x=>x.id===exportId)||{id:exportId,broker:'IBKR',accountLabel:account,filename:'IBKR full-day ET export for Risk Desk',recordedAt:Math.max(...items.map(x=>x.at)),flatAtStart:true,calendarDates:days,newCalendarDates:[],items:[],riskDeskExport:{etConfirmed:true,fullDay:true,rawCsv:text}};
+ }
+ const extras=bridgeExport&&!before.some(x=>x.id===bridgeExport.id)?[bridgeExport]:[];
+ if(!result.added.length){
+  if(extras.length&&!persist({...store,brokerImports:[...before,...extras]}))throw Error('Could not save linked broker export.');
+  if(bridgeExport)void riskUI?.reconcile(bridgeExport,{force:true});
+  return {status:audit.conflictRows?'conflict':'duplicate',days,newDates,...audit};
+ }
  if(before.some(x=>x.id===id))throw Error('Import identity already exists; original imports retained. Inspect reconciliation before retrying.');
  const imp={id,broker,accountLabel:account,filename:file.name,recordedAt:Date.now(),flatAtStart:broker==='IBKR'&&(flatAtStart||items.every(B.is0DTEFill)),calendarDates:days,newCalendarDates:newDates,items:result.added,importAudit:audit};
- if(!persist({...store,brokerImports:[...before,imp]}))throw Error('Could not save broker import.');
+ if(!persist({...store,brokerImports:[...before,imp,...extras]}))throw Error('Could not save broker import.');
+ if(bridgeExport)void riskUI?.reconcile(bridgeExport,{force:true});
  return {status:'saved',days,newDates,...audit};
 }
 function importResultText(result,kind){
@@ -1899,7 +1912,7 @@ function refreshBroker(){try{
  else if(mappingState.token!==ctx.token)mappingState.stale=true;
  $('dkBrokerSummary').textContent=ctx.trades.length+' broker trades for '+ctx.day+' · '+(store.brokerImports||[]).filter(x=>!x.groupingEvent).length+' saved CSV imports · '+ctx.trades.filter(t=>!t.uncertainStart&&!t.unresolved&&Number.isFinite(t.exitAt)&&t.status!=='open_or_missing_exit').length+' closed / matchable'+(ctx.sequence.excluded.length?' · '+ctx.sequence.excluded.length+' excluded (review starting position or allocation)':'');
  $('dkBrokerIssues').textContent=brokerIssues.join('\n');
- $('dkSavedImports').replaceChildren(...(store.brokerImports||[]).filter(x=>!x.groupingEvent).slice().sort((a,b)=>b.recordedAt-a.recordedAt).map(imp=>{const card=el('article',undefined,'dk-record'),open=el('button','Open date'),dates=(imp.calendarDates||[]).slice().sort();open.disabled=!dates.length;open.onclick=()=>{switchJournalDay(dates.at(-1));refreshBroker();};card.append(el('strong',imp.filename||'Saved CSV'),el('p',C.accountLabel(imp.accountLabel||imp.broker)+' · '+dates.join(', ')+' · '+(imp.items||[]).length+' source rows','dk-muted'),open);return card;}));
+ $('dkSavedImports').replaceChildren(...(store.brokerImports||[]).filter(x=>!x.groupingEvent&&!x.riskDeskExport).slice().sort((a,b)=>b.recordedAt-a.recordedAt).map(imp=>{const card=el('article',undefined,'dk-record'),open=el('button','Open date'),dates=(imp.calendarDates||[]).slice().sort();open.disabled=!dates.length;open.onclick=()=>{switchJournalDay(dates.at(-1));refreshBroker();};card.append(el('strong',imp.filename||'Saved CSV'),el('p',C.accountLabel(imp.accountLabel||imp.broker)+' · '+dates.join(', ')+' · '+(imp.items||[]).length+' source rows','dk-muted'),open);return card;}));
  renderMapping();renderGrouping(ctx);
  }catch(e){tell('dkBrokerStatus',e.message||String(e));}}
 
