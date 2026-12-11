@@ -2,6 +2,20 @@
 (function(root){
 'use strict';
 const prices=['plannedEntry','structuralInvalidationPrice','tp1','tp2'];
+const optionFields=['plannedPremiumEntry','stressedStopPct'];
+const recentTickerKey='dk-order-entry-recent-tickers-v1';
+const normalizedTicker=v=>{const s=String(v||'').trim().toUpperCase();return /^[A-Z][A-Z0-9.-]{0,14}$/.test(s)?s:'';};
+function recentTickerList(v){return Array.isArray(v)?[...new Set(v.map(normalizedTicker).filter(Boolean))].slice(0,50):['SPX','QQQ','NQ'];}
+function chooseRecentTicker(list,v){const t=normalizedTicker(v);return t?[t,...recentTickerList(list).filter(x=>x!==t)].slice(0,50):recentTickerList(list);}
+function validPlanNumber(raw,spec={}){
+ const v=String(raw??'').trim();if(!v)return true;
+ if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(v)||num(v)===null)return false;
+ if(spec.maxInteger&&v.split('.')[0].length>spec.maxInteger)return false;
+ if(spec.decimals!==undefined&&(v.split('.')[1]||'').length>spec.decimals)return false;
+ return spec.max===undefined||Number(v)<=spec.max;
+}
+const planNumberSpecs={plannedPremiumEntry:{width:2,maxInteger:2,decimals:2,max:99.99,noReference:true},stressedStopPct:{width:3,maxInteger:3,decimals:2,max:100,noReference:true},executionStopPoints:{width:3,noReference:true}};
+function planNumberSpec(name){return planNumberSpecs[name]||{};}
 const num=v=>typeof v==='string'&&!v.trim()||v===null||v===undefined?null:Number.isFinite(Number(v))&&Number(v)>0?Number(v):null;
 const fmt=v=>Number(v).toFixed(2);
 function geometry(f){
@@ -23,9 +37,9 @@ function containingBar(revealed,time,seconds,cutoff){
 const priceLabels={plannedEntry:'Planned entry',structuralInvalidationPrice:'Structural invalidation',tp1:'TP1',tp2:'TP2'};
 const digitChoices=Array.from({length:10},(_,i)=>String(i));
 const wrapDigit=(n,length)=>((n%length)+length)%length;
-function priceWheelParts(value,symbol){
+function priceWheelParts(value,symbol,spec={}){
  const n=Math.max(0,Number(value)||0),fixed=n.toFixed(2),[whole,fraction]=fixed.split('.');
- const width=Math.max(symbol==='NQ'?5:symbol==='SPX'?4:3,whole.length);
+ const width=Math.max(spec.width??(symbol==='NQ'?5:symbol==='SPX'?4:3),whole.length);
  const integer=whole.padStart(width,'0').split('');
  const cents=Number(fraction);
  const quarterChoices=[...new Set([0,25,50,75,cents])].sort((a,b)=>a-b).map(x=>String(x).padStart(2,'0'));
@@ -52,12 +66,12 @@ function makeWheel(doc,choices,start,label,change,quarter=false){
   render();return wheel;
  }
 
-function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,labels=priceLabels,memoryField=()=> 'plannedEntry',rememberNames=['plannedEntry'],memoryNamespace='dk-trade-plan-price-wheel-v1-',seedField=name=>name==='plannedEntry'?null:'plannedEntry',referenceFirst=false,normalizeSeed=v=>v,dialogId='dkPriceWheelTitle'}){
+function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,labels=priceLabels,memoryField=()=> 'plannedEntry',rememberNames=['plannedEntry'],memoryNamespace='dk-trade-plan-price-wheel-v1-',seedField=name=>name==='plannedEntry'?null:'plannedEntry',referenceFirst=false,normalizeSeed=v=>v,dialogId='dkPriceWheelTitle',forceWheels=()=>false,specFor=()=>({}),displaySymbol=(name,s)=>s}){
  const seedValue=v=>normalizeSeed(String(v??'').trim());
- const mobile=mobileDevice;
+ const mobile=mobileDevice, enabledFor=name=>mobile()||forceWheels(name);
  const day=()=>root.DKTradeLabCore?.etDate()||new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const key=(name,s)=>memoryNamespace+s+(referenceFirst?'-'+memoryField(name):'');
- function reference(name,s){if(!allowReference())return '';try{return dailyPriceReference(JSON.parse(root.localStorage.getItem(key(name,s))||'null'),day());}catch{return '';}}
+ function reference(name,s){if(specFor(name).noReference||!allowReference())return '';try{return dailyPriceReference(JSON.parse(root.localStorage.getItem(key(name,s))||'null'),day());}catch{return '';}}
  function remember(name){if(!allowReference()||!rememberNames.includes(name))return;const v=seedValue(field(name).value);if(num(v)===null)return;try{root.localStorage.setItem(key(name,getSymbol()),JSON.stringify({day:day(),price:v}));}catch{}}
  const doc=host.ownerDocument,style=doc.createElement('style');
  style.textContent=[
@@ -96,26 +110,27 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  function value(){return priceWheelValue(session.integer,session.fraction);}
  function paintPreview(){preview.textContent=(session?.typed?manual.value.trim():value())||'0.00';}
  function changed(){session.dirty=true;clearError();paintPreview();}
- function build(seed){const p=priceWheelParts(seed,session.symbol);session.integer=p.integer;session.fraction=p.fraction;wheels.replaceChildren();
+ function build(seed){const p=priceWheelParts(seed,session.symbol,specFor(session.name));session.integer=p.integer;session.fraction=p.fraction;wheels.replaceChildren();
   p.integer.forEach((d,i)=>wheels.append(makeWheel(doc,digitChoices,d,'Integer digit '+(i+1),v=>{session.integer[i]=v;changed();})));
   const dot=doc.createElement('span');dot.className='dk-price-wheel-dot';dot.textContent='.';dot.setAttribute('aria-hidden','true');wheels.append(dot);
-  if(session.symbol==='NQ')wheels.append(makeWheel(doc,p.quarterChoices,p.fraction,'Decimal tick',v=>{session.fraction=v;changed();},true));
+  if(session.symbol==='NQ'&&!specFor(session.name).width)wheels.append(makeWheel(doc,p.quarterChoices,p.fraction,'Decimal tick',v=>{session.fraction=v;changed();},true));
   else p.fraction.split('').forEach((d,i)=>wheels.append(makeWheel(doc,digitChoices,d,'Decimal digit '+(i+1),v=>{const a=session.fraction.split('');a[i]=v;session.fraction=a.join('');changed();})));
   paintPreview();
  }
- function typedValue(){const raw=manual.value.trim();if(!raw||/^0+(?:\.0*)?$/.test(raw))return '';if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)||num(raw)===null){error.hidden=false;error.textContent='Enter a valid positive price, or clear the field.';return null;}return raw;}
+ function validateValue(raw){const spec=specFor(session.name);if(validPlanNumber(raw,spec))return true;error.hidden=false;error.textContent=spec.max!==undefined?'Enter a positive value up to '+spec.max+' with at most '+spec.decimals+' decimal places, or clear it.':'Enter a valid positive number, or clear the field.';return false;}
+ function typedValue(){const raw=manual.value.trim();if(!raw||/^0+(?:\.0*)?$/.test(raw))return '';if(!validateValue(raw))return null;return raw;}
  function setMode(typed){session.typed=typed;manual.hidden=!typed;wheels.hidden=typed;keyboard.textContent=typed?'Wheels':'Keyboard';hint.textContent=typed?'Type a price. Tap ✓ or outside to save.':'Swipe each digit up or down. Tap ✓ or outside to save.';paintPreview();}
  function save(explicit=false,clear=false){
   if(!session)return;const s=session;let next=s.original;
-  if(clear)next='';else if(s.dirty||explicit&&!s.original){next=s.typed?typedValue():value();if(next===null)return;}
+  if(clear)next='';else if(s.dirty||explicit&&!s.original){next=s.typed?typedValue():value();if(next===null||!validateValue(next))return;}
   if(next!==s.original){s.input.value=next;s.input.dispatchEvent(new Event('change',{bubbles:true}));}
   else if(explicit&&next)remember(s.name);
   session=null;dialog.close();
  }
  function open(name){
-  if(!mobile()||session)return;const input=field(name),symbol=getSymbol(),original=input.value.trim(),other=seedField(name),fallback=other?seedValue(field(other).value):'',ref=reference(name,symbol);
+  if(!enabledFor(name)||session)return;const input=field(name),symbol=getSymbol(),original=input.value.trim(),other=specFor(name).noReference?null:seedField(name),fallback=other?seedValue(field(other).value):'',ref=reference(name,symbol);
   const seed=wheelSeed(seedValue(original),referenceFirst?ref:fallback,referenceFirst?fallback:ref);session={name,input,symbol,original,dirty:false,typed:false};
-  title.textContent=labels[name]+' · '+symbol;clearError();build(seed);manual.value=num(seedValue(original))!==null?seedValue(original):(value()||'');setMode(false);
+  title.textContent=labels[name]+' · '+displaySymbol(name,symbol);clearError();build(seed);manual.value=num(seedValue(original))!==null?seedValue(original):(value()||'');setMode(false);
   input.blur();
   try{dialog.showModal();}catch(e){session=null;input.readOnly=false;input.inputMode='decimal';input.focus();}
  }
@@ -126,43 +141,64 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  dialog.addEventListener('cancel',e=>{e.preventDefault();save(false);});
  // A cancelled pointer still leaves the selected digits intact. The dialog
  // uses the same change/autosave path as a normal typed edit on dismissal.
- function refresh(){const enabled=mobile();for(const name of names){const input=field(name);input.readOnly=enabled;input.inputMode=enabled?'none':'decimal';if(enabled){input.dataset.priceWheel='true';input.setAttribute('aria-haspopup','dialog');}else{delete input.dataset.priceWheel;input.removeAttribute('aria-haspopup');}}}
- for(const name of names){const input=field(name);input.addEventListener('click',()=>open(name));input.addEventListener('keydown',e=>{if(mobile()&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(name);}});}
+ function refresh(){for(const name of names){const enabled=enabledFor(name),input=field(name);input.readOnly=enabled;input.inputMode=enabled?'none':'decimal';if(enabled){input.dataset.priceWheel='true';input.setAttribute('aria-haspopup','dialog');}else{delete input.dataset.priceWheel;input.removeAttribute('aria-haspopup');}}}
+ for(const name of names){const input=field(name);input.addEventListener('click',()=>open(name));input.addEventListener('keydown',e=>{if(enabledFor(name)&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(name);}});}
  for(const name of rememberNames)field(name).addEventListener('change',()=>remember(name));
  root.matchMedia?.('(pointer: coarse) and (hover: none)').addEventListener?.('change',refresh);
  refresh();return {refresh};
 }
 
-function install(host,{direction,instrument}){
- host.className='dk-wide dk-trade-plan';host.innerHTML='<div class="dk-plan-head"><strong>Trade plan</strong><label class="dk-plan-symbol">Underlying <select name="tradePlanSymbol"><option>NQ</option><option>SPX</option><option>QQQ</option></select></label></div><div class="dk-plan-grid"><label>Planned entry<input name="plannedEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label><span class="dk-plan-stop-label">Execution stop (pts)</span><input name="executionStopPoints" type="text" inputmode="decimal" autocomplete="off" placeholder="Points"></label><label>Structural invalidation<input name="structuralInvalidationPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label>Invalidation basis<select name="invalidationBasis"><option value="">Not recorded</option><option>Local trigger wick</option><option>Prior structural swing</option><option>Sweep extreme</option><option>AOI / DK level failure</option><option>Range failure</option><option>Other</option><option>Undefined</option></select></label><label>TP1<input name="tp1" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp1"></small></label><label>TP2<input name="tp2" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp2"></small></label></div><p class="dk-plan-summary" aria-live="polite"></p>';
- const field=n=>host.querySelector('[name="'+n+'"]'),symbol=field('tradePlanSymbol'),stop=field('executionStopPoints'),symbolLabel=host.querySelector('.dk-plan-symbol');
+function install(host,{direction,instrument,tickerHost}){
+ host.className='dk-wide dk-trade-plan';host.innerHTML='<div class="dk-plan-head"><strong>Trade plan</strong></div><div class="dk-plan-grid"><label>Planned entry<input name="plannedEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label><span class="dk-plan-stop-label">Execution stop (pts)</span><input name="executionStopPoints" type="text" inputmode="decimal" autocomplete="off" placeholder="Points"></label><label data-option-plan hidden>Planned Premium Entry<input name="plannedPremiumEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><label data-option-plan hidden>Stressed Stop (%)<input name="stressedStopPct" type="text" inputmode="decimal" autocomplete="off" placeholder="Percent"></label><label>Structural invalidation<input name="structuralInvalidationPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label>Invalidation basis<select name="invalidationBasis"><option value="">Not recorded</option><option>Local trigger wick</option><option>Prior structural swing</option><option>Sweep extreme</option><option>AOI / DK level failure</option><option>Range failure</option><option>Other</option><option>Undefined</option></select></label><label>TP1<input name="tp1" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp1"></small></label><label>TP2<input name="tp2" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp2"></small></label></div><p class="dk-plan-summary" aria-live="polite"></p>';
+ const doc=host.ownerDocument,ticker=doc.createElement('div');ticker.className='dk-plan-ticker';ticker.hidden=true;
+ ticker.innerHTML='<span class="dk-capture-caption">Ticker</span><select name="tradePlanSymbol" hidden aria-hidden="true" tabindex="-1"></select><button type="button" class="dk-plan-ticker-toggle" aria-haspopup="true" aria-expanded="false" aria-label="Select underlying ticker">SPX ▾</button><div class="dk-plan-ticker-menu" hidden><div class="dk-plan-ticker-list"></div><div class="dk-plan-ticker-add"><input type="text" autocomplete="off" autocapitalize="characters" maxlength="15" placeholder="New ticker" aria-label="New ticker"><button type="button">Add</button></div><small class="dk-plan-ticker-error" role="status"></small></div>';
+ (tickerHost||host.querySelector('.dk-plan-head')).append(ticker);
+ const field=n=>n==='tradePlanSymbol'?ticker.querySelector('select'):host.querySelector('[name="'+n+'"]'),symbol=field('tradePlanSymbol'),stop=field('executionStopPoints'),toggle=ticker.querySelector('.dk-plan-ticker-toggle'),menu=ticker.querySelector('.dk-plan-ticker-menu'),list=ticker.querySelector('.dk-plan-ticker-list'),addInput=ticker.querySelector('.dk-plan-ticker-add input'),addButton=ticker.querySelector('.dk-plan-ticker-add button'),tickerError=ticker.querySelector('.dk-plan-ticker-error');
+ let recent=['SPX','QQQ','NQ'];try{recent=recentTickerList(JSON.parse(root.localStorage.getItem(recentTickerKey)||'null'));}catch{}
  let activeInstrument=null,activeSymbol=null,allowDailyReference=true;
  const currentInstrument=()=>instrument()||'Futures';
- const priceEditor=mobilePriceEditor({host,field,getSymbol:()=>currentInstrument()==='Futures'?'NQ':symbol.value||'SPX',allowReference:()=>allowDailyReference&&host.closest('#dkCaptureCard')?.dataset.captureMode==='normal'&&host.ownerDocument.getElementById('dkEntryTimeRow')?.dataset.mode==='live'});
+ function setSymbol(v){const sym=normalizedTicker(v)||'SPX';if(!Array.from(symbol.options).some(o=>o.value===sym)){const o=doc.createElement('option');o.value=sym;o.textContent=sym;symbol.append(o);}symbol.value=sym;toggle.textContent=sym+' ▾';toggle.setAttribute('aria-label','Select underlying ticker, current '+sym);}
+ function closeTicker(){menu.hidden=true;toggle.setAttribute('aria-expanded','false');tickerError.textContent='';}
+ function persistRecent(){try{root.localStorage.setItem(recentTickerKey,JSON.stringify(recent));}catch{tickerError.textContent='Could not save ticker preference on this device.';}}
+ function selectTicker(v){const sym=normalizedTicker(v);if(!sym){tickerError.textContent='Enter a valid ticker (letters, numbers, dot or hyphen).';return;}recent=chooseRecentTicker(recent,sym);persistRecent();setSymbol(sym);addInput.value='';closeTicker();symbol.dispatchEvent(new Event('change',{bubbles:true}));}
+ function renderRecent(){list.replaceChildren();for(const sym of recent){const row=doc.createElement('div'),pick=doc.createElement('button'),remove=doc.createElement('button');row.className='dk-plan-ticker-item';pick.type='button';pick.textContent=sym;pick.setAttribute('aria-pressed',String(sym===symbol.value));pick.onclick=()=>selectTicker(sym);remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove '+sym+' from recent tickers');remove.onclick=()=>{recent=recent.filter(x=>x!==sym);persistRecent();renderRecent();};row.append(pick,remove);list.append(row);}}
+ toggle.onclick=()=>{if(!menu.hidden){closeTicker();return;}renderRecent();menu.hidden=false;toggle.setAttribute('aria-expanded','true');tickerError.textContent='';};
+ addButton.onclick=()=>selectTicker(addInput.value);
+ addInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();selectTicker(addInput.value);}});
+ ticker.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();closeTicker();toggle.focus();}});
+ doc.addEventListener('pointerdown',e=>{if(!menu.hidden&&!ticker.contains(e.target))closeTicker();});
+ setSymbol('SPX');
+ const priceEditor=mobilePriceEditor({host,field,getSymbol:()=>currentInstrument()==='Futures'?'NQ':symbol.value||'SPX',
+  names:[...prices,'executionStopPoints',...optionFields],
+  labels:{...priceLabels,executionStopPoints:'Invalidation / stop distance',plannedPremiumEntry:'Planned Premium Entry',stressedStopPct:'Stressed Stop'},
+  forceWheels:name=>['plannedEntry','executionStopPoints','structuralInvalidationPrice',...optionFields].includes(name),
+  specFor:planNumberSpec,displaySymbol:(name,s)=>name==='stressedStopPct'?'%':name==='plannedPremiumEntry'?'premium':name==='executionStopPoints'?'points':s,
+  allowReference:()=>allowDailyReference&&host.closest('#dkCaptureCard')?.dataset.captureMode==='normal'&&doc.getElementById('dkEntryTimeRow')?.dataset.mode==='live'});
  const prefKey=(i,s)=>'dk-trade-plan-stop-v1-'+i+'-'+s;
- const pref=(i,s)=>{try{return localStorage.getItem(prefKey(i,s))||'';}catch{return '';}};
+ const pref=(i,s)=>{try{return root.localStorage.getItem(prefKey(i,s))||'';}catch{return '';}};
  const hasPrice=()=>prices.some(k=>field(k).value.trim());
- function read(){const f={direction:direction(),tradePlanSymbol:symbol.value||'NQ'};for(const k of [...prices,'executionStopPoints','invalidationBasis'])f[k]=field(k).value.trim();return {...f,...geometry(f)};}
+ function read(){const options=currentInstrument()==='0DTE',f={direction:direction(),tradePlanSymbol:options?symbol.value||'SPX':'NQ'};for(const k of [...prices,'executionStopPoints','invalidationBasis'])f[k]=field(k).value.trim();for(const k of optionFields)f[k]=options?field(k).value.trim():'';return {...f,...geometry(f)};}
  function paint(){const f=read(),g=geometry(f),parts=[];const options=currentInstrument()==='0DTE';
-  symbolLabel.hidden=!options;host.querySelector('.dk-plan-stop-label').textContent=options?'Underlying stop (pts)':'Execution stop (pts)';
-  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying':'Execution')+' stop '+fmt(g.executionStopPrice));
+  ticker.hidden=!options;if(!options)closeTicker();if(tickerHost)tickerHost.dataset.optionTicker=String(options);for(const l of host.querySelectorAll('[data-option-plan]'))l.hidden=!options;
+  host.querySelector('.dk-plan-stop-label').textContent=options?'Underlying Invalidation (pts)':'Execution stop (pts)';
+  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
   if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
   if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
-  for(const k of [...prices,'executionStopPoints']){const input=field(k),bad=input.value.trim()!==''&&num(input.value)===null;input.setAttribute('aria-invalid',String(bad));}
+  for(const k of [...prices,'executionStopPoints',...optionFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stressed stop must be >0 and ≤100%':'Premium entry must be >0 and ≤99.99');}
   for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
   host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
  }
- function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':symbol.value||'SPX';
-  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?'SPX':s;symbol.value=next;if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
-  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;}
+ function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
+  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
+  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
   paint();
  }
- function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':(['NQ','SPX','QQQ'].includes(f.tradePlanSymbol)?f.tradePlanSymbol:'SPX');symbol.value=activeSymbol;
-  for(const k of [...prices,'invalidationBasis'])field(k).value=f[k]??'';
-  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');paint();
+ function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=f[k]??'';
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
  }
- function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),symbol.value||'NQ');try{if(v!==null)localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())localStorage.removeItem(key);}catch{}}
- function capture(){const f=read();delete f.direction;if(prices.some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
+ function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
  stop.addEventListener('change',remember);
  return {sync,load,capture,paint};
 }
@@ -220,5 +256,5 @@ function installBackdropDismiss(doc){
 }
 installBackdropDismiss(root.document);
 
-root.DKTradePlan={geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,wheelSeed};
+root.DKTradePlan={geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
 })(typeof window==='undefined'?globalThis:window);
