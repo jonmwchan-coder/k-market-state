@@ -225,6 +225,28 @@ function noteHeads(events,day){const rows=(events||[]).filter(e=>e.day===day),pa
 function noteVersion(events,day){return newest(noteHeads(events,day));}
 function accountKey(label){const l=String(label||'').trim();if(/^topstep\s+main$/i.test(l)||/^main$/i.test(l))return 'Main';if(/^topstep\s+combine$/i.test(l)||/^combine$/i.test(l))return 'Combine';if(/^ibkr\s+0dte$/i.test(l))return 'IBKR 0DTE';return l;}
 function accountLabel(key){return key==='Main'?'Topstep Main':key==='Combine'?'Topstep Combine':key;}
+const builtInTradingAccounts=[{key:'Main',label:'Topstep Main',broker:'Topstep',accountType:'Futures'},{key:'Combine',label:'Topstep Combine',broker:'Topstep',accountType:'Futures'},{key:'IBKR 0DTE',label:'IBKR 0DTE',broker:'IBKR',accountType:'Options'}];
+function typedTradingAccounts(events=[],imports=[]){
+ const map=new Map(builtInTradingAccounts.map(a=>[a.key,{...a}]));
+ for(const imp of imports){if(imp.broker!=='Topstep')continue;for(const t of imp.items||[]){const key=accountKey(t.account);if(key&&!map.has(key))map.set(key,{key,label:accountLabel(key),broker:'Topstep',accountType:'Futures'});}}
+ const ordered=[...events].filter(x=>x&&typeof x.key==='string'&&x.key.trim()&&typeof x.id==='string').sort((a,b)=>(Number(a.recordedAt)||0)-(Number(b.recordedAt)||0)||a.id.localeCompare(b.id));
+ for(const x of ordered){
+  const key=accountKey(x.key),old=map.get(key),type=['Futures','Options'].includes(x.accountType)?x.accountType:null;
+  if(!old){map.set(key,{key,label:x.label||accountLabel(key),broker:x.broker||'',accountType:type});continue;}
+  // Account type changes are append-only metadata, not mutations of account identity.
+  if(type)map.set(key,{...old,accountType:type});
+ }
+ return [...map.values()];
+}
+function compatibleTradingAccount(account,instrument){return !!account&&(instrument==='0DTE'?account.accountType==='Options':instrument==='Futures'?account.accountType==='Futures':false);}
+function chooseTypedAccount(accounts,instrument,selected='',remembered=''){
+ const eligible=accounts.filter(x=>compatibleTradingAccount(x,instrument));
+ if(eligible.some(x=>x.key===selected))return selected;
+ if(eligible.some(x=>x.key===remembered))return remembered;
+ if(eligible.length===1)return eligible[0].key;
+ return '';
+}
+
 
 function markerBar(bars,atMs,seconds){if(!Number.isFinite(atMs))return null;const time=atMs/1000;let l=0,h=bars.length;while(l<h){const m=(l+h)>>1;if(bars[m].time<=time)l=m+1;else h=m;}const b=bars[l-1];return b&&time<b.time+seconds?b:null;}
 function tickET(t,type,frame){if(typeof t!=='number')return null;const s=etInput(t*1000);return type===0?s.slice(0,4):type===1?s.slice(0,7):type===2?s.slice(5,10):frame==='5s'?s.slice(11,19):s.slice(11,16);}
@@ -416,6 +438,6 @@ function pastTradeTimes(entryText,exitText,now=Date.now()){
  if(exitAt!==null&&exitAt<entryAt)throw Error('Exit cannot precede entry.');
  return {entryAt,exitAt};
 }
-const api={restoreDraftTemplate,cloneTradeDraft,nextCloneLabel,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,makeTradeNarration,tradeNarrationNotes,tradeNarrationTimeline,blindPacket};
+const api={restoreDraftTemplate,cloneTradeDraft,nextCloneLabel,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,typedTradingAccounts,compatibleTradingAccount,chooseTypedAccount,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,makeTradeNarration,tradeNarrationNotes,tradeNarrationTimeline,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
