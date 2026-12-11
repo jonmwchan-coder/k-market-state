@@ -181,7 +181,7 @@ function splitReferenceTime(t){
  const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
 }
 function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
-function installReferenceTime({host,date,time,getDay,getTime}){
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
  const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
  const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
  let values=['12','0','0','AM'];
@@ -194,13 +194,13 @@ function installReferenceTime({host,date,time,getDay,getTime}){
   write();
  }
  function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
- function reset(){configure();date.value=getDay();render(getTime());}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
  function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
  dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
  dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
  dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
  periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
- inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>render(getTime()));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
  return {reset};
 }
 
