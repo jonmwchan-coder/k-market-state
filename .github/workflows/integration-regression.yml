@@ -21,3 +21,6 @@ jobs:
           node --check trade-lab.js
           node --check trade-lab-risk-ui.js
           node --check trade-lab-risk-view.js
+
+      - name: Actual Chromium smoke (no production network or credentials)
+        run: node tests/integration-browser-smoke.mjs
