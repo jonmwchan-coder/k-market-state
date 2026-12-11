@@ -1,6 +1,6 @@
 /* Trade Lab beta: static assets only. Never cache authentication or database responses. */
-const CACHE='market-state-trade-lab-27-3-inline-reference-controls';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=27-3-inline-reference-controls','./trade-lab-broker.js?v=27-3-inline-reference-controls','./trade-lab-cloud.js?v=27-3-inline-reference-controls','./trade-lab-review.js?v=27-3-inline-reference-controls','./trade-lab-history-storage.js?v=27-3-inline-reference-controls','./trade-lab-plan.js?v=27-3-inline-reference-controls','./trade-lab.js?v=27-3-inline-reference-controls','./trade-lab-dictation.js?v=27-3-inline-reference-controls'];
+const CACHE='market-state-trade-lab-27-4-popup-autosave-12h';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-512.png','./trade-lab-core.js?v=27-4-popup-autosave-12h','./trade-lab-broker.js?v=27-4-popup-autosave-12h','./trade-lab-cloud.js?v=27-4-popup-autosave-12h','./trade-lab-review.js?v=27-4-popup-autosave-12h','./trade-lab-history-storage.js?v=27-4-popup-autosave-12h','./trade-lab-plan.js?v=27-4-popup-autosave-12h','./trade-lab.js?v=27-4-popup-autosave-12h','./trade-lab-dictation.js?v=27-4-popup-autosave-12h'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key.startsWith('market-state-')).map(key=>caches.delete(key)))));self.clients.claim();});
 self.addEventListener('fetch',event=>{
