@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),B=require('../trade-lab-risk-bridge.js'),P=require('../trade-lab-plan.js');
+const now=Date.parse('2026-12-11T15:00:00-05:00'),fields={instrument:'0DTE',account:'IBKR 0DTE',plannedPremiumEntry:'1.40',stressedStopPct:'40',maxLossUsd:'120'},actual={confirmed:true,ticker:'SPXW',strike:'7050',optionType:'Put',price:'1.35',qty:'1',time:'14:59:00'};
+const f=B.makeConfirmedEntry({recordId:'trade-1',accountKey:fields.account,fields,actual,now});
+assert.equal(f.entry.price,1.35);assert.equal(f.entry.plannedPremiumUsd,1.4);assert.equal(f.entry.date,'2026-12-11');assert.equal(f.entry.qty,1);assert.equal(f.entry.optionType,'Put');
+assert.throws(()=>B.makeConfirmedEntry({recordId:'trade-1',accountKey:'Main',fields,actual,now}));assert.throws(()=>B.makeConfirmedEntry({recordId:'trade-1',accountKey:fields.account,fields,actual:{...actual,confirmed:false},now}));assert.throws(()=>B.makeConfirmedEntry({recordId:'trade-1',accountKey:fields.account,fields,actual:{...actual,time:'15:01:00'},now}));assert.throws(()=>B.makeConfirmedEntry({recordId:'trade-1',accountKey:fields.account,fields,actual:{...actual,qty:1.5},now}));
+const risk={version:1,currency:'CAD',sessionDateET:'2026-12-11',generatedAtMs:now,sourceRevision:1,remainingCad:120,spendableCad:120,perTradeCapCad:120,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:25,reserveMode:'stress',locked:false,unresolvedReceipts:0,syncStatus:'confirmed',contractMultiplier:100};
+const base=P.optionRisk(fields);assert.equal(base.recommended,2);assert.equal(B.linkedQuantity(base,fields,risk,now).recommended,1);
+assert.equal(B.linkedQuantity(base,fields,{...risk,remainingCad:75,spendableCad:75},now).recommended,0);
+assert.equal(B.linkedQuantity(base,fields,{...risk,reserveMode:'strict'},now).recommended,0);
+assert.equal(B.linkedQuantity(base,fields,{...risk,locked:true,spendableCad:0},now).recommended,0);
+assert.equal(B.linkedQuantity(base,fields,{...risk,unresolvedReceipts:1},now).recommended,0);
+assert.equal(B.linkedQuantity(base,fields,risk,now+31000).deskStatus,'unverified');
+assert.equal(B.linkedQuantity(base,fields,risk,now,true).deskStatus,'unverified');
+assert.equal(B.linkedQuantity(P.optionRisk({...fields,tradeQuantity:'2'}),{...fields,tradeQuantity:'2'},risk,now).deskOver,true);
+assert.equal(B.isFreshRisk({...risk,remainingCad:-1},now),false);assert.equal(B.isFreshRisk(risk,Date.parse('2026-12-12T00:00:00-05:00')),false);
+console.log('Market State linked entry and risk sizing tests passed');
