@@ -169,6 +169,27 @@ function parseLevels(text,symbol,kind){
  const unique=new Map();for(const r of rows)unique.set([r.symbol,r.kind,r.kind==='DK'?r.low:r.label,r.low,r.high].join('|'),r);
  return {rows:[...unique.values()],errors,warnings:[...new Set(warnings)]};
 }
+// Trade narration is an append-only, independently timestamped observation.
+// Legacy fields.notes and existing note events are never migrated or retimed.
+function makeTradeNarration(text,now,id,captureId,origin='capture',retrospective=false){
+ const value=String(text??'').trim();
+ if(!value)throw Error('Enter a trade note.');
+ if(!Number.isFinite(now)||!id||!captureId)throw Error('Trade note timestamp or identity unavailable.');
+ return {id,kind:'trade_narration',text:value,at:now,captureId,origin,retrospective:!!retrospective,source:'User-submitted note; device clock at submission, not verified market data'};
+}
+function tradeNarrationNotes(fields){
+ return (Array.isArray(fields?.tradeNotes)?fields.tradeNotes:[]).filter(n=>n?.kind==='trade_narration'&&typeof n.id==='string'&&Number.isFinite(n.at)&&typeof n.text==='string'&&n.text.trim()).slice().sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+}
+function tradeNarrationTimeline(record){
+ const groups=[...(record?.planHistory||[]).map(p=>p.fields),record?.plan?.fields,record?.fields,...(record?.notes||[]).filter(n=>n.kind==='journal_details_revision').map(n=>n.fields)];
+ const unique=new Map();
+ for(const n of [...groups.flatMap(tradeNarrationNotes),...tradeNarrationNotes({tradeNotes:record?.notes})]){
+  const key=JSON.stringify([n.id,n.at,n.text,n.captureId,n.origin,n.retrospective]);if(unique.has(key))continue;
+  const copied=n.origin==='capture'&&(!record?.sourceDraftId||n.captureId!==record.sourceDraftId);
+  unique.set(key,{...n,copiedFromAnotherCapture:copied});
+ }
+ return [...unique.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+}
 function postTradeReviewNotes(record){
  return (record?.notes||[]).filter(n=>n.kind==='post_trade_review'&&typeof n.text==='string'&&n.text.trim()&&Number.isFinite(n.at)).slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));
 }
@@ -374,6 +395,6 @@ function pastTradeTimes(entryText,exitText,now=Date.now()){
  if(exitAt!==null&&exitAt<entryAt)throw Error('Exit cannot precede entry.');
  return {entryAt,exitAt};
 }
-const api={restoreDraftTemplate,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,blindPacket};
+const api={restoreDraftTemplate,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,makeTradeNarration,tradeNarrationNotes,tradeNarrationTimeline,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
