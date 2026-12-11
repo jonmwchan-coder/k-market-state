@@ -1,0 +1,21 @@
+// Isolated tests for max-loss picker memory and unchanged sizing.
+const assert=require('node:assert/strict');
+require('../trade-lab-plan.js');
+const P=globalThis.DKTradePlan;
+assert.equal(P.maxLossMemoryKey('owner',''),null);
+assert.notEqual(P.maxLossMemoryKey('owner','a'),P.maxLossMemoryKey('owner','b'));
+assert.notEqual(P.maxLossMemoryKey('owner','a'),P.maxLossMemoryKey('other','a'));
+assert.notEqual(P.maxLossMemoryKey('owner','a'),P.maxLossMemoryKey(null,'a'));
+assert.equal(P.maxLossMemoryReference({day:'2026-01-01',price:'64.50'}),'64.50');
+for(const price of [0,-1,'Infinity','1000000','1.001','',null])assert.equal(P.maxLossMemoryReference({price}),'');
+assert.equal(P.maxLossMemoryReference(null),'');
+assert.equal(P.wheelSeed('22.00','',P.maxLossMemoryReference({price:'64.50'})),'22.00');
+assert.equal(P.wheelSeed('','',P.maxLossMemoryReference({price:'64.50'})),'64.50');
+assert.equal(P.wheelSeed('','',''),'0');
+assert.equal(P.priceWheelParts(64.5,'NQ',P.planNumberSpec('maxLossUsd')).integer.join(''),'0064');
+assert.equal(P.priceWheelValue(['0','0','6','4'],'50'),'64.50');
+assert.equal(P.priceWheelParts(999999.99,'SPX',P.planNumberSpec('maxLossUsd')).integer.length,6);
+assert.equal(P.optionRisk({plannedPremiumEntry:'1.50',stressedStopPct:'40',maxLossUsd:'120'}).recommended,2);
+assert.equal(P.optionRisk({plannedPremiumEntry:'1.50',stressedStopPct:'40',maxLossUsd:''}),null);
+assert.equal(P.optionRisk({plannedPremiumEntry:'1.50',stressedStopPct:'40',maxLossUsd:'120',lottoMode:'true'}).recommended,0);
+console.log('Max-loss memory and sizing tests passed');
