@@ -1,0 +1,23 @@
+name: Integration regression checks
+on:
+  push:
+    branches:
+      - "v29-risk-desk-integration"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run regression suite (no production credentials)
+        run: |
+          node --version
+          node --test tests/*.test.cjs
+          node --check trade-lab.js
+          node --check trade-lab-risk-ui.js
+          node --check trade-lab-risk-view.js
