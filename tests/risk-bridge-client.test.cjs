@@ -1,4 +1,5 @@
-const assert=require('node:assert/strict'),B=require('../trade-lab-risk-bridge.js'),P=require('../trade-lab-plan.js');
+const assert=require('node:assert/strict'),B=require('../trade-lab-risk-bridge.js');
+require('../trade-lab-plan.js');const P=globalThis.DKTradePlan;
 const now=Date.parse('2026-12-11T15:00:00-05:00'),fields={instrument:'0DTE',account:'IBKR 0DTE',plannedPremiumEntry:'1.40',stressedStopPct:'40',maxLossUsd:'120'},actual={confirmed:true,ticker:'SPXW',strike:'7050',optionType:'Put',price:'1.35',qty:'1',time:'14:59:00'};
 const f=B.makeConfirmedEntry({recordId:'trade-1',accountKey:fields.account,fields,actual,now});
 assert.equal(f.entry.price,1.35);assert.equal(f.entry.plannedPremiumUsd,1.4);assert.equal(f.entry.date,'2026-12-11');assert.equal(f.entry.qty,1);assert.equal(f.entry.optionType,'Put');
