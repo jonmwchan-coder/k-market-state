@@ -196,5 +196,17 @@ async function syncRiskDeskRecord(recordId){
  const index=remoteIndices.get('trade_lab_events');if(index?.user===user)index.ids.add(event_id);
  return true;
 }
-window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken,syncForBackup,backupToken,restoreCloudEvents,syncRiskDeskRecord};
+async function syncRiskDeskImport(importId){
+ const user=sessionUser;if(!client||!user||!api)throw Error('Sign in to sync the broker export.');
+ requireOwner(user);
+ const imp=(api.get().brokerImports||[]).find(x=>x.id===importId);
+ if(!imp?.riskDeskExport)throw Error('Saved broker export unavailable.');
+ const event_id='broker_import-'+await digest(imp);requireOwner(user);
+ const row={user_id:user,event_id,kind:'broker_import',captured_at:new Date(imp.recordedAt).toISOString(),payload:imp};
+ const {error}=await client.from('trade_lab_events').upsert([row],{onConflict:'user_id,event_id',ignoreDuplicates:true});
+ if(error)throw error;requireOwner(user);
+ const index=remoteIndices.get('trade_lab_events');if(index?.user===user)index.ids.add(event_id);
+ return true;
+}
+window.DKTradeLabCloud={init,schedule,mergeLocal,dictationToken,syncForBackup,backupToken,restoreCloudEvents,syncRiskDeskRecord,syncRiskDeskImport};
 })();
