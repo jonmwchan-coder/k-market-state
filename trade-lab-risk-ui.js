@@ -26,9 +26,7 @@ function create(hooks){
   sending.add(k);receipts.set(k,{status:'pending'});notify();
   try{
    const accountKey=record.riskDeskEntry.accountKey;
-   const existing=await client.call('receipt',{accountKey,recordId:record.id});
-   if(savedOwner!==owner())throw Error('Cloud account changed');
-   if(existing.receipt){receipts.set(k,existing.receipt);return;}
+   // Always verify immutable source and signature on a pending retry; receipt lookup alone must not acknowledge a different payload.
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner())throw Error('Cloud account changed');
    const response=await client.call('submit',{accountKey,entry:record.riskDeskEntry});
@@ -47,7 +45,7 @@ function create(hooks){
    for(const r of hooks.records().filter(isLinkedRecord)){
     const state=status(r).status;
     if(state==='pending')await submit(r,{quiet:true});
-    else if(state==='accepted'||state==='returned'){
+    else if((state==='accepted'||state==='returned')&&r.calendarDate===B.etParts().day){
      try{const x=await client.call('receipt',{accountKey:r.riskDeskEntry.accountKey,recordId:r.id});if(x.receipt)receipts.set(key(r),x.receipt);}catch{}
     }
    }
