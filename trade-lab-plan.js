@@ -123,8 +123,6 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  q('[data-wheel-clear]').addEventListener('click',()=>save(true,true));
  keyboard.addEventListener('click',()=>{if(!session)return;clearError();if(!session.typed){manual.value=!session.dirty&&session.original?seedValue(session.original):(value()||'');setMode(true);manual.focus();manual.select();}else{const v=typedValue();if(v===null)return;setMode(false);build(v||0);}});
  manual.addEventListener('input',()=>{if(session)changed();});manual.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save(true);}});
- let outsideDown=false;dialog.addEventListener('pointerdown',e=>{outsideDown=e.target===dialog;});
- dialog.addEventListener('click',e=>{if(e.target===dialog&&outsideDown)save(false);outsideDown=false;});
  dialog.addEventListener('cancel',e=>{e.preventDefault();save(false);});
  // A cancelled pointer still leaves the selected digits intact. The dialog
  // uses the same change/autosave path as a normal typed edit on dismissal.
@@ -176,30 +174,51 @@ function installRangePriceWheels(host,{getSymbol,allowReference}){
   seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
 }
 
-/* Inline 24-hour reference editor; canonical input retains the existing HH:MM schema. */
+/* Inline 12-hour reference editor; stored candle times remain HH:MM Eastern. */
+const padTime=n=>String(n).padStart(2,'0');
+function splitReferenceTime(t){
+ if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return ['12','0','0','AM'];
+ const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
+}
+function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
 function installReferenceTime({host,date,time,getDay,getTime}){
- const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]');
- const pad=n=>String(n).padStart(2,'0');
- const validTime=t=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
  const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
- let values=['00','0','0'];
- function write(){time.value=values[0]+':'+values[1]+values[2];preview.textContent=time.value+' ET';}
+ let values=['12','0','0','AM'];
+ function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
  function render(seed){
-  const t=validTime(seed)?seed:'00:00';values=[t.slice(0,2),t[3],t[4]];wheels.replaceChildren();
-  const cols=[{choices:Array.from({length:24},(_,i)=>pad(i)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  values=splitReferenceTime(seed);wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
   cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
    wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
   write();
  }
- function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=!enabled;time.hidden=enabled;return enabled;}
- function reset(){const enabled=configure();date.value=getDay();if(enabled)render(getTime());else time.value='';}
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function reset(){configure();date.value=getDay();render(getTime());}
  function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
  dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
  dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
  dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
- inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>render(root.DKTradeLabCore?.etInput(Date.now()).slice(11,16)||getTime()));
+ periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>render(getTime()));
  return {reset};
 }
 
-root.DKTradePlan={geometry,containingBar,install,installRangePriceWheels,installReferenceTime,priceWheelParts,priceWheelValue,dailyPriceReference,wheelSeed};
+/* All custom modal backdrops use the same cancellation path as Escape.
+   Existing cancel guards and save-on-dismiss price pickers stay authoritative.
+   Require a full outside click, never a swipe that started inside a wheel. */
+function isOutsideDialog(dialog,x,y){const r=dialog.getBoundingClientRect();return x<r.left||x>r.right||y<r.top||y>r.bottom;}
+function installBackdropDismiss(doc){
+ if(!doc||doc.__dkBackdropDismiss)return;doc.__dkBackdropDismiss=true;let start=null,release=null;
+ const backdrop=e=>{const d=e.target;return d?.tagName==='DIALOG'&&d.open&&isOutsideDialog(d,e.clientX,e.clientY)?d:null;};
+ doc.addEventListener('pointerdown',e=>{start=e.isPrimary!==false&&e.button===0?backdrop(e):null;release=null;},true);
+ doc.addEventListener('pointerup',e=>{release=start&&backdrop(e)===start?start:null;},true);
+ doc.addEventListener('pointercancel',()=>{start=null;release=null;},true);
+ doc.addEventListener('click',e=>{const dialog=release;start=null;release=null;if(!dialog||backdrop(e)!==dialog)return;e.preventDefault();e.stopPropagation();
+  const cancel=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(cancel)&&dialog.open)dialog.close();
+ },true);
+}
+installBackdropDismiss(root.document);
+
+root.DKTradePlan={geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,wheelSeed};
 })(typeof window==='undefined'?globalThis:window);
