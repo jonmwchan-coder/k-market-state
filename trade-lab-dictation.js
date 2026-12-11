@@ -5,24 +5,24 @@ const SELECTOR='textarea[name="notes"],textarea[name="tradeNoteDraft"],textarea#
 const MAX_MS=30000, MAX_BYTES=1024*1024;
 const MODELS={'whisper-large-v3-turbo':'Fast','whisper-large-v3':'Accuracy'};
 const icons={mic:'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>',stop:'<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/></svg>'};
-const mounted=new WeakSet();
+const mounted=new WeakSet(),jobs=new WeakMap();
 let active=null;
 const style=document.createElement('style');
 style.textContent='.dk-voice-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:6px 0 9px;font-size:13px;min-height:44px}.dk-voice-row .dk-voice-button{display:inline-flex;align-items:center;justify-content:center;gap:0;min-height:44px;min-width:44px;width:44px;padding:7px;border-radius:11px;background:#261d36;color:#e9dcff;border:1px solid #624d83;touch-action:manipulation}.dk-voice-row .dk-voice-button[data-state="recording"]{background:#76233d;border-color:#ef718b;color:white}.dk-voice-row .dk-voice-model{font-size:13px;min-height:38px;max-width:110px}.dk-voice-status{font-size:12px;color:#c5b8d8;flex:1;min-width:90px}.dk-voice-copy{min-height:44px}.dk-voice-recovery{width:100%;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}';
 style.textContent+='.dk-note-composer .dk-note-submit,.dk-note-submit{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:112px;border-radius:10px;padding:9px 14px!important;font-size:14px;font-weight:750;letter-spacing:.01em;background:linear-gradient(135deg,#8153df,#6132bb)!important;border:1px solid #b09aee!important;color:#fff!important;box-shadow:0 2px 8px #643cb34d;touch-action:manipulation}.dk-note-submit:active{filter:brightness(1.12)}.dk-voice-row.dk-note-action-row{gap:5px;justify-content:flex-start}.dk-note-action-row .dk-note-submit{margin-left:auto;flex:none}.dk-note-action-row .dk-voice-model{min-width:0;max-width:92px;flex:0 1 85px}.dk-note-action-row .dk-voice-status{flex:1 0 100%;min-width:0}.dk-note-action-row .dk-voice-status:empty{display:none}.dk-note-composer{min-width:0}.dk-note-composer textarea{width:100%;box-sizing:border-box}.dk-note-composer .dk-voice-recovery[hidden],.dk-note-composer [hidden]{display:none!important}';
 document.head.append(style);
 function readModel(){try{const m=localStorage.getItem('dk-voice-model-v1');return MODELS[m]?m:'whisper-large-v3-turbo';}catch(e){return 'whisper-large-v3-turbo';}}
-function context(field){if(field.dataset?.dkIdeaVoice)return 'saved-idea:'+field.dataset.dkIdeaVoice;if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;if(field.dataset?.dkTradeNoteCapture)return 'capture-note:'+field.dataset.dkTradeNoteCapture;const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
+function context(field){if(field.dataset?.dkIdeaVoice)return 'saved-idea:'+field.dataset.dkIdeaVoice;if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;if(field.dataset?.dkTradeNoteCapture){const f=field.form;return 'capture-note:'+field.dataset.dkTradeNoteCapture+':'+JSON.stringify(['account','label','instrument','direction'].map(n=>f?.elements.namedItem(n)?.value||''));}const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
 function state(job,s,label){job.button.dataset.state=s;job.button.innerHTML=s==='recording'?icons.stop:icons.mic;job.button.setAttribute('aria-label',label);job.button.title=label;job.button.setAttribute('aria-pressed',s==='recording'?'true':'false');job.button.disabled=s==='starting'||s==='sending';job.select.disabled=s!=='idle';}
 function cleanup(job){clearTimeout(job.timer);clearInterval(job.clock);if(job.stream)job.stream.getTracks().forEach(t=>t.stop());}
 function finish(job,message){cleanup(job);if(active===job)active=null;state(job,'idle','Dictate note');job.status.textContent=message;}
 function recoveryKey(field){return field.dataset?.dkReviewRecord?'dk-review-voice-recovery|'+field.dataset.dkReviewRecord:field.dataset?.dkTradeNoteCapture?'dk-capture-voice-recovery|'+field.dataset.dkTradeNoteCapture:null;}
 function loadReviewRecovery(field){const key=recoveryKey(field);if(!key)return '';try{return localStorage.getItem(key)||'';}catch{return '';}}
-function showRecovery(job,text){job.recovery.textContent=text;job.recovery.hidden=!text;job.copy.hidden=!text;if(job.dismiss)job.dismiss.hidden=!text;}
+function showRecovery(job,text,key=recoveryKey(job.field)){job.displayedRecoveryKey=key;job.recovery.textContent=text;job.recovery.hidden=!text;job.copy.hidden=!text;if(job.dismiss)job.dismiss.hidden=!text;}
 function recover(job,text){
  const key=job.recoveryKey||recoveryKey(job.field);let retained=text,saved=false;
  if(key){try{const before=localStorage.getItem(key);retained=before?before+'\n\n'+text:text;localStorage.setItem(key,retained);saved=true;}catch{}}
- showRecovery(job,retained);job.status.textContent=saved?'Note changed; transcript retained for this trade. Copy it into the intended review note.':'Note changed; transcript retained below. Copy it to the intended note.';
+ showRecovery(job,retained,key);job.status.textContent=saved?'Note changed; transcript retained for this trade. Copy it into the intended review note.':'Note changed; transcript retained below. Copy it to the intended note.';
 }
 function reviewDialogClosed(field){return !!(field.dataset?.dkReviewRecord||field.dataset?.dkIdeaVoice)&&!field.closest('dialog')?.open;}
 // Bookmark the textarea's selection synchronously, before a mic tap, focus change or await.
@@ -104,10 +104,10 @@ function attach(field){
  const status=document.createElement('span');status.className='dk-voice-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const copy=document.createElement('button');copy.type='button';copy.className='dk-voice-copy';copy.textContent='Copy transcript';copy.hidden=true;
  const recovery=document.createElement('div');recovery.className='dk-voice-recovery';recovery.hidden=true;
- const job={field,button,select,status,copy,recovery};state(job,'idle','Dictate note');
+ const job={field,button,select,status,copy,recovery};jobs.set(field,job);state(job,'idle','Dictate note');
  if(recoveryKey(field)){
   const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Dismiss recovered transcript';dismiss.hidden=true;job.dismiss=dismiss;
-  dismiss.addEventListener('click',()=>{try{localStorage.removeItem(recoveryKey(field));showRecovery(job,'');}catch{status.textContent='Could not clear saved transcript.';}});
+  dismiss.addEventListener('click',()=>{try{if(job.displayedRecoveryKey)localStorage.removeItem(job.displayedRecoveryKey);showRecovery(job,'');}catch{status.textContent='Could not clear saved transcript.';}});
   const retained=loadReviewRecovery(field);if(retained){showRecovery(job,retained);status.textContent='Recovered transcript for this trade. Copy into the note or dismiss.';}
  }
  let pressedSelection=null;
@@ -128,7 +128,7 @@ function attach(field){
  row.append(status,copy,recovery);if(job.dismiss)row.append(job.dismiss);field.insertAdjacentElement('afterend',row);
 }
 function scan(){document.querySelectorAll(SELECTOR).forEach(attach);}
-window.DKTradeLabDictation={isBusy:field=>active?.field===field};
+window.DKTradeLabDictation={isBusy:field=>active?.field===field,refreshRecovery:field=>{const job=jobs.get(field);if(job&&active!==job){showRecovery(job,loadReviewRecovery(field));job.status.textContent=job.recovery.hidden?'':'Recovered transcript for this trade. Copy into the intended note or dismiss.';}}};
 scan();const observer=new MutationObserver(records=>{if(records.some(r=>r.addedNodes.length))scan();});observer.observe(document.body,{childList:true,subtree:true});
 window.addEventListener('pagehide',()=>{if(active){const job=active;active=null;cleanup(job);}});
 })();
