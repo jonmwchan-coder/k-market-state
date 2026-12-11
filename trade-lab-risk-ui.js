@@ -3,10 +3,10 @@
 function create(hooks){
  const B=root.DKRiskBridge,client=B.createClient(()=>root.DKTradeLabCloud.backupToken());
  let projection=null,scope='',request=0,lastAttempt=0,busy=false,error='',running=false;
- const receipts=new Map(),sending=new Set(),owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
+ const receipts=new Map(),importReceipts=new Map(),sending=new Set(),owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
  const current=()=>scope===scopeNow()?projection:null;
- const pending=account=>hooks.records().some(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===account&&!['accepted','returned','closed'].includes(receipts.get(key(r))?.status));
+ const pending=account=>hooks.records().some(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===account&&!['accepted','returned','closed'].includes(receipts.get(key(r))?.status))||(hooks.imports?.()||[]).some(i=>i.riskDeskExport&&i.accountLabel===account&&importReceipts.get(key(i))?.status!=='verified');
  const status=r=>receipts.get(key(r))||{status:'pending'};
  const notify=()=>hooks.onChange?.();
  async function refresh(force=false){
@@ -49,6 +49,20 @@ function create(hooks){
   }catch(e){receipts.set(k,{...before,reason:e.message});hooks.onError?.(record,e);}
   finally{sending.delete(k);notify();void refresh(true);}
  }
+ async function reconcile(imp,{quiet=false,force=false}={}){
+  if(!hooks.enabled()||!imp?.riskDeskExport||sending.has(key(imp)))return;
+  const k=key(imp),savedOwner=owner();
+  if(!force&&importReceipts.get(k)?.status==='verified')return;
+  sending.add(k);importReceipts.set(k,{status:'pending'});notify();
+  try{
+   await root.DKTradeLabCloud.syncRiskDeskImport(imp.id);
+   if(savedOwner!==owner())throw Error('Cloud account changed');
+   const result=await client.call('reconcile',{accountKey:imp.accountLabel,importId:imp.id});
+   if(savedOwner!==owner()||!result?.report)throw Error('Broker acknowledgement not confirmed');
+   importReceipts.set(k,result.report);if(!quiet)hooks.onImport?.(imp,result.report);
+  }catch(e){importReceipts.set(k,{status:'pending',reason:e.message});if(!quiet)hooks.onError?.(imp,e);}
+  finally{sending.delete(k);notify();void refresh(true);}
+ }
  async function scan(){
   if(running||!hooks.enabled()||document.hidden||!navigator.onLine||!owner())return;
   running=true;
@@ -62,6 +76,7 @@ function create(hooks){
      try{const x=await client.call('receipt',{accountKey:r.riskDeskEntry.accountKey,recordId:r.id});if(x.receipt)receipts.set(key(r),x.receipt);}catch{}
     }
    }
+   for(const imp of (hooks.imports?.()||[]).filter(x=>x.riskDeskExport))if(importReceipts.get(key(imp))?.status!=='verified')await reconcile(imp,{quiet:true});
   }finally{running=false;notify();void refresh(true);}
  }
  function start(){
@@ -73,7 +88,7 @@ function create(hooks){
   setInterval(()=>{void scan();},30000);
   void scan();
  }
- return {current,pending,status,refresh,submit,resubmit,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
+ return {current,pending,status,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
 }
 root.DKRiskBridgeUI={create};
 })(typeof globalThis!=='undefined'?globalThis:this);
