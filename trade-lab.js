@@ -600,7 +600,7 @@ function enterRetro(time,tradeId,openedSnapshot=snapshot()){
  if(e)draft.labelManual=false;
  const recalled=R.retrospectiveStateValue(fields);
  if(first&&!recalled&&!draft.restoredDraftContext&&openedSnapshot?.state)draft.fields.retrospectiveMarketState=R.makeRetrospectiveState(structuredClone(openedSnapshot.state),entryAt,openedSnapshot.at,'current_state_at_open');
- else if(recalled&&recalled.entryReferenceAt!==entryAt)draft.fields.retrospectiveMarketState=R.makeRetrospectiveState(recalled.state,entryAt,recalled.recordedAt,recalled.captureMethod==='current_state_confirmed'?'current_state_at_open':recalled.captureMethod);
+ else if(recalled&&recalled.entryReferenceAt!==entryAt)draft.fields.retrospectiveMarketState=R.makeRetrospectiveState(recalled.state,entryAt,recalled.recordedAt,recalled.captureMethod==='current_state_confirmed'?'current_state_copied_unconfirmed':recalled.captureMethod);
  if(e){draft.retro.time=C.etInput(e.trade.entryAt);draft.fields.direction=e.trade.direction;draft.fields.instrument=e.trade.instrument;draft.fields.account=C.accountKey(e.trade.accountLabel||e.trade.account);draft.fields.label=e.label;}else if(!draft.labelManual)draft.fields.label=suggestLabel();
  if(!saveDraft()){draft=previous;return false;}loadDraft();refreshSnapshot();return true;
 }
@@ -891,7 +891,7 @@ function renderPastMarketChoices(){
     let entryAt;try{entryAt=C.fromET(draft.retro.time);}catch{return tell('dkPastMarketStatus','Choose a valid entry time first.');}
     const previous=draft,fields=readFields(),recalled=R.retrospectiveStateValue(fields),updated={...recalled?.state,[key]:value};
     if(recalled?.state?.[key]===value)return;
-    draft={...draft,fields:{...fields,retrospectiveMarketState:R.makeRetrospectiveState(updated,entryAt,Date.now())}};
+    draft={...draft,fields:{...fields,retrospectiveMarketState:R.makeRetrospectiveState(updated,entryAt,Date.now(),['current_state_at_open','current_state_confirmed','current_state_copied_unconfirmed','custom_state_from_current'].includes(recalled?.captureMethod)?'custom_state_from_current':undefined)}};
     if(!saveDraft()){draft=previous;return tell('dkPastMarketStatus','Could not retain your changes. Try again.');}
     tell('dkPastMarketStatus','');renderPastMarketChoices();renderRetrospectiveMarketState();
    };
