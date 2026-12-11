@@ -1,0 +1,86 @@
+# Market State — production release history
+
+Baseline audit: 2026-12-11 (America/Toronto). Canonical repo: jonmwchan-coder/k-market-state. Production branch: main. Production URL: https://k-market-state.vercel.app.
+
+## Current production (verified)
+- Version: **V27.9** (index.html title; manifest and service-worker generation 27-9).
+- Commit: a13162aa927738e5a5025eb2c96639ed0f05b1b9.
+- Vercel team: bboypkj-2917s-projects; project: k-market-state (prj_R6RXot1LrvTZwkNeoVXOyhbxWtOY).
+- Deployment: dpl_Cxk73T8ctgdp87Hjys5Pbxfa31m7; READY, production, Git ref main; created 2026-12-11 20:08 UTC / 15:08 ET. Vercel alias lookup independently confirms k-market-state.vercel.app points at this deployment. Main matched this SHA at audit.
+- V27.9: floating purple scroll-to-top arrow on Order Entry, all Journal sections, Settings; approved two-tone teal mountain-only icon on dark navy, extracted from approved V7 splash end frame, including versioned touch/PWA/maskable/favicon assets. V27.8 features remain. Cache market-state-trade-lab-27-9-mountain.
+- Legacy V27.9_PENDING.md and commit title say pending, but this release is already live. This document supersedes that status; keep the historical file intact.
+- Physical-device icon refresh and scroll-to-top remain unverified. No authenticated trading-data smoke test was performed by this initialization.
+
+## Verified release records
+Dates/times below are deployment creation UTC, not necessarily authorization, completion or historical alias assignment times. Each row has a Vercel READY production record returned in the 2026-12-11 audit; code descriptions are from GitHub commit messages, source, existing docs and recovered conversations. These are release milestones, not a guarantee every build was physically tested. Multiple records can correspond to a version. Draft/pending in an old commit message does not override production evidence.
+
+| UTC | Version / milestone | Commit (prefix) | Changes |
+| --- | --- | --- | --- |
+| Dec 11 20:08 | V27.9 | a13162aa9277 | Mountain icon, scroll-to-top |
+| Dec 11 19:41 | V27.8 | ef29d5d17b51 | Combined startup and Order Entry: recent tickers, compact trade label, planned option premium, stressed stop percentage; preserve underlying-point invalidation |
+| Dec 11 18:54 | V27.7 | d05797fe19a6 | Approved V7 silent MP4 opening; bounded fallback, skip, final hold and transition |
+| Dec 11 16:57 | V27.6 | 4f7736b98679 | Individual timestamped trade narration; append-only timeline, legacy preservation, dictation recovery, unified submit; editable clone preview, new identity, sticky confirmation and recoverable cancel |
+| Dec 11 03:14 | V27.5 | b697faa3f475 | Simpler past-trade capture; AM/PM date/time with seconds; explicit default click-time vs custom/confirmed state provenance |
+| Dec 11 01:11 | V27.4 | 68dc546e7fd2 | 12-hour reference times, safe outside dismissal, remember selections and autosave popup drafts without submitting records |
+| Dec 10 22:22 | V27.3 | 7b5a5662a68b | Inline Eastern candle-time controls and one-tap IH/IL/swing significance |
+| Dec 10 22:21 | V27.2 | 946f62940262 | UB/LB mobile price wheels with independent daily/symbol memory |
+| Dec 10 22:15 | V27.1 | 4fbf97ecc109 | Mobile digit-wheel prices with per-day reference and autosave |
+| Dec 10 18:59 | V27 | 4d9463ef7b63 | Sticky edit/restore actions, isolated draft templates and explicit historical market context |
+| Dec 10 18:31 | V26.9 | a07e86fd581f | Archived identities, ordering, historical draft recovery and past-trade timestamps |
+| Dec 10 17:20 | V26.8 | 01bed0fe6848 | Buffered text saves, direction-filtered setups, compact Order Entry |
+| Dec 10 16:43 | V26.7 | 6df8ae9374c8 | Compact doji patterns and wider one-row selector |
+| Dec 10 16:22 | V26.6 | ee8f21400745 | Gentle desktop replay proximity snap below sticky navigation |
+| Dec 10 15:55 | V26.5 | d90b04201df1 | Independent effort and trade-direction approach diagrams |
+| Dec 10 15:37 | V26.4 | 9cbc7bd3086e | Effort/approach orientation synchronization |
+| Dec 10 15:13 | V26.3 | 977f868ce662 | Directional effort/approach PA diagrams |
+| Dec 10 14:57 | V26.2 | 88d56039d63e | Effort before entry basis, manual side, remove desktop snap timer |
+| Dec 10 14:08 | V26.1 | 77557a87387b | Optional retrospective market state and explicit current-state reuse |
+| Dec 10 08:12 | V26 | 825507612416 | Manual numeric trade plans, effort/approach capture, synchronized replay hover |
+| Dec 9 17:24 | V25.9 | 2dee59b0f0c6 | Durable incremental journal writes, fast freeze/state checkpoints, compact ideas, dictation for idea fields |
+| Dec 9 17:07 | V25.8.2 Drive hotfix | fd3c11595226 | PostgreSQL-safe Drive backup pagination and independent audit of source IDs |
+| Dec 9 17:03 | V25.8.1 | ecbb473469f2 | Lossless compact journal; read-back verification, migration recovery, emergency export; protect successful local saves |
+| Dec 9 16:36 | V25.8 | f17dd2a5b04e | Isolated saved ideas/reusable templates, timestamped notes, compact records, confirmations and replay refinements |
+| Dec 8 21:43 | V25.7 | 3d53b521f728 | Staged broker matching, corrected timestamps, past-trade editor and retrospective provenance, cursor-aware dictation, 3s success feedback |
+| Dec 8 02:52 | V25.6 | ab7efa9ef058 | Free crosshair, revealed candle OHLC, Shift-drag price/time ruler; hindsight mic/read-only diagnostics |
+| Dec 8 02:35 | V25.5 | 92ded8b7f44d | Collapsible daily imports, date-specific share/export and coverage preview |
+| Dec 7 23:33 | V25.4 | d1c7ddebb59c | Hindsight replay notes; bulk numeric level imports |
+| Dec 7 23:11 | V25.3 | c3c145d7137e | Grouped partial exits, manual entries, batch reconciliation, remap/unlink history |
+| Dec 7 19:39 | V25.1 | 08abda090502 | Daily range correction/persistence, timestamped success feedback and browser title |
+| Dec 7 19:15 | V25 | 2d47c36acdee | Google Drive backup integration |
+| Dec 7 18:31 | V24.1 | ca0b1ba826fc | Mobile Order Entry grid viewport fix |
+| Dec 7 18:23 | V24 | e4c090fc5556 | Daily journal template |
+| Dec 7 17:55 | V23 | adf6dc6836aa | Journal workspace tabs, compact trade rows, details-to-replay and replay layout |
+| Dec 7 17:13 | V22 | ac28d31766b9 | Accumulated journal/exit-time improvements and server-proxied Groq mic |
+| Dec 7 17:07 / 16:00 | V21 | c1cb40fc1f22 | AOI, POC, SPX divergence and GEX wall confluence; two READY records |
+| Dec 7 04:40 | V20 | c96ab4cae8bb | Sticky market context, reversible frozen plan |
+| Dec 7 02:48 | V19 | 65228ec89b89 | Unfilled/cancelled/missed outcomes, recoverable drafts, labels, Secret Sauce 40% |
+| Dec 7 01:47 | V18 | ffb31b6d1610 | Market state, options replay, incremental sync |
+| Dec 6 01:18 | Daily export hotfix | 9f7ee17f4572 | Keep export available despite candle storage/native share failures |
+| Dec 6 00:57 | V14 | 9a2b410fd315 | Simplified 10-minute opening-range projections |
+| Dec 6 00:52 | V13 | bd9a0914b9cf | Editable journal details, capture, range lines |
+| Dec 6 00:40 | V12 | 2304783d43d9 | Automatic handoff, full-screen replay, one-tap capture |
+| Dec 6 00:17 | V11 | 3dd6b81ff7aa | Private candle sync and replay controls |
+| Dec 6 00:06 | V10 | cf5304adf591 | Chart-first replay workspace and journal refinements |
+| Dec 5 23:48 | V9 | f49889c69a0e | Replay toolbar, daily journal recovery |
+| Dec 5 23:28 | V8 | 6e6424a2c69c | Preserve replay levels and repair AOI save |
+| Dec 5 23:21 | V7 | 6dd818aa29b6 | Independent replay views and reliable levels |
+| Dec 5 23:10 | V6 milestone | 8c835af2ffc5 | Three-pane replay and level overlays |
+| Dec 5 22:46 | V5 | ebe4f930982a | Accurate markers and retrospective journaling |
+| Dec 5 22:33 | V4 | 5d441d6e52d8 | Reconciliation and levels |
+| Dec 5 22:15 | V3 | 6096bff6ddad | Capture and replay improvements |
+| Dec 5 21:57 | Trade Lab fixes | d47a8d308093 | Replay and import fixes |
+| Dec 5 21:35 | Trade Lab beta | 7d503619ea6a | Trade Lab introduction |
+| Oct 22 17:22 | Early dashboard | 8682f8705bc9 | File upload; precise version not established |
+| Oct 7 13:37 | Early dashboard | d8b2410882cf | File upload; precise version not established |
+
+57 production records were returned; the table groups duplicate V21 records. GitHub Releases collection was empty. Additional source milestones on main: V15 thesis/daily journal (9f7ee17f4572), V16 replay visual flow (c719519f7b87), V25.2 pattern presets, daily import hub and overlap-safe execution/candle imports (70b07af0afcd and related commits). A distinct READY deployment for these version labels was not returned; features/ancestry are established, exact historical live timing is not. V17 and other unlabelled early version details remain unverified; do not invent a release record. Tags listing was unavailable via connector.
+
+## Maintaining this log
+Only append a production release after main SHA, intended Vercel READY deployment and domain alias are verified. Record date/time ET or UTC explicitly, full released SHA, deployment ID, functional changes, migrations/recovery, tests and outstanding gaps. Keep pending work in PENDING_CHANGES.md. Never infer a live release from a commit message or preview. Do not bump V27.9 for documentation-only initialization.
+
+
+## V28.0 release candidate — authorized 2026-12-11
+- Includes all approved Order Entry changes: Back to Top doubled (88px target, 68px icon), 0DTE Planned Entry and Planned Premium Entry on one row, futures-only underlying invalidation hidden for 0DTE, Stress Loss %, Max Loss USD, Lotto (100% and disabled; restores previous % when off), integer recommended quantity, editable override, planned stress loss and over-budget advisory, extra USD for next contract. Standard 100 multiplier, excludes fees/slippage; no assumed dollar budget, no orders placed, no Swing Desk integration.
+- SPX/SPXW 0DTE uses NQ confluence; NQ futures and QQQ 0DTE use SPX. Preserve the original meaning of historical records. Today's records use compact letter, status, call/put or direction, and ticker with requested purple/grey/red/green colors.
+- Reconciliation: historical and new full-day 0DTE imports use flat-start assumption, overlapping Topstep campaign grouping, whole-source merge/split with audit retention and replay markers; ambiguous matches remain manual. No database migration, private data edits or deletion.
+- Tests: 33 broker assertions, 17 sizing/clone assertions, 5 record-heading fixture cases; six JS modules and three inline scripts parsed; versioned script URLs checked against SW. Local network DNS unavailable: no physical-device, browser interaction or authenticated sync/backup round trip performed. Application code HEAD 9c04e75595df1f80500dfd032896f40f40519849. Production confirmation recorded on canonical docs branch after rollout.
