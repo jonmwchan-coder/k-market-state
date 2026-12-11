@@ -1,0 +1,51 @@
+(function(root){
+'use strict';
+const ENDPOINT='https://qgfahvkcbdqfmjbpxgec.supabase.co/functions/v1/risk-bridge';
+const PUBLIC_KEY='sb_publishable_W3B9JwUFJ8KvlzkN6YqUOA_EuRMtfk8';
+const ID=/^[A-Za-z0-9_-]{1,120}$/;
+const num=(x,min,max,integer=false)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max&&(!integer||Number.isInteger(x));
+function etParts(now=Date.now()){
+ const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now));
+ const get=k=>p.find(x=>x.type===k)?.value;
+ return {day:get('year')+'-'+get('month')+'-'+get('day'),time:get('hour')+':'+get('minute')+':'+get('second')};
+}
+function makeConfirmedEntry({recordId,accountKey,fields,actual,now=Date.now()}){
+ if(!ID.test(recordId||'')||typeof accountKey!=='string'||!accountKey.trim()||fields?.instrument!=='0DTE'||fields.account!==accountKey||actual?.confirmed!==true)throw Error('Confirm actual 0DTE execution and account.');
+ const current=etParts(now),ticker=String(actual.ticker||'').trim().toUpperCase(),optionType=actual.optionType,strike=Number(actual.strike),price=Number(actual.price),qty=Number(actual.qty),lotto=fields.lottoMode===true||fields.lottoMode==='true',stress=lotto?100:Number(fields.stressedStopPct),time=String(actual.time||'').length===5?actual.time+':00':String(actual.time||'');
+ if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||!['Call','Put'].includes(optionType)||!num(strike,.001,99999.999)||Math.abs(strike*1000-Math.round(strike*1000))>1e-6||!num(price,.0001,100000)||!num(qty,1,99999,true)||!lotto&&(!String(fields.stressedStopPct??'').trim()||!num(stress,0,100))||!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(time)||time>current.time)throw Error('Enter the actual contract, quantity, premium, ET execution time and stress assumption.');
+ const optional=(x,min,max)=>{if(x===undefined||x===null||String(x).trim()==='')return null;const n=Number(x);if(!num(n,min,max))throw Error('Invalid optional planning value');return n;};
+ return {recordId,accountKey,instrument:'0DTE',status:'live',confirmedActualFill:true,entry:{ticker,optionType,strike,expiry:current.day,date:current.day,time,qty,price,stressPct:stress,lotto,plannedLossPct:null,plannedPremiumUsd:optional(fields.plannedPremiumEntry,.0001,100000),underlyingAtEntry:optional(actual.underlyingAtEntry,.0001,100000000)}};
+}
+function isFreshRisk(r,now=Date.now()){
+ return !!r&&r.version===1&&r.currency==='CAD'&&r.sessionDateET===etParts(now).day&&num(r.generatedAtMs,now-30000,now+5000)&&Number.isSafeInteger(r.sourceRevision)&&r.sourceRevision>=0&&num(r.remainingCad,0,1e12)&&num(r.spendableCad,0,r.remainingCad)&&num(r.perTradeCapCad,0,1e12)&&num(r.fxCadPerUsd,.000001,100)&&num(r.estimatedBuyFeeUsd,0,1000)&&num(r.estimatedSellFeeUsd,0,1000)&&num(r.roundStepCad,0,1e9)&&['strict','stress'].includes(r.reserveMode)&&typeof r.locked==='boolean'&&Number.isSafeInteger(r.unresolvedReceipts)&&r.unresolvedReceipts>=0&&r.contractMultiplier===100;
+}
+function linkedQuantity(base,fields,r,now=Date.now(),localPending=false){
+ if(!base)return null;
+ if(!isFreshRisk(r,now)||localPending)return {...base,deskStatus:'unverified',deskRecommended:null};
+ const blocked=r.locked||r.unresolvedReceipts>0||r.syncStatus!=='confirmed',allowance=blocked?0:Math.min(r.perTradeCapCad,r.spendableCad);
+ const stress=fields.lottoMode===true||fields.lottoMode==='true'?100:Number(fields.stressedStopPct),price=Number(fields.plannedPremiumEntry),round2=n=>Math.round((n+Number.EPSILON)*100)/100;
+ const cost=q=>{
+  if(q<=0)return 0;
+  const buy=round2(q*r.estimatedBuyFeeUsd),sell=round2(q*r.estimatedSellFeeUsd),premium=q*price*100;
+  const raw=(premium+buy)*r.fxCadPerUsd*(r.reserveMode==='strict'?1:stress/100);
+  const reserve=r.roundStepCad>0?Math.ceil((raw-1e-8)/r.roundStepCad)*r.roundStepCad:raw;
+  return Math.max(reserve,(premium*stress/100+buy+sell)*r.fxCadPerUsd);
+ };
+ const fits=q=>!blocked&&q<=99999&&cost(q)<=allowance+.005;
+ let lo=0,hi=Math.min(base.recommended,99999);
+ while(lo<hi){const m=Math.ceil((lo+hi)/2);if(fits(m))lo=m;else hi=m-1;}
+ const recommended=lo,override=String(fields.tradeQuantity??'').trim(),quantity=base.validOverride?(override?Number(override):recommended):null;
+ return {...base,recommended,quantity,deskRecommended:recommended,deskStatus:blocked?'locked':'confirmed',deskLimited:blocked||recommended<base.recommended||!fits(recommended+1),deskOver:quantity!==null&&quantity>0&&!fits(quantity),plannedLoss:quantity===null?null:quantity*base.perContract,overBudget:quantity!==null&&(quantity>base.recommended||quantity>recommended)};
+}
+function createClient(getToken,{fetcher=root.fetch,endpoint=ENDPOINT}={}){
+ return {async call(action,data={}){
+  const token=await getToken();if(!token)throw Error('Sign in to Market State cloud sync.');
+  const res=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:PUBLIC_KEY,Authorization:'Bearer '+token},body:JSON.stringify({...data,action}),cache:'no-store',signal:AbortSignal.timeout(15000)});
+  let out;try{out=await res.json();}catch{throw Error('Risk Desk response unavailable');}
+  if(!res.ok)throw Object.assign(Error(out.error||'Risk Desk unavailable'),{code:out.code||'',status:res.status});
+  return out;
+ }};
+}
+const api={etParts,makeConfirmedEntry,isFreshRisk,linkedQuantity,createClient};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKRiskBridge=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
