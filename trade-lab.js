@@ -482,7 +482,7 @@ $('dkAccountAdd').onclick=()=>{const label=$('dkNewAccount').value.trim(),broker
 function loadDraft(){clearRangeFeedback();const savedTicker=C.underlyingSymbol(draft.fields?.rangeSymbol),rangePick=$('dkRangeSymbol');if(savedTicker&&!Array.from(rangePick.options).some(o=>o.value===savedTicker)){const o=el('option',savedTicker);o.value=savedTicker;rangePick.append(o);}for(const name of ['thesis','expectedMove','entryBasis','pattern']){const select=Array.from(form.elements).find(e=>e.name===name),saved=draft.fields?.[name];for(const o of [...select.options])if(o.dataset.legacy==='true')o.remove();if(saved&&![...select.options].some(o=>o.value===saved)){const o=el('option',saved+' (legacy)');o.value=saved;o.dataset.legacy='true';select.append(o);}}const labelPick=$('dkTradeLabel'),savedLabel=draft.fields?.label;if(savedLabel&&!Array.from(labelPick.options).some(o=>o.value===savedLabel)){const option=el('option',savedLabel);option.value=savedLabel;labelPick.append(option);}for(const e of form.elements){if(!e.name||RANGE_NAMES.includes(e.name))continue;if(e.name==='spx'&&e.multiple){const saved=C.spxSelections(draft.fields);for(const o of [...e.options])if(o.dataset.legacy==='true')o.remove();for(const v of saved)if(!Array.from(e.options).some(o=>o.value===v)){const o=el('option',v+' (legacy)');o.value=v;o.dataset.legacy='true';e.append(o);}for(const o of e.options)o.selected=saved.includes(o.value);continue;}if(e.type==='checkbox')e.checked=!!draft.fields?.confluence?.includes(e.value);else e.value=draft.fields?.[e.name]||(e.name==='label'?suggestLabel():e.name==='instrument'?'Futures':e.name==='account'?defaultAccount():e.name==='rangeSymbol'?'NQ':'');}planUI.load(draft.fields||{},{usePreference:!draft.retro?.enabled&&!draft.editRecordId&&!draft.restoredDraftContext&&(!draft.fields?.decisionDefinitionsVersion||draft.fields.decisionDefinitionsVersion===R.decisionDefinitions.version)});const legacyParts=['effort','effortScope','room','invalidation'].filter(k=>draft.fields?.[k]).map(k=>k+': '+draft.fields[k]);legacyPlan.hidden=!legacyParts.length;legacyPlan.textContent=legacyParts.length?'Original legacy fields preserved: '+legacyParts.join(' · '):'';applyRangeOnLoad();$('dkFreeze').disabled=!!draft.retro?.enabled;showRefs();updateRetroUI();refreshCaptureTitle();syncCaptureButtons();renderCaptureNotes();}
 function renderCaptureNotes(){
  const input=$('dkTradeNoteDraft'),legacy=$('dkTradeLegacyNotes'),feed=$('dkTradeNoteFeed');
- input.dataset.dkTradeNoteCapture=draft.handoffId||'new';
+ input.dataset.dkTradeNoteCapture=draft.handoffId||(draft.handoffId=uid());window.DKTradeLabDictation?.refreshRecovery?.(input);
  legacy.replaceChildren();const text=draft.fields?.notes;
  if(typeof text==='string'&&text.trim())addTradeNoteBlock(legacy,'Previously entered notes',text,'Legacy text retained exactly; individual submission times unknown.');
  feed.replaceChildren();
@@ -495,6 +495,7 @@ function submitCaptureNote(){
   if(window.DKTradeLabDictation?.isBusy(input))throw Error('Finish dictating before submitting.');
   const at=Date.now(),captureId=draft.handoffId||uid(),fields=readFields();
   const n=C.makeTradeNarration(input.value,at,uid(),captureId,draft.editRecordId?'journal_revision':'capture',!!(draft.retro?.enabled||draft.editRecordId));
+  if(draft.editRecordId)n.recordIdAtNote=draft.editRecordId;
   const previous=draft;delete fields.tradeNoteDraft;fields.tradeNotes=[...(fields.tradeNotes||[]),n];
   draft={...draft,handoffId:captureId,fields};
   if(!saveDraft()){draft=previous;throw Error('Note could not be saved. Your text is retained.');}
@@ -778,7 +779,7 @@ function renderCaptureArchive(){
  function card(x){
   const box=el('div',undefined,'dk-record'),restore=el('button','Restore draft');restore.type='button';
   restore.onclick=()=>loadDraftTemplate(x);
-  box.append(el('strong',C.etInput(x.savedAt).replace('T',' ')+' ET · '+(!x.deviceId||x.deviceId===captureDeviceId?'This device':'Other device')),el('p',(x.draft.fields?.label||'Unsubmitted')+' · '+(x.draft.fields?.direction||'Direction not selected')+' · '+(x.draft.fields?.notes||x.draft.fields?.reference||'Saved capture draft'),'dk-muted'),restore);
+  box.append(el('strong',C.etInput(x.savedAt).replace('T',' ')+' ET · '+(!x.deviceId||x.deviceId===captureDeviceId?'This device':'Other device')),el('p',(x.draft.fields?.label||'Unsubmitted')+' · '+(x.draft.fields?.direction||'Direction not selected')+' · '+(x.draft.fields?.notes||C.tradeNarrationNotes(x.draft.fields).at(-1)?.text||x.draft.fields?.tradeNoteDraft||x.draft.fields?.reference||'Saved capture draft'),'dk-muted'),restore);
   const context=C.restoredDraftMarket(x,store.states);box.insertBefore(el('small',C.draftMarketSourceText(context.original.source)+(Number.isFinite(context.original.market?.at)?' · '+C.etInput(context.original.market.at).replace('T',' ')+' ET':''),'dk-muted'),restore);
   return box;
  }
@@ -872,7 +873,7 @@ function journalHistory(r){
  const rows=detailsRevisions(r);if(!rows.length)return null;
  const box=el('details',undefined,'dk-details-history'),heads=detailHeads(r);box.append(el('summary',rows.length+' saved edit'+(rows.length===1?'':'s')+(heads.length>1?' · '+heads.length+' concurrent versions':'')+' · history'));
  const original=el('div',undefined,'dk-record'),orig=el('button','Open original details');orig.onclick=()=>editJournalDetails(r.id,null);original.append(el('p','Original observation · '+C.etInput(r.recordedAt).replace('T',' ')+' ET'),orig);box.append(original);
- for(const n of rows.slice().reverse()){const line=el('div',undefined,'dk-record'),btn=el('button','Open this version');btn.onclick=()=>editJournalDetails(r.id,n.id);line.append(el('p',C.etInput(n.at).replace('T',' ')+' ET'+(n.id===latestDetails(r)?.id?' · displayed version':'')),el('p',n.fields.notes||n.fields.reference||n.fields.thesis||'Journal revision','dk-muted'),btn);box.append(line);}
+ for(const n of rows.slice().reverse()){const line=el('div',undefined,'dk-record'),btn=el('button','Open this version');btn.onclick=()=>editJournalDetails(r.id,n.id);line.append(el('p',C.etInput(n.at).replace('T',' ')+' ET'+(n.id===latestDetails(r)?.id?' · displayed version':'')),el('p',n.fields.notes||C.tradeNarrationNotes(n.fields).at(-1)?.text||n.fields.reference||n.fields.thesis||'Journal revision','dk-muted'),btn);box.append(line);}
  return box;
 }
 // One shared semantic palette for live and historical market-state displays.
@@ -3399,7 +3400,7 @@ function initV258SavedIdeas(){
   else{
    if(draft.retro?.enabled||draft.editRecordId||draft.restoreSession)throw Error('Finish the current edit or draft restore before saving an idea.');
    const previous=structuredClone(draft),value=current(),market=structuredClone(snapshot());
-   if(!value.plan)value.plan={at:market.at,market,fields:structuredClone(value.fields),gate:gate(value.fields,market)};
+   if(!value.plan){const evidenceFields=structuredClone(value.fields);delete evidenceFields.tradeNoteDraft;value.plan={at:market.at,market,fields:evidenceFields,gate:gate(evidenceFields,market)};}
    const id=old?.id||uid(),capture={fields:structuredClone(value.fields),plan:structuredClone(value.plan),planHistory:structuredClone(value.planHistory||[]),rangeExplicit:true,rangeInherited:false,rangeDay:C.etDate(),labelManual:false};
    const saved={id,day:C.etDate(),trigger:trigger.trim(),condition:condition.trim(),createdAt:old?.createdAt||now,modifiedAt:now,submittedCount:old?.submittedCount||0,lastSubmittedAt:old?.lastSubmittedAt||null,capture};
    write([...rows.filter(x=>x.id!==id),saved]);
