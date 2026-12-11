@@ -184,8 +184,8 @@ function tradeNarrationTimeline(record){
  const groups=[...(record?.planHistory||[]).map(p=>p.fields),record?.plan?.fields,record?.fields,...(record?.notes||[]).filter(n=>n.kind==='journal_details_revision').map(n=>n.fields)];
  const unique=new Map();
  for(const n of [...groups.flatMap(tradeNarrationNotes),...tradeNarrationNotes({tradeNotes:record?.notes})]){
-  const key=JSON.stringify([n.id,n.at,n.text,n.captureId,n.origin,n.retrospective]);if(unique.has(key))continue;
-  const copied=n.origin==='capture'&&(!record?.sourceDraftId||n.captureId!==record.sourceDraftId);
+  const key=JSON.stringify([n.id,n.at,n.text,n.captureId,n.origin,n.retrospective,n.recordIdAtNote??null]);if(unique.has(key))continue;
+  const copied=n.origin==='capture'?(!record?.sourceDraftId||n.captureId!==record.sourceDraftId):n.origin==='journal_revision'?n.recordIdAtNote!==record?.id:n.origin==='saved_trade_followup'?n.captureId!==record?.id:true;
   unique.set(key,{...n,copiedFromAnotherCapture:copied});
  }
  return [...unique.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
