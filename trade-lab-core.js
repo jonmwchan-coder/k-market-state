@@ -328,7 +328,7 @@ function draftSavedMarket(value,live=null){
  if(choice&&typeof choice.source==='string')return structuredClone(choice);
  if(v.retro?.enabled){
   const r=v.fields?.retrospectiveMarketState;
-  if(r?.retrospective===true&&r.state&&Object.keys(r.state).length)return {source:'retrospective_recollection',market:{at:Number.isFinite(r.recordedAt)?r.recordedAt:null,state:structuredClone(r.state)}};
+  if(r?.retrospective===true&&r.state&&Object.keys(r.state).length)return {source:r.captureMethod==='current_state_at_open'?'past_open_state':r.captureMethod==='custom_state_from_current'?'past_custom_state':r.captureMethod==='current_state_copied_unconfirmed'?'past_unconfirmed_copy':'retrospective_recollection',market:{at:Number.isFinite(r.recordedAt)?r.recordedAt:null,state:structuredClone(r.state)}};
   if(live?.state&&Number.isFinite(live.at))return {source:'saved_live_state',market:structuredClone(live)};
   return structuredClone(v.lastSavedMarket||{source:'unknown',market:null});
  }
@@ -365,7 +365,7 @@ function restoreDraftTemplate(checkpoint,context,handoffId,returnCheckpointId,no
  return value;
 }
 function draftMarketSourceText(source){
- return ({saved_live_state:'Market State saved with draft',frozen_plan:'Original frozen Market State',reconstructed_state_log:'Reconstructed from last same-day state log',retrospective_recollection:'Previously recalled entry state',user_edited:'User-edited historical state',current_copy:'Current state copied after restoration',unknown:'Historical Market State unavailable'})[source]||'Saved draft context';
+ return ({saved_live_state:'Market State saved with draft',frozen_plan:'Original frozen Market State',reconstructed_state_log:'Reconstructed from last same-day state log',retrospective_recollection:'Previously recalled entry state',past_open_state:'Current state copied when past trade was opened (historical applicability unverified)',past_custom_state:'Customized current-state copy for past trade',past_unconfirmed_copy:'Retrospective current-state copy (revised entry time unconfirmed)',user_edited:'User-edited historical state',current_copy:'Current state copied after restoration',unknown:'Historical Market State unavailable'})[source]||'Saved draft context';
 }
 function pastTradeTimes(entryText,exitText,now=Date.now()){
  const parse=(value,label)=>{try{const at=fromET(value);if(!Number.isFinite(at)||etInput(at).slice(0,value.length)!==value||at>now)throw Error();return at;}catch{throw Error('Enter a valid '+label+' date/time (ET), not in the future.');}};
