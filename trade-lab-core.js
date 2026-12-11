@@ -377,6 +377,27 @@ function restoredDraftMarket(checkpoint,states=[],restoredAt=Date.now()){
  return {schema:'dk-restored-draft-context-v1',checkpointId:x.id||null,checkpointAt:Number.isFinite(x.savedAt)?x.savedAt:null,restoredAt,original,selected:structuredClone(original),selection:'saved'};
 }
 // Loading a saved capture is template copying, not a journal-record operation.
+// Clone the editable setup, not the historical observation or its outcome.
+// Keep legacy setup selections where supported; never inherit journal text.
+function nextCloneLabel(records,day,status='live'){
+ const rows=(records||[]).filter(r=>r.calendarDate===day&&r.status===status);
+ const labelFor=r=>{
+  const labels=[r.fields?.label,...(r.notes||[]).filter(n=>n.kind==='journal_details_revision').map(n=>n.fields?.label)];
+  if(status==='live')return labels.reduce((best,v)=>labelNumber(v)>labelNumber(best)?v:best,'');
+  const prefix=status==='missed'?'M':status==='unfilled'?'U':'C';
+  const rank=v=>typeof v==='string'&&v.startsWith(prefix)&&/^\d+$/.test(v.slice(1))?Number(v.slice(1)):0;
+  return labels.reduce((best,v)=>rank(v)>rank(best)?v:best,'');
+ };
+ return nextLabel(rows.map(r=>({...r,fields:{label:labelFor(r)}})),day,status);
+}
+function cloneTradeDraft(record,fields,{handoffId,returnCheckpointId=null,label,now=Date.now(),revisionId=null}={}){
+ if(!record?.id||record.rawBroker||!handoffId||!label||!Number.isFinite(now))throw Error('Cannot clone this trade.');
+ const keys=['direction','instrument','account','thesis','expectedMove','location','observedEffortSide','observedEffortSideSource','effortAttempt','effortStatus','approachQuality','entryBasis','spx','spxSelections','pattern','patternAutoFields','confluence','gexWallSymbol','gexWallPrice','paReferences','rangeSymbol','rangeUpper','rangeLower','tradePlanSymbol','plannedEntry','structuralInvalidationPrice','executionStopPoints','invalidationBasis','tp1','tp2','reference','effort','effortScope','room','invalidation','family','regimeIntent5m','legIntent1m','environment','control','decisionDefinitionsVersion','legacyDecisionDefinitionsVersion'];
+ const input=fields||record.fields||{},copy={};
+ for(const key of keys)if(Object.hasOwn(input,key))copy[key]=structuredClone(input[key]);
+ copy.label=label;
+ return {handoffId,fields:copy,labelManual:false,rangeExplicit:true,rangeInherited:false,rangeDay:etDate(now),cloneSession:{id:handoffId,sourceRecordId:record.id,sourceRevisionId:revisionId,sourceLabel:input.label||record.fields?.label||'Unknown',startedAt:now,returnCheckpointId}};
+}
 function restoreDraftTemplate(checkpoint,context,handoffId,returnCheckpointId,now=Date.now()){
  const source=checkpoint?.draft||{},fields=structuredClone(source.fields||{}),retro=source.retro;
  // No record IDs, revision parents, broker links, frozen order, or pending save
@@ -395,6 +416,6 @@ function pastTradeTimes(entryText,exitText,now=Date.now()){
  if(exitAt!==null&&exitAt<entryAt)throw Error('Exit cannot precede entry.');
  return {entryAt,exitAt};
 }
-const api={restoreDraftTemplate,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,makeTradeNarration,tradeNarrationNotes,tradeNarrationTimeline,blindPacket};
+const api={restoreDraftTemplate,cloneTradeDraft,nextCloneLabel,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,makeTradeNarration,tradeNarrationNotes,tradeNarrationTimeline,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
