@@ -8,9 +8,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Market State" />
   <meta name="format-detection" content="telephone=no" />
-  <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="icon-180.png" />
-  <title>Market State — V27.8</title>
+  <link rel="manifest" href="manifest.webmanifest?v=27-9" />
+  <link rel="apple-touch-icon" href="mountain-v27-9-180.png" />
+  <link rel="icon" type="image/svg+xml" href="mountain-v27-9.svg" />
+  <title>Market State — V27.9</title>
   <style>
     :root {
       color-scheme: dark;
@@ -1519,7 +1520,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-27-8-inputs-startup-v7').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-27-9-mountain').catch(() => {});
       });
     }
   </script>
