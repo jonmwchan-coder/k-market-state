@@ -36,6 +36,19 @@ function create(hooks){
   }catch(e){receipts.set(k,{status:'pending',reason:e.message});if(!quiet)hooks.onError?.(record,e);}
   finally{sending.delete(k);notify();void refresh(true);}
  }
+ async function resubmit(record){
+  const before=status(record);
+  if(before.status!=='returned'||!before.returnId||sending.has(key(record)))return;
+  const k=key(record),savedOwner=owner();sending.add(k);receipts.set(k,{status:'pending'});notify();
+  try{
+   await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
+   if(savedOwner!==owner())throw Error('Cloud account changed');
+   const out=await client.call('resubmit',{accountKey:record.riskDeskEntry.accountKey,entry:record.riskDeskEntry,returnId:before.returnId});
+   if(savedOwner!==owner())throw Error('Cloud account changed');
+   receipts.set(k,out.receipt||{status:out.status});hooks.onReceipt?.(record,out);
+  }catch(e){receipts.set(k,{...before,reason:e.message});hooks.onError?.(record,e);}
+  finally{sending.delete(k);notify();void refresh(true);}
+ }
  async function scan(){
   if(running||!hooks.enabled()||document.hidden||!navigator.onLine||!owner())return;
   running=true;
@@ -45,7 +58,7 @@ function create(hooks){
    for(const r of hooks.records().filter(isLinkedRecord)){
     const state=status(r).status;
     if(state==='pending')await submit(r,{quiet:true});
-    else if((state==='accepted'||state==='returned')&&r.calendarDate===B.etParts().day){
+    else if(['accepted','returned','closed','review'].includes(state)&&r.calendarDate===B.etParts().day){
      try{const x=await client.call('receipt',{accountKey:r.riskDeskEntry.accountKey,recordId:r.id});if(x.receipt)receipts.set(key(r),x.receipt);}catch{}
     }
    }
@@ -60,7 +73,7 @@ function create(hooks){
   setInterval(()=>{void scan();},30000);
   void scan();
  }
- return {current,pending,status,refresh,submit,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
+ return {current,pending,status,refresh,submit,resubmit,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
 }
 root.DKRiskBridgeUI={create};
 })(typeof globalThis!=='undefined'?globalThis:this);
