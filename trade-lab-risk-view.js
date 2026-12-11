@@ -24,9 +24,10 @@ function mount(h){
    }
    h.paint?.();
   }
+  for(const button of document.querySelectorAll('[data-risk-retry]')){const r=h.records().find(x=>x.id===button.dataset.riskRetry);if(!r)continue;const v=c.status(r);button.textContent=v.status==='returned'?'Resubmit to Risk Desk':'Risk Desk retry';button.hidden=['accepted','closed'].includes(v.status);}
   for(const node of document.querySelectorAll('[data-risk-record]')){
    const r=h.records().find(x=>x.id===node.dataset.riskRecord);if(!r)continue;
-   const v=c.status(r);node.textContent='Risk Desk: '+v.status+(v.reason?' / '+v.reason:'');node.style.color=v.status==='accepted'?'#86efac':'#facc15';
+   const v=c.status(r);node.textContent='Risk Desk: '+v.status+(v.reason?' / '+v.reason:'');node.style.color=['accepted','closed'].includes(v.status)?'#86efac':'#facc15';
   }
  }
  c=root.DKRiskBridgeUI.create({...h,onChange:render});
@@ -62,7 +63,7 @@ function mount(h){
  function attachRecord(box,actions,r){
   if(!h.enabled()||!r.riskDeskEntry)return;
   const note=make('p','Risk Desk: '+c.status(r).status);note.className='dk-muted';note.dataset.riskRecord=r.id;box.append(note);
-  const retry=make('button','Risk Desk retry');retry.type='button';retry.onclick=()=>c.submit(r,{force:true});actions.append(retry);
+  const retry=make('button','Risk Desk retry');retry.type='button';retry.dataset.riskRetry=r.id;retry.onclick=()=>{const v=c.status(r);if(v.status==='returned'){if(root.confirm('Resubmit this original entry? The same position identity and history will be retained.'))void c.resubmit(r);}else void c.submit(r,{force:true});};actions.append(retry);
  }
  return Object.assign(c,{render,linkControl,confirm,attachRecord});
 }
