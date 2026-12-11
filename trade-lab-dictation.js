@@ -1,7 +1,7 @@
 /* Inline Groq dictation for journal and trade notes. Existing input handlers own persistence. */
 (function(){
 'use strict';
-const SELECTOR='textarea[name="notes"],textarea#dkDailyNote,textarea#dkAddNote,textarea[data-dk-review-record],input[data-dk-idea-voice],textarea[data-dk-idea-voice]';
+const SELECTOR='textarea[name="notes"],textarea[name="tradeNoteDraft"],textarea#dkDailyNote,textarea#dkAddNote,textarea[data-dk-review-record],input[data-dk-idea-voice],textarea[data-dk-idea-voice]';
 const MAX_MS=30000, MAX_BYTES=1024*1024;
 const MODELS={'whisper-large-v3-turbo':'Fast','whisper-large-v3':'Accuracy'};
 const icons={mic:'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>',stop:'<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/></svg>'};
@@ -9,17 +9,18 @@ const mounted=new WeakSet();
 let active=null;
 const style=document.createElement('style');
 style.textContent='.dk-voice-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:6px 0 9px;font-size:13px;min-height:44px}.dk-voice-row .dk-voice-button{display:inline-flex;align-items:center;justify-content:center;gap:0;min-height:44px;min-width:44px;width:44px;padding:7px;border-radius:11px;background:#261d36;color:#e9dcff;border:1px solid #624d83;touch-action:manipulation}.dk-voice-row .dk-voice-button[data-state="recording"]{background:#76233d;border-color:#ef718b;color:white}.dk-voice-row .dk-voice-model{font-size:13px;min-height:38px;max-width:110px}.dk-voice-status{font-size:12px;color:#c5b8d8;flex:1;min-width:90px}.dk-voice-copy{min-height:44px}.dk-voice-recovery{width:100%;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}';
+style.textContent+='.dk-note-composer .dk-note-submit,.dk-note-submit{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:112px;border-radius:10px;padding:9px 14px!important;font-size:14px;font-weight:750;letter-spacing:.01em;background:linear-gradient(135deg,#8153df,#6132bb)!important;border:1px solid #b09aee!important;color:#fff!important;box-shadow:0 2px 8px #643cb34d;touch-action:manipulation}.dk-note-submit:active{filter:brightness(1.12)}.dk-voice-row.dk-note-action-row{gap:5px;justify-content:flex-start}.dk-note-action-row .dk-note-submit{margin-left:auto;flex:none}.dk-note-action-row .dk-voice-model{min-width:0;max-width:92px;flex:0 1 85px}.dk-note-action-row .dk-voice-status{flex:1 0 100%;min-width:0}.dk-note-action-row .dk-voice-status:empty{display:none}.dk-note-composer{min-width:0}.dk-note-composer textarea{width:100%;box-sizing:border-box}.dk-note-composer .dk-voice-recovery[hidden],.dk-note-composer [hidden]{display:none!important}';
 document.head.append(style);
 function readModel(){try{const m=localStorage.getItem('dk-voice-model-v1');return MODELS[m]?m:'whisper-large-v3-turbo';}catch(e){return 'whisper-large-v3-turbo';}}
-function context(field){if(field.dataset?.dkIdeaVoice)return 'saved-idea:'+field.dataset.dkIdeaVoice;if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
+function context(field){if(field.dataset?.dkIdeaVoice)return 'saved-idea:'+field.dataset.dkIdeaVoice;if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;if(field.dataset?.dkTradeNoteCapture)return 'capture-note:'+field.dataset.dkTradeNoteCapture;const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
 function state(job,s,label){job.button.dataset.state=s;job.button.innerHTML=s==='recording'?icons.stop:icons.mic;job.button.setAttribute('aria-label',label);job.button.title=label;job.button.setAttribute('aria-pressed',s==='recording'?'true':'false');job.button.disabled=s==='starting'||s==='sending';job.select.disabled=s!=='idle';}
 function cleanup(job){clearTimeout(job.timer);clearInterval(job.clock);if(job.stream)job.stream.getTracks().forEach(t=>t.stop());}
 function finish(job,message){cleanup(job);if(active===job)active=null;state(job,'idle','Dictate note');job.status.textContent=message;}
-function recoveryKey(field){return field.dataset?.dkReviewRecord?'dk-review-voice-recovery|'+field.dataset.dkReviewRecord:null;}
+function recoveryKey(field){return field.dataset?.dkReviewRecord?'dk-review-voice-recovery|'+field.dataset.dkReviewRecord:field.dataset?.dkTradeNoteCapture?'dk-capture-voice-recovery|'+field.dataset.dkTradeNoteCapture:null;}
 function loadReviewRecovery(field){const key=recoveryKey(field);if(!key)return '';try{return localStorage.getItem(key)||'';}catch{return '';}}
 function showRecovery(job,text){job.recovery.textContent=text;job.recovery.hidden=!text;job.copy.hidden=!text;if(job.dismiss)job.dismiss.hidden=!text;}
 function recover(job,text){
- const key=recoveryKey(job.field);let retained=text,saved=false;
+ const key=job.recoveryKey||recoveryKey(job.field);let retained=text,saved=false;
  if(key){try{const before=localStorage.getItem(key);retained=before?before+'\n\n'+text:text;localStorage.setItem(key,retained);saved=true;}catch{}}
  showRecovery(job,retained);job.status.textContent=saved?'Note changed; transcript retained for this trade. Copy it into the intended review note.':'Note changed; transcript retained below. Copy it to the intended note.';
 }
@@ -79,7 +80,7 @@ async function start(job,bookmark){
  if(active){if(active===job&&job.recorder?.state==='recording')stop(job);else job.status.textContent='Finish the other voice note first.';return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){job.status.textContent='This browser does not support microphone recording.';return;}
  if(!window.DKTradeLabCloud?.dictationToken){job.status.textContent='Cloud sync unavailable. Reload the app.';return;}
- active=job;job.original=job.field.value;job.context=context(job.field);job.selection=bookmark?.value===job.original&&bookmark.context===job.context?bookmark:selectionBookmark(job.field);job.model=job.select.value;job.chunks=[];if(!recoveryKey(job.field)){job.recovery.hidden=true;job.copy.hidden=true;}state(job,'starting','Starting…');job.status.textContent='Opening microphone…';
+ active=job;job.recoveryKey=recoveryKey(job.field);job.original=job.field.value;job.context=context(job.field);job.selection=bookmark?.value===job.original&&bookmark.context===job.context?bookmark:selectionBookmark(job.field);job.model=job.select.value;job.chunks=[];if(!recoveryKey(job.field)){job.recovery.hidden=true;job.copy.hidden=true;}state(job,'starting','Starting…');job.status.textContent='Opening microphone…';
  try{
   await window.DKTradeLabCloud.dictationToken();
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});job.stream=stream;
@@ -121,7 +122,10 @@ function attach(field){
  button.addEventListener('touchcancel',()=>{pressedSelection=null;});
  button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const bookmark=pressedSelection;pressedSelection=null;start(job,bookmark);});
  copy.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();try{await navigator.clipboard.writeText(recovery.textContent);status.textContent='Copied transcript';}catch(e){status.textContent='Select and copy the transcript below.';}});
- row.append(button,select,status,copy,recovery);if(job.dismiss)row.append(job.dismiss);field.insertAdjacentElement('afterend',row);
+ const submit=field.closest('.dk-note-composer')?.querySelector('[data-note-submit]');
+ row.append(button,select);
+ if(submit){row.classList.add('dk-note-action-row');row.append(submit);}
+ row.append(status,copy,recovery);if(job.dismiss)row.append(job.dismiss);field.insertAdjacentElement('afterend',row);
 }
 function scan(){document.querySelectorAll(SELECTOR).forEach(attach);}
 window.DKTradeLabDictation={isBusy:field=>active?.field===field};
