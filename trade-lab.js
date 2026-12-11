@@ -2,7 +2,7 @@
 (async function(){
 'use strict';
 const C=window.DKTradeLabCore,R=window.DKTradeLabReview;if(!C||!R)return;
-const ACCOUNT_PREVIEW_ONLY=true; // Do not promote this isolated test build to production.
+const ACCOUNT_PREVIEW_ONLY=false; // Production storage namespace; bridge activation is server-controlled.
  const K=ACCOUNT_PREVIEW_ONLY?'dk-trade-lab-v29-account-preview':'dk-trade-lab-v1',DRAFT=K+'-draft',DB=K+'-candles';
 const $=id=>document.getElementById(id);
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2);
