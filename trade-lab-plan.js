@@ -190,7 +190,7 @@ function install(host,{direction,instrument,tickerHost}){
  const pref=(i,s)=>{try{return root.localStorage.getItem(prefKey(i,s))||'';}catch{return '';}};
  const hasPrice=()=>prices.some(k=>field(k).value.trim());
  function read(){const options=currentInstrument()==='0DTE',f={direction:direction(),tradePlanSymbol:options?symbol.value||'SPX':'NQ'};for(const k of [...prices,'executionStopPoints','invalidationBasis'])f[k]=field(k).value.trim();for(const k of optionFields)f[k]=options?field(k).value.trim():'';if(options&&f.lottoMode==='true')f.stressedStopPct='100';const risk=options?optionRisk(f):null,g=geometry(options?{...f,executionStopPoints:''}:f);return {...f,...g,confluenceIndex:supportIndex(currentInstrument(),f.tradePlanSymbol),...(risk?{recommendedQuantity:risk.recommended,plannedTradeQuantity:risk.quantity,plannedStressLossUsd:risk.plannedLoss,extraRiskForNextQuantityUsd:risk.extraForNext}:{recommendedQuantity:null,plannedTradeQuantity:null,plannedStressLossUsd:null,extraRiskForNextQuantityUsd:null})};}
- function paint(){const f=read(),g=geometry(f),parts=[];const options=currentInstrument()==='0DTE';
+ function paint(){const f=read(),g=f,parts=[];const options=currentInstrument()==='0DTE';
   ticker.hidden=!options;if(!options)closeTicker();if(tickerHost)tickerHost.dataset.optionTicker=String(options);for(const l of host.querySelectorAll('[data-option-plan]'))l.hidden=!options;
   for(const l of host.querySelectorAll('[data-futures-plan]'))l.hidden=options;
   const lotto=options&&field('lottoMode').value==='true',lottoBtn=host.querySelector('[data-lotto-toggle]');lottoBtn.setAttribute('aria-pressed',String(lotto));field('stressedStopPct').disabled=lotto;if(lotto)field('stressedStopPct').value='100';
