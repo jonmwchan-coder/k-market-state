@@ -2,7 +2,8 @@
 (function(root){
 'use strict';
 const prices=['plannedEntry','structuralInvalidationPrice','tp1','tp2'];
-const optionFields=['plannedPremiumEntry','stressedStopPct'];
+const optionFields=['plannedPremiumEntry','stressedStopPct','maxLossUsd','tradeQuantity','lottoMode','lottoPreviousStressPct'];
+const optionPriceFields=['plannedPremiumEntry','stressedStopPct','maxLossUsd'];
 const recentTickerKey='dk-order-entry-recent-tickers-v1';
 const normalizedTicker=v=>{const s=String(v||'').trim().toUpperCase();return /^[A-Z][A-Z0-9.-]{0,14}$/.test(s)?s:'';};
 function recentTickerList(v){return Array.isArray(v)?[...new Set(v.map(normalizedTicker).filter(Boolean))].slice(0,50):['SPX','QQQ','NQ'];}
@@ -14,10 +15,21 @@ function validPlanNumber(raw,spec={}){
  if(spec.decimals!==undefined&&(v.split('.')[1]||'').length>spec.decimals)return false;
  return spec.max===undefined||Number(v)<=spec.max;
 }
-const planNumberSpecs={plannedPremiumEntry:{width:2,maxInteger:2,decimals:2,max:99.99,noReference:true},stressedStopPct:{width:3,maxInteger:3,decimals:2,max:100,noReference:true},executionStopPoints:{width:3,noReference:true}};
+const planNumberSpecs={plannedPremiumEntry:{width:2,maxInteger:2,decimals:2,max:99.99,noReference:true},stressedStopPct:{width:3,maxInteger:3,decimals:2,max:100,noReference:true},executionStopPoints:{width:3,noReference:true},maxLossUsd:{maxInteger:6,decimals:2,max:999999.99,noReference:true}};
 function planNumberSpec(name){return planNumberSpecs[name]||{};}
 const num=v=>typeof v==='string'&&!v.trim()||v===null||v===undefined?null:Number.isFinite(Number(v))&&Number(v)>0?Number(v):null;
 const fmt=v=>Number(v).toFixed(2);
+// Use integer ten-thousandths of a dollar to prevent rounding errors at sizing boundaries.
+function optionRisk(f={}){
+ const premium=String(f.plannedPremiumEntry??'').trim(),stress=f.lottoMode==='true'||f.lottoMode===true?'100':String(f.stressedStopPct??'').trim(),budget=String(f.maxLossUsd??'').trim(),override=String(f.tradeQuantity??'').trim();
+ if(!premium||!stress||!budget||!validPlanNumber(premium,planNumberSpec('plannedPremiumEntry'))||!validPlanNumber(stress,planNumberSpec('stressedStopPct'))||!validPlanNumber(budget,planNumberSpec('maxLossUsd')))return null;
+ const units=Math.round(Number(premium)*100)*Math.round(Number(stress)*100),limit=Math.round(Number(budget)*100)*100;
+ if(!units||!limit)return null;
+ const recommended=Math.floor(limit/units),validOverride=!override||/^\d{1,9}$/.test(override)&&Number(override)>0&&Number.isSafeInteger(Number(override)*units);
+ const quantity=validOverride?(override?Number(override):recommended):null;
+ return {recommended,quantity,validOverride,perContract:units/10000,extraForNext:Math.ceil(((recommended+1)*units-limit)/100)/100,plannedLoss:quantity===null?null:quantity*units/10000,overBudget:quantity!==null&&quantity*units>limit};
+}
+function supportIndex(instrument,symbol){return instrument==='0DTE'&&['SPX','SPXW'].includes(normalizedTicker(symbol))?'NQ':'SPX';}
 function geometry(f){
  const e=num(f.plannedEntry),s=num(f.executionStopPoints),w=num(f.structuralInvalidationPrice),dir=f.direction==='Long'?1:f.direction==='Short'?-1:0,out={};
  if(e===null||!dir)return out;
@@ -149,7 +161,7 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
 }
 
 function install(host,{direction,instrument,tickerHost}){
- host.className='dk-wide dk-trade-plan';host.innerHTML='<div class="dk-plan-head"><strong>Trade plan</strong></div><div class="dk-plan-grid"><label>Planned entry<input name="plannedEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label><span class="dk-plan-stop-label">Execution stop (pts)</span><input name="executionStopPoints" type="text" inputmode="decimal" autocomplete="off" placeholder="Points"></label><label data-option-plan hidden>Planned Premium Entry<input name="plannedPremiumEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><label data-option-plan hidden>Stressed Stop (%)<input name="stressedStopPct" type="text" inputmode="decimal" autocomplete="off" placeholder="Percent"></label><label>Structural invalidation<input name="structuralInvalidationPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label>Invalidation basis<select name="invalidationBasis"><option value="">Not recorded</option><option>Local trigger wick</option><option>Prior structural swing</option><option>Sweep extreme</option><option>AOI / DK level failure</option><option>Range failure</option><option>Other</option><option>Undefined</option></select></label><label>TP1<input name="tp1" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp1"></small></label><label>TP2<input name="tp2" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp2"></small></label></div><p class="dk-plan-summary" aria-live="polite"></p>';
+ host.className='dk-wide dk-trade-plan';host.innerHTML='<div class="dk-plan-head"><strong>Trade plan</strong></div><div class="dk-plan-grid"><label>Planned entry<input name="plannedEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label data-futures-plan><span class="dk-plan-stop-label">Execution stop (pts)</span><input name="executionStopPoints" type="text" inputmode="decimal" autocomplete="off" placeholder="Points"></label><label data-option-plan hidden>Planned Premium Entry<input name="plannedPremiumEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><div class="dk-option-risk-row" data-option-plan hidden><label>Stress Loss %<input name="stressedStopPct" type="text" inputmode="decimal" autocomplete="off" placeholder="%"></label><label>Max Loss USD<input name="maxLossUsd" type="text" inputmode="decimal" autocomplete="off" placeholder="$"></label><div class="dk-lotto-cell"><span aria-hidden="true">&nbsp;</span><button type="button" data-lotto-toggle aria-pressed="false">Lotto</button></div></div><div class="dk-option-qty-row" data-option-plan hidden><div class="dk-option-recommend"><span>Recommended QTY</span><div><strong data-recommended-qty>—</strong> <small data-extra-qty></small></div></div><label>Trade QTY<input name="tradeQuantity" type="text" inputmode="numeric" autocomplete="off" placeholder="Auto"></label><small data-option-exposure aria-live="polite"></small></div><input type="hidden" name="lottoMode"><input type="hidden" name="lottoPreviousStressPct"><label>Structural invalidation<input name="structuralInvalidationPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label>Invalidation basis<select name="invalidationBasis"><option value="">Not recorded</option><option>Local trigger wick</option><option>Prior structural swing</option><option>Sweep extreme</option><option>AOI / DK level failure</option><option>Range failure</option><option>Other</option><option>Undefined</option></select></label><label>TP1<input name="tp1" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp1"></small></label><label>TP2<input name="tp2" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp2"></small></label></div><p class="dk-plan-summary" aria-live="polite"></p>';
  const doc=host.ownerDocument,ticker=doc.createElement('div');ticker.className='dk-plan-ticker';ticker.hidden=true;
  ticker.innerHTML='<span class="dk-capture-caption">Ticker</span><select name="tradePlanSymbol" hidden aria-hidden="true" tabindex="-1"></select><button type="button" class="dk-plan-ticker-toggle" aria-haspopup="true" aria-expanded="false" aria-label="Select underlying ticker">SPX ▾</button><div class="dk-plan-ticker-menu" hidden><div class="dk-plan-ticker-list"></div><div class="dk-plan-ticker-add"><input type="text" autocomplete="off" autocapitalize="characters" maxlength="15" placeholder="New ticker" aria-label="New ticker"><button type="button">Add</button></div><small class="dk-plan-ticker-error" role="status"></small></div>';
  (tickerHost||host.querySelector('.dk-plan-head')).append(ticker);
@@ -169,22 +181,25 @@ function install(host,{direction,instrument,tickerHost}){
  doc.addEventListener('pointerdown',e=>{if(!menu.hidden&&!ticker.contains(e.target))closeTicker();});
  setSymbol('SPX');
  const priceEditor=mobilePriceEditor({host,field,getSymbol:()=>currentInstrument()==='Futures'?'NQ':symbol.value||'SPX',
-  names:[...prices,'executionStopPoints',...optionFields],
+  names:[...prices,'executionStopPoints','plannedPremiumEntry','stressedStopPct'],
   labels:{...priceLabels,executionStopPoints:'Invalidation / stop distance',plannedPremiumEntry:'Planned Premium Entry',stressedStopPct:'Stressed Stop'},
-  forceWheels:name=>['plannedEntry','executionStopPoints','structuralInvalidationPrice',...optionFields].includes(name),
+  forceWheels:name=>['plannedEntry','executionStopPoints','structuralInvalidationPrice','plannedPremiumEntry','stressedStopPct'].includes(name),
   specFor:planNumberSpec,displaySymbol:(name,s)=>name==='stressedStopPct'?'%':name==='plannedPremiumEntry'?'premium':name==='executionStopPoints'?'points':s,
   allowReference:()=>allowDailyReference&&host.closest('#dkCaptureCard')?.dataset.captureMode==='normal'&&doc.getElementById('dkEntryTimeRow')?.dataset.mode==='live'});
  const prefKey=(i,s)=>'dk-trade-plan-stop-v1-'+i+'-'+s;
  const pref=(i,s)=>{try{return root.localStorage.getItem(prefKey(i,s))||'';}catch{return '';}};
  const hasPrice=()=>prices.some(k=>field(k).value.trim());
- function read(){const options=currentInstrument()==='0DTE',f={direction:direction(),tradePlanSymbol:options?symbol.value||'SPX':'NQ'};for(const k of [...prices,'executionStopPoints','invalidationBasis'])f[k]=field(k).value.trim();for(const k of optionFields)f[k]=options?field(k).value.trim():'';return {...f,...geometry(f)};}
+ function read(){const options=currentInstrument()==='0DTE',f={direction:direction(),tradePlanSymbol:options?symbol.value||'SPX':'NQ'};for(const k of [...prices,'executionStopPoints','invalidationBasis'])f[k]=field(k).value.trim();for(const k of optionFields)f[k]=options?field(k).value.trim():'';if(options&&f.lottoMode==='true')f.stressedStopPct='100';const risk=options?optionRisk(f):null,g=geometry(options?{...f,executionStopPoints:''}:f);return {...f,...g,confluenceIndex:supportIndex(currentInstrument(),f.tradePlanSymbol),...(risk?{recommendedQuantity:risk.recommended,plannedTradeQuantity:risk.quantity,plannedStressLossUsd:risk.plannedLoss,extraRiskForNextQuantityUsd:risk.extraForNext}:{recommendedQuantity:null,plannedTradeQuantity:null,plannedStressLossUsd:null,extraRiskForNextQuantityUsd:null})};}
  function paint(){const f=read(),g=geometry(f),parts=[];const options=currentInstrument()==='0DTE';
   ticker.hidden=!options;if(!options)closeTicker();if(tickerHost)tickerHost.dataset.optionTicker=String(options);for(const l of host.querySelectorAll('[data-option-plan]'))l.hidden=!options;
-  host.querySelector('.dk-plan-stop-label').textContent=options?'Underlying Invalidation (pts)':'Execution stop (pts)';
+  for(const l of host.querySelectorAll('[data-futures-plan]'))l.hidden=options;
+  const lotto=options&&field('lottoMode').value==='true',lottoBtn=host.querySelector('[data-lotto-toggle]');lottoBtn.setAttribute('aria-pressed',String(lotto));field('stressedStopPct').disabled=lotto;if(lotto)field('stressedStopPct').value='100';
+  const risk=options?optionRisk(f):null,rec=host.querySelector('[data-recommended-qty]'),extra=host.querySelector('[data-extra-qty]'),exposure=host.querySelector('[data-option-exposure]'),qty=field('tradeQuantity');
+  rec.textContent=risk?String(risk.recommended):'—';extra.textContent=risk?' +$'+risk.extraForNext.toFixed(2)+' for '+(risk.recommended+1):'';qty.placeholder=risk?String(risk.recommended)+' (auto)':'Auto';qty.setAttribute('aria-invalid',String(!!qty.value&&(!/^\d{1,9}$/.test(qty.value)||Number(qty.value)<=0||risk&&!risk.validOverride)));exposure.textContent=risk?(!risk.validOverride?'Enter a positive whole contract quantity.':'Planned stress loss $'+(Math.ceil(risk.plannedLoss*100-1e-8)/100).toFixed(2)+(risk.overBudget?' · OVER MAX LOSS':risk.quantity===0?' · Budget below one contract':'')):'Enter premium, stress % and max loss to size.';exposure.dataset.over=String(!!risk&&(risk.overBudget||!risk.validOverride||risk.quantity===0));
   if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
   if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
   if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
-  for(const k of [...prices,'executionStopPoints',...optionFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stressed stop must be >0 and ≤100%':'Premium entry must be >0 and ≤99.99');}
+  for(const k of [...prices,'executionStopPoints',...optionPriceFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionPriceFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stress loss must be >0 and ≤100%':k==='maxLossUsd'?'Enter valid positive max loss USD':'Premium entry must be >0 and ≤99.99');}
   for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
   host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
  }
@@ -194,11 +209,12 @@ function install(host,{direction,instrument,tickerHost}){
   paint();
  }
  function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
-  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=f[k]??'';
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
   stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
  }
  function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
  function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ host.querySelector('[data-lotto-toggle]').onclick=()=>{const mode=field('lottoMode'),stress=field('stressedStopPct'),previous=field('lottoPreviousStressPct');if(mode.value==='true'){mode.value='';stress.value=previous.value;previous.value='';}else{previous.value=stress.value;mode.value='true';stress.value='100';}paint();mode.dispatchEvent(new Event('change',{bubbles:true}));};
  stop.addEventListener('change',remember);
  return {sync,load,capture,paint};
 }
@@ -256,5 +272,5 @@ function installBackdropDismiss(doc){
 }
 installBackdropDismiss(root.document);
 
-root.DKTradePlan={geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+root.DKTradePlan={optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
 })(typeof window==='undefined'?globalThis:window);

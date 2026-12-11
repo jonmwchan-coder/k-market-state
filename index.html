@@ -811,9 +811,9 @@
       right: max(12px, env(safe-area-inset-right, 0px));
       bottom: max(14px, env(safe-area-inset-bottom, 0px));
       z-index: 35;
-      width: 44px;
-      height: 44px;
-      padding: 5px;
+      width: 88px;
+      height: 88px;
+      padding: 10px;
       display: grid;
       place-items: center;
       border: 0;
@@ -824,7 +824,7 @@
     }
     #dkScrollToTop[hidden] { display: none !important; }
     #dkScrollToTop svg {
-      width: 34px; height: 34px; padding: 7px;
+      width: 68px; height: 68px; padding: 14px;
       background: #211631; border: 1px solid #8b5cf6;
       border-radius: 50%; box-shadow: 0 3px 12px #0007;
       pointer-events: none;
@@ -1520,17 +1520,17 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-28-0-reconciliation-2').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-28-0-order-entry').catch(() => {});
       });
     }
   </script>
-  <script defer src="./trade-lab-core.js?v=28-0-reconciliation"></script>
+  <script defer src="./trade-lab-core.js?v=28-0-order-entry"></script>
   <script defer src="./trade-lab-broker.js?v=28-0-reconciliation-2"></script>
   <script defer src="./trade-lab-cloud.js?v=27-6-timestamped-trade-notes"></script>
   <script defer src="./trade-lab-review.js?v=27-8-inputs-startup-v7"></script>
   <script defer src="./trade-lab-history-storage.js?v=27-6-timestamped-trade-notes"></script>
-  <script defer src="./trade-lab-plan.js?v=27-8-inputs-startup-v7"></script>
-  <script defer src="./trade-lab.js?v=28-0-reconciliation-2"></script>
+  <script defer src="./trade-lab-plan.js?v=28-0-order-entry"></script>
+  <script defer src="./trade-lab.js?v=28-0-order-entry"></script>
   <script defer src="./trade-lab-dictation.js?v=27-6-timestamped-trade-notes"></script>
 
   <button type="button" id="dkScrollToTop" aria-label="Scroll to top" title="Scroll to top" hidden>
