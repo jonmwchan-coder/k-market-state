@@ -804,6 +804,38 @@
   </style>
   <noscript><style>#marketStateStartup{display:none!important}</style></noscript>
 
+  <style id="dk-scroll-to-top-style">
+    #dkScrollToTop {
+      position: fixed;
+      right: max(12px, env(safe-area-inset-right, 0px));
+      bottom: max(14px, env(safe-area-inset-bottom, 0px));
+      z-index: 35;
+      width: 44px;
+      height: 44px;
+      padding: 5px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      background: transparent;
+      color: var(--purple-2, #a78bfa);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #dkScrollToTop[hidden] { display: none !important; }
+    #dkScrollToTop svg {
+      width: 34px; height: 34px; padding: 7px;
+      background: #211631; border: 1px solid #8b5cf6;
+      border-radius: 50%; box-shadow: 0 3px 12px #0007;
+      pointer-events: none;
+    }
+    #dkScrollToTop:hover svg, #dkScrollToTop:active svg {
+      background: #39235c; color: #ddd6fe;
+    }
+    #dkScrollToTop:focus-visible {
+      outline: 2px solid #c4b5fd; outline-offset: 1px;
+      border-radius: 50%;
+    }
+  </style>
 </head>
 <body>
   <section id="marketStateStartup" aria-label="Market State startup">
@@ -1500,5 +1532,42 @@
   <script defer src="./trade-lab.js?v=27-8-inputs-startup-v7"></script>
   <script defer src="./trade-lab-dictation.js?v=27-6-timestamped-trade-notes"></script>
 
+  <button type="button" id="dkScrollToTop" aria-label="Scroll to top" title="Scroll to top" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="M12 20V4M5 11l7-7 7 7"/>
+    </svg>
+  </button>
+  <script id="dk-scroll-to-top-controller">
+    (() => {
+      const button = document.getElementById('dkScrollToTop');
+      const supportedTabs = new Set(['journal', 'dailyJournal', 'settings']);
+      let nav = null;
+      const sync = () => {
+        const tab = nav?.querySelector('[data-dk-tab][aria-selected="true"]')?.dataset.dkTab;
+        button.hidden = !supportedTabs.has(tab) || window.scrollY <= 240;
+      };
+      const tabObserver = new MutationObserver(sync);
+      const bindNav = () => {
+        nav = document.querySelector('nav.dk-nav[aria-label="App sections"]');
+        if (!nav) return false;
+        tabObserver.observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-selected'] });
+        sync();
+        return true;
+      };
+      if (!bindNav()) {
+        const bootObserver = new MutationObserver(() => {
+          if (bindNav()) bootObserver.disconnect();
+        });
+        bootObserver.observe(document.body, { childList: true });
+      }
+      window.addEventListener('scroll', sync, { passive: true });
+      window.addEventListener('resize', sync, { passive: true });
+      window.addEventListener('pageshow', sync);
+      button.addEventListener('click', () => {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, left: 0, behavior: reduced ? 'instant' : 'smooth' });
+      });
+    })();
+  </script>
 </body>
 </html>
