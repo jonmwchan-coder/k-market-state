@@ -10,7 +10,7 @@
   <meta name="format-detection" content="telephone=no" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icon-180.png" />
-  <title>Market State — V27.6</title>
+  <title>Market State — V27.7</title>
   <style>
     :root {
       color-scheme: dark;
@@ -771,8 +771,103 @@
       *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
     }
   </style>
+
+  <style id="market-state-startup-style">
+    #marketStateStartup {
+      position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh;
+      z-index: 2147483647; display: grid; place-items: center; overflow: hidden;
+      isolation: isolate; background: #050b12; opacity: 1;
+      transition: opacity 320ms ease-out, visibility 320ms;
+      color: #e5f9f6; text-align: center;
+    }
+    #marketStateStartup.is-leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+    #marketStateStartup video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; background: #050b12; }
+    #marketStateStartup .startup-fallback { position: absolute; inset: 0; display: none; place-content: center; gap: 12px; background: #050b12; }
+    #marketStateStartup.is-static .startup-fallback { display: grid; }
+    #marketStateStartup.is-static video { display: none; }
+    #marketStateStartup .startup-wordmark { color: #dcf5f2; font: 650 clamp(17px,4vw,28px)/1.4 system-ui,sans-serif; letter-spacing: .18em; }
+    #marketStateStartup .startup-wordmark span { color: #56dbc5; }
+    #marketStateStartup .startup-skip { position: absolute; right: max(18px,env(safe-area-inset-right)); bottom: max(18px,env(safe-area-inset-bottom)); z-index: 2; padding: 8px 14px; border: 1px solid #35565b; border-radius: 999px; background: #07151bdb; color: #c9e4e1; font: 500 13px/1.4 system-ui,sans-serif; cursor: pointer; }
+    #marketStateStartup .startup-skip:focus-visible { outline: 2px solid #70e5d1; outline-offset: 3px; }
+    @media(prefers-reduced-motion: reduce) {
+      #marketStateStartup { transition: none; }
+      #marketStateStartup video { display: none; }
+      #marketStateStartup .startup-fallback { display: grid; }
+    }
+  </style>
+  <noscript><style>#marketStateStartup{display:none!important}</style></noscript>
+
 </head>
 <body>
+  <section id="marketStateStartup" aria-label="Market State startup">
+    <video id="marketStateStartupVideo" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+    <div class="startup-fallback" aria-hidden="true">
+      <svg viewBox="0 0 120 48" width="108" height="44" style="justify-self:center" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M8 40L32 8L55 28L76 12V40" stroke="#def5f1" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M86 27V10L98 3V20ZM102 21V4L114 0V15Z" fill="#56dbc5"/>
+      </svg>
+      <div class="startup-wordmark">MARKET <span>STATE</span></div>
+    </div>
+    <button type="button" class="startup-skip" aria-label="Skip opening animation">Skip</button>
+  </section>
+  <script id="market-state-startup-controller">
+    (() => {
+      'use strict';
+      const splash = document.getElementById('marketStateStartup');
+      const video = document.getElementById('marketStateStartupVideo');
+      const skip = splash.querySelector('.startup-skip');
+      const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let ready = false, settled = false, closed = false, startDeadline = 0, hardDeadline = 0;
+      function leave(force = false) {
+        if (closed || (!force && (!ready || !settled))) return;
+        closed = true;
+        clearTimeout(startDeadline); clearTimeout(hardDeadline);
+        window.removeEventListener('marketstate:layout-ready', markReady);
+        window.removeEventListener('pageshow', restored);
+        video.pause();
+        splash.classList.add('is-leaving');
+        setTimeout(() => { video.removeAttribute('src'); video.load(); splash.remove(); }, reduced ? 0 : 350);
+      }
+      function markReady() {
+        // Allow the dynamically inserted responsive layout to paint before revealing it.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          ready = true;
+          leave();
+        }));
+      }
+      function useFallback() {
+        if (closed || settled) return;
+        clearTimeout(startDeadline);
+        video.pause();
+        splash.classList.add('is-static');
+        settled = true;
+        leave();
+      }
+      function restored(e) { if (e.persisted) leave(true); }
+      window.addEventListener('marketstate:layout-ready', markReady, {once:true});
+      if (window.__marketStateLayoutReady) markReady();
+      window.addEventListener('pageshow', restored);
+      skip.addEventListener('click', () => {
+        if (closed) return;
+        useFallback();
+        skip.hidden = true;
+        leave();
+      });
+      hardDeadline = setTimeout(() => leave(true), 8000);
+      if (reduced) { useFallback(); return; }
+      video.defaultMuted = true;
+      video.muted = true;
+      video.playsInline = true;
+      video.addEventListener('playing', () => clearTimeout(startDeadline), {once:true});
+      video.addEventListener('ended', () => { settled = true; leave(); }, {once:true});
+      video.addEventListener('error', useFallback, {once:true});
+      startDeadline = setTimeout(useFallback, 2000);
+      video.src = './market-state-opening-v7.mp4';
+      try { const attempt = video.play(); if (attempt && attempt.catch) attempt.catch(useFallback); }
+      catch (_) { useFallback(); }
+    })();
+  </script>
+
   <main class="app">
     <section class="summary-card" aria-live="polite">
       <div class="summary-accent"></div>
@@ -1227,7 +1322,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-27-6-timestamped-trade-notes').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-27-7-startup-v7').catch(() => {});
       });
     }
   </script>
@@ -1237,7 +1332,7 @@
   <script defer src="./trade-lab-review.js?v=27-6-timestamped-trade-notes"></script>
   <script defer src="./trade-lab-history-storage.js?v=27-6-timestamped-trade-notes"></script>
   <script defer src="./trade-lab-plan.js?v=27-6-timestamped-trade-notes"></script>
-  <script defer src="./trade-lab.js?v=27-6-timestamped-trade-notes"></script>
+  <script defer src="./trade-lab.js?v=27-7-startup-v7"></script>
   <script defer src="./trade-lab-dictation.js?v=27-6-timestamped-trade-notes"></script>
 
 </body>
