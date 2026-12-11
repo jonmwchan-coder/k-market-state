@@ -582,12 +582,12 @@ function updateRetroUI(){
  const enabled=!!draft.retro?.enabled,editing=!!draft.editRecordId,input=$('dkRetroTime');
  input.value=draft.retro?.time||'';input.removeAttribute('aria-invalid');input.disabled=editing||!!draft.retro?.tradeId;if(!enabled||input.disabled)setEntryTimeEditor(false);
  refreshCaptureModeBanner();
- $('dkFreeze').disabled=enabled;$('dkFreeze').hidden=enabled;if(enabled)tell('dkFrozen',editing?'Changes are saved as a new journal revision. Original entry evidence remains intact.':'Retrospective entry: no pre-order snapshot will be fabricated.');
+ $('dkFreeze').disabled=enabled;$('dkFreeze').hidden=enabled;if(enabled)tell('dkFrozen',editing?'Changes are saved as a new journal revision. Original entry evidence remains intact.':'');
  $('dkMiss').disabled=enabled;$('dkUnfilled').disabled=enabled;$('dkCancel').disabled=enabled;$('dkSubmit').textContent=editing?'Save changes':enabled?'Save past trade':'Submit trade';syncPastTimeControls();updatePastTradeTimes();
 }
 function enterRetro(time,tradeId,openedSnapshot=snapshot()){
  if(!time&&!tradeId||draft.editRecordId)return false;
- let entryAt;try{entryAt=C.fromET(time);if(!Number.isFinite(entryAt)||entryAt>Date.now())throw Error('Choose a valid past trade date and time.');}catch(e){tell('dkJStatus',e.message);return false;}
+ let entryAt;try{entryAt=C.fromET(time);if(!Number.isFinite(entryAt)||entryAt>Date.now())throw Error('Choose a valid past trade date and time.');time=C.etInput(entryAt);}catch(e){tell('dkJStatus',e.message);return false;}
  const day=C.etDate(entryAt),linked=new Set(visibleRecords().flatMap(r=>r.brokerMatch?.sourceIds||[]));
  const e=tradeId?daySequence(day).entries.find(x=>x.tradeId===tradeId&&x.status==='unlogged'&&!x.sourceIds.some(id=>linked.has(id))):null;
  if(tradeId&&!e){tell('dkJStatus','Execution is already linked or unavailable. Use Edit journal details on the saved trade.');return false;}
@@ -595,7 +595,7 @@ function enterRetro(time,tradeId,openedSnapshot=snapshot()){
  const previous=draft,first=!draft.retro?.enabled;
  // Keep the pre-existing live plan intact as a return target, never as past-trade evidence.
  const liveReturn=first?{plan:draft.plan?structuredClone(draft.plan):null,planHistory:structuredClone(draft.planHistory||[])}:draft.retro.liveReturn;
- if(first){if(!checkpointDraft({...draft,fields},'before_past_trade'))return false;draft={...draft,handoffId:uid(),plan:null,planHistory:[]};}
+ if(first){if(!checkpointDraft({...draft,fields},'before_past_trade'))return false;draft={...draft,handoffId:uid(),plan:null,planHistory:[]};}else draft={...draft};
  draft.retro={enabled:true,time,tradeId:tradeId||'',...(!first&&previous.retro?.exitTime?{exitTime:previous.retro.exitTime}:{}),...(liveReturn?{liveReturn}:{})};draft.fields=fields;
  if(e)draft.labelManual=false;
  const recalled=R.retrospectiveStateValue(fields);
@@ -638,7 +638,7 @@ function syncEntryTime(){
  const time=input.value;
  if(!time){if(draft.retro?.enabled&&!leaveRetro())return fail('Could not clear the past entry time. Try again before submitting.');input.removeAttribute('aria-invalid');syncPastTimeControls();return true;}
  let at;try{at=C.fromET(time);if(!Number.isFinite(at)||at>Date.now())throw Error('Choose a valid entry date and time that is not in the future.');}catch(e){return fail(e.message);}
- if(time!==draft.retro?.time||!draft.retro?.enabled){if(!enterRetro(time,''))return fail('Entry time was not saved. Correct it or clear the field before submitting.');}
+ if(C.etInput(at)!==draft.retro?.time||!draft.retro?.enabled){if(!enterRetro(C.etInput(at),''))return fail('Entry time was not saved. Correct it or clear the field before submitting.');}
  input.removeAttribute('aria-invalid');syncPastTimeControls();return true;
 }
 $('dkRetroTime').addEventListener('input',()=>{if(!$('dkRetroTime').validity?.badInput)$('dkRetroTime').removeAttribute('aria-invalid');syncPastTimeControls();});
@@ -654,7 +654,7 @@ let pastPickerSession=null;
 function openPastTime(kind='entry'){
  if(pastTimeDialog.open||draft.editRecordId)return;
  if(kind==='entry'&&(draft.retro?.tradeId||$('dkRetroTime').disabled)||kind==='exit'&&(!draft.retro?.enabled||$('dkPastExitTime').disabled))return;
- const live=snapshot(),seed=(kind==='entry'?draft.retro?.time:draft.retro?.exitTime)||C.etInput(live.at);
+ const live=snapshot();if(!draftTextBuffer.flush())return;const seed=(kind==='entry'?draft.retro?.time:draft.retro?.exitTime)||C.etInput(live.at);
  pastPickerSession={kind,openedSnapshot:structuredClone(live),handoffId:draft.handoffId||null};
  tell('dkPastTimeDialogTitle',kind==='entry'?'Past trade entry':'Final exit time');tell('dkPastPickerStatus','');
  pastPicker.reset({date:seed.slice(0,10),time:seed.slice(11,16)});$('dkPastPickerSeconds').value=seed.slice(17,19)||'0';
@@ -871,47 +871,49 @@ function stateLabel(v){return v==='TrendBull'?'Bullish trend':v==='TrendBear'?'B
 function planContext(value,live){return value?.retro?.enabled?null:value?.restoredDraftContext?(value.restoredDraftContext.selected?.market||{state:{}}):value?.plan?.market||live;}
 function releaseFrozenPlan(value,at){if(!value?.plan)return value;return {...value,plan:null,planHistory:[...(value.planHistory||[]),{...structuredClone(value.plan),unfrozenAt:at}]};}
 function canRecallMarketState(){return !!draft.retro?.enabled&&(!draft.editRecordId||!!editTarget()?.retrospective);}
-function renderRetrospectiveMarketState(){
- const host=$('dkSnapshot'),recalled=R.retrospectiveStateValue(draft.fields),state=recalled?.state||{};
- const key=String(draft.handoffId||'')+'|'+String(draft.retro?.time||'');
- const wasOpen=host.dataset.retroEditorKey===key&&!!host.querySelector('.dk-retro-editor')?.open;
- host.dataset.retroEditorKey=key;
- function saveRecalled(next,captureMethod,recordedAt=Date.now()){
-  if(!canRecallMarketState())return;
-  let entryAt;try{entryAt=C.fromET(draft.retro.time);if(!Number.isFinite(entryAt))throw Error('Invalid entry time');}catch(e){tell('dkJStatus','Choose the past trade entry date/time first.');return;}
-  const before=draft,fields=readFields();draft={...draft,fields:{...fields,retrospectiveMarketState:R.makeRetrospectiveState(next,entryAt,recordedAt,captureMethod)}};
-  if(!saveDraft()){draft=before;return;}renderRetrospectiveMarketState();
- }
- const captions={htf:'65m HTF',regime:'5m Regime',leg:'1m Leg',lean:'Lean',pressure:'Pressure',noTrade:'Trade filter'};
- const labels={TrendBull:'Trend ↑',TrendBear:'Trend ↓'};
- const controls=el('div',undefined,'dk-retro-state-grid');
+// Retrospective state is a private copy, never the Market State page itself.
+const pastMarketDialog=el('dialog',undefined,'dk-modal');pastMarketDialog.id='dkPastMarketDialog';pastMarketDialog.setAttribute('aria-labelledby','dkPastMarketTitle');
+pastMarketDialog.innerHTML='<div class="dk-head"><h2 id="dkPastMarketTitle">Custom entry Market State</h2><button type="button" id="dkPastMarketDone" class="dk-primary" aria-label="Done">✓</button></div><p class="dk-muted">Only this trade is affected.</p><div id="dkPastMarketChoices" class="dk-retro-state-grid"></div><p id="dkPastMarketStatus" role="status" class="dk-status"></p>';
+panels.journal.append(pastMarketDialog);
+let pastMarketHandoff=null;
+$('dkPastMarketDone').onclick=()=>pastMarketDialog.close();
+function renderPastMarketChoices(){
+ const host=$('dkPastMarketChoices'),state=R.retrospectiveStateValue(draft.fields)?.state||{};
+ const captions={htf:'65m HTF',regime:'5m Regime',leg:'1m Leg',lean:'Lean',pressure:'Pressure',noTrade:'Trade filter'},labels={TrendBull:'Trend ↑',TrendBear:'Trend ↓'};
+ const cells=[];
  for(const [key,values] of Object.entries(R.retrospectiveStateChoices)){
-  const cell=el('div',undefined,'dk-retro-state-field'),choices=el('div',undefined,'dk-retro-state-choices');cell.append(el('small',captions[key]));choices.setAttribute('role','group');choices.setAttribute('aria-label',captions[key]+' at reported entry');
+  const cell=el('div',undefined,'dk-retro-state-field'),choices=el('div',undefined,'dk-retro-state-choices');cell.append(el('small',captions[key]));choices.setAttribute('role','group');choices.setAttribute('aria-label',captions[key]);
   for(const value of values){
-   const label=key==='noTrade'?(value?'No trade':'Not blocked'):(labels[value]||value),b=el('button',label,'dk-capture-choice');
-   b.type='button';b.dataset.tone=key==='noTrade'?(value?'bad':'neutral'):marketStateTone(value);b.setAttribute('aria-pressed',String(state[key]===value));
+   const label=key==='noTrade'?(value?'No trade':'Not blocked'):(labels[value]||value),b=el('button',label,'dk-capture-choice');b.type='button';
+   b.dataset.tone=key==='noTrade'?(value?'bad':'neutral'):marketStateTone(value);b.setAttribute('aria-pressed',String(state[key]===value));
    b.onclick=()=>{
-    if(!canRecallMarketState())return;
-    const fields=readFields(),previous=R.retrospectiveStateValue(fields),next={...(previous?.state||{})};
-    if(next[key]===value)delete next[key];else next[key]=value;
-    saveRecalled(next);
+    if(!canRecallMarketState()||pastMarketHandoff!==(draft.handoffId||null))return tell('dkPastMarketStatus','The active trade changed. Reopen the editor.');
+    let entryAt;try{entryAt=C.fromET(draft.retro.time);}catch{return tell('dkPastMarketStatus','Choose a valid entry time first.');}
+    const previous=draft,fields=readFields(),recalled=R.retrospectiveStateValue(fields),updated={...recalled?.state,[key]:value};
+    if(recalled?.state?.[key]===value)return;
+    draft={...draft,fields:{...fields,retrospectiveMarketState:R.makeRetrospectiveState(updated,entryAt,Date.now())}};
+    if(!saveDraft()){draft=previous;return tell('dkPastMarketStatus','Could not retain your changes. Try again.');}
+    tell('dkPastMarketStatus','');renderPastMarketChoices();renderRetrospectiveMarketState();
    };
    choices.append(b);
   }
-  cell.append(choices);controls.append(cell);
+  cell.append(choices);cells.push(cell);
  }
- const count=Object.keys(state).length,sub=el('p','Set the state at '+(draft.retro?.time?.replace('T',' ')||'the reported entry')+' ET only if needed. Unselected fields remain unknown.','dk-muted');
- const quick=el('div',undefined,'dk-retro-quick'),same=el('button','Copy live Market State now','dk-capture-choice'),clear=el('button','Clear entry state','dk-capture-choice');
- same.type=clear.type='button';same.title='Confirm that the current Market State also applied at the reported entry time';same.setAttribute('aria-pressed',String(recalled?.captureMethod==='current_state_confirmed'&&count>0));
- same.onclick=()=>{if(!confirm('Copy the Market State currently selected on the Market tab? Only do this if it also applied at the reported entry time. This is a retrospective observation.'))return;const live=snapshot();saveRecalled(live.state,'current_state_confirmed',live.at);};
- clear.disabled=!count;clear.onclick=()=>saveRecalled({});
- const status=el('small',count?(recalled?.captureMethod==='current_state_confirmed'?'Current state confirmed unchanged':'Recalled state saved'):'Optional — submit without selecting a state.','dk-muted');
- quick.append(same,clear,status);
- const editor=el('details',undefined,'dk-retro-editor');editor.open=wasOpen;editor.append(el('summary','Set a different entry state (optional)'),sub,controls);
- const nodes=[quick];
- if(count){const saved=el('div',undefined,'dk-retro-saved');appendStateValues(saved,R.retrospectiveStateRows(state).filter(x=>x.value!=null).map(x=>({text:x.label+': '+stateLabel(x.value),value:x.value})));nodes.push(saved);}
- nodes.push(editor);host.replaceChildren(...nodes);
+ host.replaceChildren(...cells);
 }
+function openPastMarket(){
+ if(!canRecallMarketState()||pastMarketDialog.open||!draftTextBuffer.flush())return;
+ pastMarketHandoff=draft.handoffId||null;tell('dkPastMarketStatus','');renderPastMarketChoices();pastMarketDialog.showModal();
+}
+function renderRetrospectiveMarketState(){
+ const host=$('dkSnapshot'),state=R.retrospectiveStateValue(draft.fields)?.state||{};
+ const cells=[['65m HTF',state.htf],['5m Regime',state.regime],['1m Leg',state.leg],['Lean',state.lean],['Pressure',state.pressure]].map(([name,value])=>{const cell=el('div',undefined,'dk-state-cell');cell.append(el('small',name),el('strong',stateLabel(value),tone(value)));return cell;});
+ if(state.noTrade)cells.push(el('div','NO TRADE active','dk-state-cell dk-bad'));
+ const grid=el('div',undefined,'dk-state-grid dk-past-state-preview');grid.append(...cells);
+ const change=el('button','Change custom market state for this entry','dk-capture-choice');change.type='button';change.id='dkPastCustomState';change.onclick=openPastMarket;
+ host.replaceChildren(grid,change);
+}
+layout.textContent+='#dkCaptureContext .dk-past-state-preview{margin:0 0 6px;gap:4px}#dkCaptureContext #dkPastCustomState{min-height:40px;width:100%;white-space:normal;font-size:12px}#dkPastMarketDialog{box-sizing:border-box;max-height:90dvh}#dkPastMarketDialog .dk-retro-state-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#dkPastMarketDialog .dk-retro-state-field{min-width:0;border:1px solid #443654;background:#1c1626;border-radius:9px;padding:7px}#dkPastMarketDialog .dk-retro-state-field small{display:block;color:#c9bedb;font-weight:700;font-size:12px;margin-bottom:5px}#dkPastMarketDialog .dk-retro-state-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#dkPastMarketDialog .dk-retro-state-choices button{min-height:42px;min-width:0;font-size:12px;padding:5px 3px;white-space:normal;overflow-wrap:anywhere}#dkPastMarketDone{min-width:48px;min-height:44px;font-size:23px}@media(max-width:420px){#dkPastMarketDialog{padding:12px;width:calc(100% - 16px)}}';
 layout.textContent+='#dkCaptureContext[data-mode=retro]{position:static;box-shadow:none;border-color:#88633a}#dkCaptureContext[data-mode=retro] #dkContextMode{color:#fcd34d}#dkCaptureContext[data-mode=retro] #dkSnapshot{display:block}#dkCaptureContext[data-mode=retro] .dk-retro-state-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#dkCaptureContext .dk-retro-state-field{min-width:0;border:1px solid #443654;background:#1c1626;border-radius:9px;padding:6px}#dkCaptureContext .dk-retro-state-field small{display:block;color:#c9bedb;font-weight:700;font-size:12px;margin-bottom:5px}#dkCaptureContext .dk-retro-state-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#dkCaptureContext .dk-retro-state-choices button{min-height:39px;width:100%;min-width:0;font-size:12px;padding:5px 3px;white-space:normal;overflow-wrap:anywhere;border-radius:7px}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=good]{background:#163a29;border-color:#4ade80;color:#bbf7d0}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=bad]{background:#48202e;border-color:#fb7185;color:#fecdd3}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=amber]{background:#49351b;border-color:#fbbf24;color:#fde68a}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=neutral]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkCaptureContext .dk-retro-state-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px}#dkCaptureContext .dk-retro-state-footer button{font-size:11px;min-height:32px;padding:3px 6px}@media(max-width:600px){#dkCaptureContext[data-mode=retro] .dk-retro-state-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}';
 layout.textContent+='#dkCaptureContext .dk-retro-quick{display:flex;align-items:center;flex-wrap:wrap;gap:6px}#dkCaptureContext .dk-retro-quick button{font-size:12px;min-height:36px;padding:5px 10px}#dkCaptureContext .dk-retro-quick button[aria-pressed=true]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkCaptureContext .dk-retro-quick small{font-size:11px;flex:1 1 130px}#dkCaptureContext .dk-retro-saved{font-size:12px;line-height:1.5;margin:5px 0}#dkCaptureContext .dk-retro-editor{margin-top:6px;font-size:12px}#dkCaptureContext .dk-retro-editor summary{cursor:pointer;padding:5px 0;color:#c9bedb}';
 layout.textContent+='#dkCaptureContext .dk-restored-state-heading{padding:8px 9px;background:#292039;border:1px solid #735b97;border-radius:8px;margin:2px 0 6px}#dkCaptureContext .dk-restored-state-heading strong{display:block;color:#e9d5ff;font-size:13px;line-height:1.35}#dkCaptureContext .dk-restored-state-heading small{display:block;font-size:11px;margin-top:3px}';
@@ -947,7 +949,7 @@ function refreshSnapshot(){
  if(!$('dkSnapshot'))return;const live=snapshot(),context=planContext(draft,live),frozen=!!draft.plan&&!draft.retro?.enabled,retro=!!draft.retro?.enabled,history=draft.planHistory?.length||0;
  const wrap=$('dkCaptureContext'),button=$('dkFreeze');wrap.dataset.mode=retro?'retro':frozen?'frozen':'live';button.hidden=retro;button.disabled=retro;button.setAttribute('aria-pressed',String(frozen));button.textContent=frozen?'Unfreeze Market State':'Freeze Market State';
  if(draft.restoredDraftContext&&!draft.editRecordId){wrap.dataset.mode='retro';button.hidden=true;button.disabled=true;tell('dkContextMode','Restored draft Market State');tell('dkFrozen','Historical context retained separately from actual submission and original frozen plans. Set past entry and exit times if reporting an earlier execution.');renderRestoredDraftMarket();refreshGate();return;}
- if(retro){if(canRecallMarketState()){tell('dkContextMode','Past trade · manually recorded entry Market State');renderRetrospectiveMarketState();}else{tell('dkContextMode','Editing saved trade · original state retained');$('dkSnapshot').replaceChildren(el('div','Original live/frozen market state remains unchanged. Edit journal details below.','dk-muted'));}refreshGate();return;}
+ if(retro){if(canRecallMarketState()){tell('dkContextMode','Past trade · Entry Market State');renderRetrospectiveMarketState();}else{tell('dkContextMode','Editing saved trade · original state retained');$('dkSnapshot').replaceChildren(el('div','Original live/frozen market state remains unchanged. Edit journal details below.','dk-muted'));}refreshGate();return;}
  const s=context.state;
  tell('dkContextMode',frozen?'Frozen · '+C.etInput(draft.plan.at).replace('T',' ')+' ET':'Live market state'+(history?' · '+history+' prior snapshot'+(history===1?'':'s'):''));
  tell('dkFrozen',frozen?'Frozen market state and original reasoning retained. Entry fields remain editable; final fields and market state at submission are saved separately. Unfreeze to follow live context.':'Freeze the plan above to pin this trade’s market state and reasoning before placing the order. '+(history?history+' prior frozen snapshot(s) retained. ':'')+'Save draft does not freeze the live context.');
