@@ -52,15 +52,15 @@ function mount(h){
   void c.check(a.key).then(r=>{note.textContent='Connected - '+r.accountName;input.hidden=true;button.hidden=true;}).catch(e=>{if(e.code!=='NOT_LINKED')note.textContent=e.message;});
  }
  let dialog,actualWheels;
- function confirm(fields,submit,existing=null,preferPlan=true,pastEntry=null){
+ function confirm(fields,submit,existing=null,preferPlan=true,pastEntry=null,{afterSave=false}={}){
   const defaults=B.confirmationDefaults(fields,existing,preferPlan);if(pastEntry)defaults.time=pastEntry.slice(11);
-  if(dialog?.open)return;
+  if(dialog?.open)return false;
   if(!dialog){dialog=make('dialog');dialog.id='dkActualFillDialog';dialog.style.cssText='color:#e9e2f2;background:#191421;border:1px solid #665082;border-radius:14px;width:min(460px,calc(100% - 24px));max-height:88dvh;overflow:auto;padding:14px;box-sizing:border-box';document.body.append(dialog);dialog.addEventListener('close',()=>{actualWheels?.destroy();actualWheels=null;});}
   const f=make('form');f.method='dialog';f.className='dk-actual-fill-form';f.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;align-items:start';
   const wide=n=>{n.style.gridColumn='1/-1';return n;};
   const fieldStyle='display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:#cfc4df';
   const inputStyle='display:block;width:100%;box-sizing:border-box;background:#15111e;color:#eee5f9;border:1px solid #65507b;border-radius:8px;min-height:38px;padding:6px 9px;font-size:14px';
-  const title=wide(make('h2',existing?'Submit to Swing Desk':'Confirm actual 0DTE entry')),description=wide(make('p',existing?'Correct an erroneous provisional execution only. Original account, session and journal retained.':'Confirm actual execution before reserving risk.'));title.style.cssText='margin:0;font-size:17px';description.style.cssText='margin:0;color:#b9aecb;font-size:12px;line-height:1.4';f.append(title,description);
+  const title=wide(make('h2',afterSave?'Changes saved · Resubmit to Swing Desk?':existing?'Submit to Swing Desk':'Confirm actual 0DTE entry')),description=wide(make('p',afterSave?'This trade was returned by Desk. Confirm the updated actual execution to resubmit it, or choose Not now to keep only the saved journal changes.':existing?'Correct an erroneous provisional execution only. Original account, session and journal retained.':'Confirm actual execution before reserving risk.'));title.style.cssText='margin:0;font-size:17px';description.style.cssText='margin:0;color:#b9aecb;font-size:12px;line-height:1.4';f.append(title,description);
   function input(name,label,value,type='text',min,step){
    const l=make('label',label),i=make('input');l.style.cssText=fieldStyle;i.name=name;i.type=type;i.required=true;i.value=value??'';i.style.cssText=inputStyle;
    if(min!=null)i.min=min;if(step!=null)i.step=step;l.append(i);f.append(l);return i;
@@ -70,14 +70,25 @@ function mount(h){
   for(const v of ['Call','Put']){const o=make('option',v);o.value=v;sel.append(o);}sel.value=defaults.optionType;sel.style.cssText=inputStyle;side.append(sel);f.append(side);
   input('strike','Strike',defaults.strike,'text');input('price','Actual premium USD',defaults.price,'text');input('qty','Contracts',defaults.qty,'text');const executionTime=input('time','Actual time ET',defaults.time,'time',null,'1');if(pastEntry){executionTime.readOnly=true;executionTime.title='Adjust the entry time in the calendar';}
   const stressSummary=wide(make('small','Stress loss: '+(defaults.stressPct===''?'Not set':defaults.stressPct+'%')+(defaults.lotto?' · Lotto':'')+' · inherited from trade plan'));stressSummary.style.cssText='color:#b9aecb;font-size:12px';f.append(stressSummary);
+  const planSummary=wide(make('small'));planSummary.dataset.plannedRiskSummary='true';planSummary.style.cssText='color:#d8c4ff;font-size:12px;font-weight:600;line-height:1.4';f.append(planSummary);
+  function paintPlannedRisk(){
+   try{
+    const p=Number(f.elements.namedItem('price').value),q=Number(f.elements.namedItem('qty').value),has=Object.hasOwn(fields,'maxLossUsd'),pct=has?B.plannedRiskPercent(fields.maxLossUsd,p,q):existing?.plannedLossPct??null;
+    if(pct===null){planSummary.textContent='Planned risk: not set';return;}
+    const total=p*q*100,amount=has?Number(fields.maxLossUsd):total*pct/100;
+    planSummary.textContent='Planned risk: '+Number(pct.toFixed(2))+'% · $'+amount.toFixed(2)+' USD / $'+total.toFixed(2)+' position premium'+(amount>total?' · capped at 100%':'')+' (before fees)';
+   }catch(e){planSummary.textContent='Planned risk: '+e.message;}
+  }
+  f.addEventListener('input',paintPlannedRisk);f.addEventListener('change',paintPlannedRisk);paintPlannedRisk();
   if(pastEntry)f.append(wide(make('small','Execution session: '+pastEntry.slice(0,10)+' ET · actual entry time from calendar. Exit fills are reconciled separately.')));
   else if(existing)f.append(wide(make('small','Execution session: '+existing.date+' ET · original account retained')));
   const check=wide(make('label')),i=make('input');i.type='checkbox';i.required=true;i.name='confirmed';i.style.cssText='appearance:auto;width:18px;height:18px;min-width:18px;margin:0;accent-color:#a78bfa';check.style.cssText+=';display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid #514264;border-radius:9px;font-size:13px;line-height:1.3;cursor:pointer';check.append(i,make('span','These are the actual executed details.'));f.append(check);
   const err=wide(make('p'));err.style.cssText='color:#fca5a5;margin:0;font-size:12px';err.hidden=true;f.append(err);
-  const actions=wide(make('div')),cancel=make('button','Cancel'),save=make('button','Confirm & submit');cancel.type='button';save.type='submit';save.className='dk-primary';actions.style.cssText='display:flex;gap:8px;position:sticky;bottom:0;padding:7px 0 2px;background:#191421';cancel.style.cssText='flex:1;min-height:40px;border:1px solid #65507b;background:#211a2c;color:#e9e2f2;border-radius:9px;font-size:13px';save.style.cssText='flex:2;min-height:40px;border:0;background:#7654c5;color:white;border-radius:9px;font-weight:600;font-size:13px';cancel.onclick=()=>dialog.close();actions.append(cancel,save);f.append(actions);
+  const actions=wide(make('div')),cancel=make('button',afterSave?'Not now':'Cancel'),save=make('button',afterSave?'Confirm & resubmit':'Confirm & submit');cancel.type='button';save.type='submit';save.className='dk-primary';actions.style.cssText='display:flex;gap:8px;position:sticky;bottom:0;padding:7px 0 2px;background:#191421';cancel.style.cssText='flex:1;min-height:40px;border:1px solid #65507b;background:#211a2c;color:#e9e2f2;border-radius:9px;font-size:13px';save.style.cssText='flex:2;min-height:40px;border:0;background:#7654c5;color:white;border-radius:9px;font-weight:600;font-size:13px';cancel.onclick=()=>dialog.close();actions.append(cancel,save);f.append(actions);
   f.onsubmit=e=>{e.preventDefault();if(!i.checked)return;try{const values=Object.fromEntries(new FormData(f));if(submit({...values,confirmed:true,stressPct:defaults.stressPct,lotto:defaults.lotto}))dialog.close();}catch(ex){err.hidden=false;err.textContent=ex.message||String(ex);}};
   dialog.replaceChildren(f);dialog.showModal();
   if(root.DKTradePlan?.mobilePriceEditor)actualWheels=root.DKTradePlan.mobilePriceEditor({host:f,field:name=>f.elements.namedItem(name),getSymbol:()=>fields.tradePlanSymbol||'SPX',allowReference:()=>false,names:['strike','price','qty'],labels:{strike:'Strike',price:'Actual premium USD',qty:'Contracts',stressPct:'Stressed loss %'},rememberNames:[],seedField:()=>null,forceWheels:()=>true,dialogId:'dkActualFillWheelTitle',specFor:name=>({strike:{width:4,maxInteger:5,decimals:2,precision:2,max:99999.99,noReference:true},price:{width:3,maxInteger:6,decimals:4,precision:4,max:100000,noReference:true},qty:{width:2,maxInteger:5,decimals:0,precision:0,max:99999,noReference:true},stressPct:{width:3,maxInteger:3,decimals:2,precision:2,max:100,noReference:true}}[name])});
+  return true;
  }
  async function recoverLegacy(record,receipt){
   if(!receipt?.legacyReturnId)return null;
@@ -98,31 +109,58 @@ function mount(h){
 
   box.append(button,note);
  }
+ // Shared manual and post-save confirmation. Only an explicitly acknowledged
+ // returned receipt can open the automatic post-save prompt. No mutation occurs
+ // on Save changes, Cancel, or a failed/stale receipt read.
+ function openExecutionConfirmation(record,v,{afterSave=false,stillCurrent=()=>true}={}){
+  const source=B.resolveLinkedSource([record]),fields=h.currentDetails?.(record)||record.fields,savedOwner=h.owner();
+  if(!stillCurrent()||h.archived?.(record.id)||c.inFlight(record)||h.executionProtected?.(record))return false;
+  if(fields.account!==source.entry.accountKey||fields.instrument!=='0DTE'||h.detailConflict?.(record))throw Error('Resolve account or concurrent journal changes before confirming execution.');
+  if((v.entryRevisionId??null)!==source.revisionId||!v.positionId||v.status==='returned'&&!v.returnId)throw Error('Refresh the current execution receipt before submitting.');
+  const fingerprint=B.canonicalEntry(fields);
+  return confirm(fields,actual=>{
+   const latest=h.records().find(x=>x.id===record.id);
+   if(!latest||h.owner()!==savedOwner||h.archived?.(record.id)||c.inFlight(record)||h.executionProtected?.(latest)||h.detailConflict?.(latest)||B.resolveLinkedSource([latest]).revisionId!==source.revisionId||B.canonicalEntry(h.currentDetails?.(latest)||latest.fields)!==fingerprint)throw Error('Trade or account changed. Reopen its current record.');
+   const cached=c.status(latest);
+   if(cached.status!==v.status||cached.positionId!==v.positionId||(cached.entryRevisionId??null)!==source.revisionId||v.status==='returned'&&cached.returnId!==v.returnId)throw Error('Desk receipt changed. Reopen confirmation.');
+   const entry=B.makeCorrectedEntry(source,actual,Date.now(),fields);
+   if(B.canonicalEntry(entry)===B.canonicalEntry(source.entry)){
+    if(v.status==='returned')void c.resubmit(latest,v);
+    return true;
+   }
+   const amendment={id:h.newRevisionId(),kind:B.amendmentKind,at:Date.now(),parentRevisionId:source.revisionId,basePositionId:v.positionId,returnId:v.status==='returned'?v.returnId:null,entry,text:'Confirmed correction of provisional linked execution; prior submissions retained.'};
+   const saved=h.saveCorrection(latest.id,amendment);
+   if(!saved)throw Error('Correction was not saved; no submission sent.');
+   void c.submit(saved,{force:true});return true;
+  },source.entry.entry,v.status==='returned',null,{afterSave});
+ }
+ async function promptReturnedAfterSave(id,stillCurrent=()=>true){
+  if(!h.enabled()||!h.owner()||!stillCurrent())return false;
+  const record=h.records().find(x=>x.id===id);
+  if(!record?.riskDeskEntry||record.status!=='live'||h.archived?.(id)||h.executionProtected?.(record)||h.detailConflict?.(record)||c.inFlight(record))return false;
+  const owner=h.owner();
+  try{
+   const v=await c.readReceipt(record),latest=h.records().find(x=>x.id===id);
+   if(!latest||owner!==h.owner()||!stillCurrent()||v.status!=='returned'||!v.returnId||document.querySelector('dialog[open]'))return false;
+   return openExecutionConfirmation(latest,v,{afterSave:true,stillCurrent});
+  }catch(e){if(owner===h.owner()&&stillCurrent())h.onError?.(record,e);return false;}
+ }
  function attachRecord(box,actions,r){
   if(!h.enabled()||!r.riskDeskEntry)return;
   const note=make('p','Risk Desk: '+c.status(r).status);note.className='dk-muted';note.dataset.riskRecord=r.id;box.append(note);
   const retry=make('button','Submit to Swing Desk');retry.type='button';retry.dataset.riskRetry=r.id;retry.onclick=async()=>{
    const record=h.records().find(x=>x.id===r.id);if(!record)return;
-   let v;try{v=await c.readReceipt(record);}catch(e){h.onError?.(record,e);return;}
-   if(h.archived?.(record.id)||c.inFlight(record))return;
-   if(v.status==='review'&&v.legacyReturnId){try{const recovered=await recoverLegacy(record,v);if(!recovered)return;v=recovered;}catch(e){h.onError?.(record,e);return;}}
-   if(v.status==='closed'||v.status==='accepted'&&v.returnEligible!==true){h.onError?.(record,Error('Broker-verified or ineligible execution cannot be corrected here.'));return;}
-   if(v.status==='review'){h.onError?.(record,Error(v.reason||'Ledger review required; no risk released'));return;}
-   if(!['accepted','returned'].includes(v.status)){void c.submit(record,{force:true});return;}
-   const source=B.resolveLinkedSource([record]);
-   const fields=h.currentDetails?.(record)||record.fields;
-   if(fields.account!==source.entry.accountKey||fields.instrument!=='0DTE'||h.detailConflict?.(record)){h.onError?.(record,Error('Resolve account or concurrent journal changes before confirming execution.'));return;}
-   confirm(fields,actual=>{
-    const entry=B.makeCorrectedEntry(source,actual);
-    if(B.canonicalEntry(entry)===B.canonicalEntry(source.entry)){
-     if(v.status==='returned')void c.resubmit(record,v);
-     return true;
-    }
-    const amendment={id:h.newRevisionId(),kind:B.amendmentKind,at:Date.now(),parentRevisionId:source.revisionId,basePositionId:v.positionId,returnId:v.status==='returned'?v.returnId:null,entry,text:'Confirmed correction of provisional linked execution; prior submissions retained.'};
-    const saved=h.saveCorrection(record.id,amendment);
-    if(!saved)throw Error('Correction was not saved; no submission sent.');
-    void c.submit(saved,{force:true});return true;
-   },source.entry.entry,v.status==='returned');
+   try{
+    let v=await c.readReceipt(record);
+    if(h.archived?.(record.id)||c.inFlight(record))return;
+    if(h.executionProtected?.(record)){h.onError?.(record,Error('Broker-linked execution must be reconciled, not resubmitted.'));return;}
+    if(v.status==='review'&&v.legacyReturnId){const recovered=await recoverLegacy(record,v);if(!recovered)return;v=recovered;}
+    if(v.status==='closed'||v.status==='accepted'&&v.returnEligible!==true){h.onError?.(record,Error('Broker-verified or ineligible execution cannot be corrected here.'));return;}
+    if(v.status==='review'){h.onError?.(record,Error(v.reason||'Ledger review required; no risk released'));return;}
+    if(!['accepted','returned'].includes(v.status)){void c.submit(record,{force:true});return;}
+    const latest=h.records().find(x=>x.id===r.id);
+    if(latest)openExecutionConfirmation(latest,v);
+   }catch(e){h.onError?.(record,e);}
   };actions.append(retry);
  }
  async function archiveRecord(record){
@@ -139,7 +177,7 @@ function mount(h){
   d.showModal();try{const v=await c.readReceipt(record);if(!d.open)return;expected=v.status==='accepted'&&v.returnEligible===true&&Number.isSafeInteger(v.ledgerRevision)?v:null;undo.disabled=!expected;undo.classList.toggle('dk-primary',!!expected);status.textContent=expected?'For test or erroneous entries: Archive & undo Desk submission removes it from active Desk trades, preserving history. For an actual execution: archive journal only.':'Desk execution and risk preserved. Return unavailable: '+v.status;}catch(e){if(d.open)status.textContent='Risk Desk unavailable — archive journal only or cancel. No risk released.';}
   return true;
  }
- return Object.assign(c,{render,linkControl,confirm,attachRecord,attachArchivedRecovery,archiveRecord});
+ return Object.assign(c,{render,linkControl,confirm,promptReturnedAfterSave,attachRecord,attachArchivedRecovery,archiveRecord});
 }
 root.DKRiskBridgeView={mount};
 })(typeof globalThis!=='undefined'?globalThis:this);

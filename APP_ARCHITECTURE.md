@@ -1,5 +1,10 @@
 # Market State — architecture and data-safety map
 
+## Pending V29.2.3 — returned trade edit resubmission and planned risk conversion
+After a durable journal edit, check the current Desk receipt and open the existing actual-fill confirmation only if the trade has a current returned receipt, remains visible and unchanged, and has no known broker protection or competing revisions. Title “Changes saved · Resubmit to Swing Desk?”; Not now preserves the journal edit without a financial mutation. Confirm creates a saved correction when needed or restores the same receipt; original trade/session and history remain intact. The new prompt does not automatically send or retry a returned trade.
+Market State's entered Max Loss USD maps to Desk plannedLossPct = entered USD / (confirmed actual premium × contracts × 100) × 100, capped at 100%; no USD value means unset. This is gross premium before fees, not underlying level, stress loss, recommended quantity or CAD allocation. Desk's existing fee-inclusive USD estimate and stress/strict risk reservation remain unchanged. Latest saved USD plan recalculated at explicit correction/resubmit using actual confirmed fill; legacy records without the field retain their existing percentage. Actual confirmation shows the derived percentage and updates as quantity/premium change. No database or backend migration; no production data edits. Include existing Max Loss memory fix on this same branch. CI/preview required; hold until explicit deploy.
+
+
 ## Latest verified release — V29.2.2 — December 12, 2026
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This checkpoint supersedes older pending/hold descriptions of the USD plan, risk-status and past-trade submission fixes. No approved pending changes remain in that scope.
 

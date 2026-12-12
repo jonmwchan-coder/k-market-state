@@ -21,19 +21,31 @@ function confirmationDefaults(fields={},existing=null,preferPlan=true){
  const root=String(fields.tradePlanSymbol||'').trim().toUpperCase(),ticker=root==='SPX'?'SPXW':root;
  return {ticker:choose(ticker,existing?.ticker),optionType:choose(fields.direction==='Long'?'Call':fields.direction==='Short'?'Put':null,existing?.optionType),strike:choose(strikeValue(fields.plannedEntry),strikeValue(existing?.strike)),price:choose(positive(fields.plannedPremiumEntry,100000),positive(existing?.price,100000)),qty:choose(plannedQty,positive(existing?.qty,99999,true)),time:existing?.time||etParts().time,lotto,stressPct:stress};
 }
+// Planned loss is a USD scenario, not the stress reserve or permission to trade.
+// Derive a percentage of confirmed gross position premium, not the planned
+// quote or the underlying index. Desk retains its existing fee-inclusive
+// estimates and separate stress/strict reserve calculation.
+function plannedRiskPercent(lossUsd,price,qty){
+ const raw=String(lossUsd??'').trim();
+ if(!raw)return null;
+ const loss=Number(raw),p=Number(price),q=Number(qty);
+ if(!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw)||raw.split('.')[0].length>6||!num(loss,0.01,999999.99))throw Error('Enter a valid positive Max Loss USD or clear it.');
+ if(!num(p,.0001,100000)||!num(q,1,99999,true))throw Error('Confirm actual premium and whole contract quantity to calculate planned risk.');
+ return Math.min(100,Math.round(loss/(p*q*100)*100*1e8)/1e8);
+}
 function makeConfirmedEntry({recordId,accountKey,fields,actual,now=Date.now(),sessionDate=null}){
  if(!ID.test(recordId||'')||typeof accountKey!=='string'||!accountKey.trim()||fields?.instrument!=='0DTE'||fields.account!==accountKey||actual?.confirmed!==true)throw Error('Confirm actual 0DTE execution and account.');
  const current=etParts(now),date=sessionDate||current.day,ticker=String(actual.ticker||'').trim().toUpperCase(),optionType=actual.optionType,strike=Number(actual.strike),price=Number(actual.price),qty=Number(actual.qty),lotto=fields.lottoMode===true||fields.lottoMode==='true',stress=lotto?100:Number(fields.stressedStopPct),time=String(actual.time||'').length===5?actual.time+':00':String(actual.time||'');
  if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||!['Call','Put'].includes(optionType)||!num(strike,.01,99999.99)||Math.abs(strike*100-Math.round(strike*100))>1e-6||!num(price,.0001,100000)||!num(qty,1,99999,true)||!lotto&&(!String(fields.stressedStopPct??'').trim()||!num(stress,0,100))||!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(time)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>current.day||date===current.day&&time>current.time)throw Error('Enter the actual contract, quantity, premium, ET execution time and stress assumption.');
  const optional=(x,min,max)=>{if(x===undefined||x===null||String(x).trim()==='')return null;const n=Number(x);if(!num(n,min,max))throw Error('Invalid optional planning value');return n;};
- return {recordId,accountKey,instrument:'0DTE',status:'live',confirmedActualFill:true,entry:{ticker,optionType,strike,expiry:date,date,time,qty,price,stressPct:stress,lotto,plannedLossPct:null,plannedPremiumUsd:optional(fields.plannedPremiumEntry,.0001,100000),underlyingAtEntry:optional(actual.underlyingAtEntry,.0001,100000000)}};
+ return {recordId,accountKey,instrument:'0DTE',status:'live',confirmedActualFill:true,entry:{ticker,optionType,strike,expiry:date,date,time,qty,price,stressPct:stress,lotto,plannedLossPct:plannedRiskPercent(fields.maxLossUsd,price,qty),plannedPremiumUsd:optional(fields.plannedPremiumEntry,.0001,100000),underlyingAtEntry:optional(actual.underlyingAtEntry,.0001,100000000)}};
 }
-function makeCorrectedEntry(source,actual,now=Date.now()){
+function makeCorrectedEntry(source,actual,now=Date.now(),fields=null){
  const prior=source?.entry;
  if(!prior?.entry)throw Error('Original confirmed entry unavailable');
  const old=prior.entry;
  const result=makeConfirmedEntry({recordId:prior.recordId,accountKey:prior.accountKey,fields:{instrument:'0DTE',account:prior.accountKey,lottoMode:actual.lotto===true,stressedStopPct:actual.stressPct,plannedPremiumEntry:old.plannedPremiumUsd},actual:{...actual,underlyingAtEntry:old.underlyingAtEntry},now,sessionDate:old.date});
- result.entry.plannedLossPct=old.plannedLossPct??null;
+ result.entry.plannedLossPct=fields&&Object.hasOwn(fields,'maxLossUsd')?plannedRiskPercent(fields.maxLossUsd,result.entry.price,result.entry.qty):old.plannedLossPct??null;
  return result;
 }
 function isFreshRisk(r,now=Date.now()){
@@ -111,6 +123,6 @@ function captureHeadingOption(record,fields,details){
  }
  return {underlying:e.ticker,strike:e.strike,right:e.optionType==='Call'?'C':'P',expiry:e.expiry};
 }
-const api={captureHeadingOption,etParts,confirmationDefaults,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
+const api={captureHeadingOption,plannedRiskPercent,etParts,confirmationDefaults,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKRiskBridge=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.2")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.3")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
@@ -46,15 +46,15 @@ try{
    const date=original.etParts().day,raw=original.makeConfirmedEntry({recordId:'browser-fixture',accountKey:fields.account,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:7050.25,price:1.4,qty:2,time:original.etParts().time}});
    const record={id:raw.recordId,status:'live',calendarDate:date,fields,riskDeskEntry:raw,notes:[]};
    const box=document.createElement('div');document.body.append(box);
-   let archived=false,returned=0,verified=false,confirmValue=null;
-   const receipt=()=>({status:'accepted',positionId:'fixture',entryRevisionId:null,ledgerRevision:9,returnEligible:!verified});
+   let archived=false,returned=0,verified=false,confirmValue=null,receiptStatus='accepted',corrected=0,amendment=null,details={...fields,maxLossUsd:'50'},detailConflict=false,sourceProtected=false;
+   const receipt=()=>({status:receiptStatus,positionId:'fixture',entryRevisionId:null,ledgerRevision:9,returnEligible:!verified,...(receiptStatus==='returned'?{returnId:'return-fixture'}:{})});
    let exhausted=false,reviewing=false;const risk=()=>({version:1,currency:'CAD',sessionDateET:date,generatedAtMs:Date.now(),sourceRevision:9,remainingCad:exhausted?0:reviewing?131.40:40,spendableCad:exhausted||reviewing?0:40,perTradeCapCad:60,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:0,reserveMode:'stress',locked:false,unresolvedReceipts:reviewing?1:0,syncStatus:reviewing?'review':'confirmed',contractMultiplier:100,accountName:'Fixture',allocationCad:reviewing?200:120,realizedLossCad:20,reservedRiskCad:60,exceededCad:exhausted?25:0});
    const cloud=window.DKTradeLabCloud,oldSync=cloud.syncRiskDeskRecord;
    const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
    try{
-    window.DKRiskBridge={...original,createClient:()=>({call:async(action)=>{if(action==='receipt')return {receipt:receipt()};if(action==='risk')return risk();if(action==='return'){returned++;return {receipt:{...receipt(),status:'returned',returnId:'return-fixture',ledgerRevision:10,returnEligible:false}};}throw Error('unexpected call '+action);}})};
+    window.DKRiskBridge={...original,createClient:()=>({call:async(action)=>{if(action==='receipt')return {receipt:receipt()};if(action==='risk')return risk();if(action==='return'){returned++;return {receipt:{...receipt(),status:'returned',returnId:'return-fixture',ledgerRevision:10,returnEligible:false}};}if(action==='correct'){corrected++;return {status:'accepted',receipt:{...receipt(),status:'accepted',entryRevisionId:amendment.id}};}throw Error('unexpected call '+action);}})};
     cloud.syncRiskDeskRecord=async()=>{};
-    const v=window.DKRiskBridgeView.mount({enabled:()=>true,owner:()=>'fixture',account:()=>fields.account,instrument:()=>'0DTE',records:()=>[record],imports:()=>[],archived:()=>archived,wasArchived:()=>archived,archive:()=>{archived=true;return true;},statusBox:box});
+    const v=window.DKRiskBridgeView.mount({enabled:()=>true,owner:()=>'fixture',account:()=>fields.account,instrument:()=>'0DTE',records:()=>[record],imports:()=>[],archived:()=>archived,wasArchived:()=>archived,archive:()=>{archived=true;return true;},currentDetails:()=>details,detailConflict:()=>detailConflict,executionProtected:()=>sourceProtected,newRevisionId:()=> 'edited-fixture',saveCorrection:(id,n)=>{amendment=n;record.notes.push(n);return record;},statusBox:box});
     await v.readReceipt(record);await v.refresh(true);
     const banner=box.textContent.includes('DAILY RISK LEFT')&&box.textContent.includes('$40.00');
     exhausted=true;await v.refresh(true);const zero=box.textContent.includes('0%')&&box.textContent.includes('$0.00')&&box.querySelector('[data-risk-exceeded]')?.style.textAlign==='center';exhausted=false;await v.refresh(true);reviewing=true;await v.refresh(true);const blockedRisk=box.textContent.includes('$131.40')&&box.textContent.includes('RISK BLOCKED')&&!!box.querySelector('[data-risk-blocked]')&&!box.textContent.includes('Exhausted');reviewing=false;await v.refresh(true);
@@ -74,10 +74,21 @@ try{
     const protectedFill=buttons()[1].disabled;buttons()[2].click();await tick();
     verified=false;await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');await buttons()[1].onclick();await tick();
     const acknowledged=archived&&returned===1;
-    return {banner,zero,blockedRisk,planCorrect,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged};
+    archived=false;receiptStatus='accepted';await v.promptReturnedAfterSave(record.id);const activeNoPrompt=!dialog.open;
+    receiptStatus='returned';sourceProtected=true;await v.promptReturnedAfterSave(record.id);const protectedNoPrompt=!dialog.open;sourceProtected=false;
+    detailConflict=true;await v.promptReturnedAfterSave(record.id);const conflictNoPrompt=!dialog.open;detailConflict=false;
+    await v.promptReturnedAfterSave(record.id,()=>false);const staleNoPrompt=!dialog.open;
+    await v.promptReturnedAfterSave(record.id);const prompted=dialog.open&&dialog.textContent.includes('Changes saved · Resubmit to Swing Desk?');
+    dialog.querySelector('button[type=button]').click();await tick();const cancelSafe=!dialog.open&&corrected===0&&!amendment;
+    await v.promptReturnedAfterSave(record.id);
+    const rf=dialog.querySelector('form');rf.elements.namedItem('price').value='1.00';rf.elements.namedItem('qty').value='1';rf.elements.namedItem('price').dispatchEvent(new Event('change',{bubbles:true}));
+    const converted=rf.querySelector('[data-planned-risk-summary]').textContent.includes('50%')&&rf.querySelector('[data-planned-risk-summary]').textContent.includes('$100.00');
+    rf.elements.namedItem('confirmed').checked=true;rf.querySelector('button[type=submit]').click();await tick();
+    const submitted=corrected===1&&amendment?.entry.entry.plannedLossPct===50&&amendment?.entry.entry.stressPct===40&&amendment?.returnId==='return-fixture'&&!dialog.open;
+    return {banner,zero,blockedRisk,planCorrect,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
    }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
   })()`);
-  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2.2 confirmation/archive at '+width);
+  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.3 confirmation/archive at '+width);
  }
  // Combined calendar, direct state choices and backdrop-save use the actual app.
  for(const width of [1280,390]){
@@ -93,6 +104,28 @@ try{
   await evaluate('document.getElementById("dkPastClearEntry").click()');
   await until('!document.getElementById("dkPastTimeDialog").open');
  }
+ // Isolated browser fixture: preference is local owner/account-specific,
+ // explicit draft values win, and historical edits do not overwrite it.
+ const memory=await evaluate(String.raw`(()=>{
+  let inst='0DTE',account='max-loss-fixture-a',allowed=true;
+  const host=document.createElement('div');document.body.append(host);
+  const P=window.DKTradePlan,owner=localStorage.getItem('dk-trade-lab-owner-v1'),key=a=>P.maxLossMemoryKey(owner,a);
+  const p=P.install(host,{direction:()=> 'Long',instrument:()=>inst,account:()=>account,allowMaxLossPreference:()=>allowed});
+  const input=host.querySelector('[name="maxLossUsd"]'),set=v=>{input.value=v;input.dispatchEvent(new Event('change',{bubbles:true}));};
+  try{
+   p.load({});set('125');p.load({});const newForm=input.value==='125';
+   p.load({maxLossUsd:'99'});const draftWins=input.value==='99';
+   p.load({maxLossUsd:''});const explicitBlank=input.value==='';
+   account='max-loss-fixture-b';p.sync();const isolated=input.value==='';set('300');
+   account='max-loss-fixture-a';p.sync();const restoresA=input.value==='125';
+   inst='Futures';p.sync();const futuresBlank=input.value==='';inst='0DTE';p.sync();const instrumentReturn=input.value==='125';
+   allowed=false;p.load({maxLossUsd:'456'});set('457');allowed=true;p.load({});const historicalIsolated=input.value==='125';
+   set('');p.load({});const clear=input.value===''&&!localStorage.getItem(key(account));
+   account='max-loss-fixture-b';p.sync();const restoresB=input.value==='300';
+   return {newForm,draftWins,explicitBlank,isolated,restoresA,futuresBlank,instrumentReturn,historicalIsolated,clear,restoresB};
+  }finally{localStorage.removeItem(key('max-loss-fixture-a'));localStorage.removeItem(key('max-loss-fixture-b'));host.remove();}
+ })()`);
+ assert.deepEqual(memory,{newForm:true,draftWins:true,explicitBlank:true,isolated:true,restoresA:true,futuresBlank:true,instrumentReturn:true,historicalIsolated:true,clear:true,restoresB:true});
  // Real app capture: set a past execution time, confirm actual quantity and
  // ensure the durable journal is routed to the normal Desk submission queue.
  const delayed=await evaluate(String.raw`(async()=>{
@@ -101,8 +134,16 @@ try{
   const calls=[];cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Synthetic offline after local save');};
   const time=C.etInput(Date.now()-180000);
   try{
-   set('instrument','0DTE');set('direction','Long');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('stressedStopPct','50');set('maxLossUsd','900');set('tradeQuantity','1');
+   set('instrument','0DTE');set('direction','Long');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('stressedStopPct','50');set('maxLossUsd','500');set('tradeQuantity','1');
    const t=document.getElementById('dkRetroTime');t.value=time;t.dispatchEvent(new Event('change',{bubbles:true}));
+   const loss=f.elements.namedItem('maxLossUsd');loss.click();
+   const wheel=document.getElementById('dkPriceWheelTitle').closest('dialog');
+   wheel.querySelector('[data-wheel-keyboard]').click();
+   const manual=wheel.querySelector('.dk-price-wheel-manual');manual.value='900';manual.dispatchEvent(new Event('input',{bubbles:true}));
+   for(const type of ['pointerdown','pointerup'])wheel.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,isPrimary:true,clientX:-1,clientY:-1}));
+   wheel.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,clientX:-1,clientY:-1}));
+   const memoryKey=window.DKTradePlan.maxLossMemoryKey(localStorage.getItem('dk-trade-lab-owner-v1'),f.elements.namedItem('account').value);
+   const wheelSaved=!wheel.open&&loss.value==='900'&&JSON.parse(localStorage.getItem(memoryKey)).price==='900';
    const mode=document.getElementById('dkSubmit').textContent==='Submit past trade'&&document.getElementById('dkEntryTimeHint').textContent.includes('submits actual fill');
    document.getElementById('dkSubmit').click();
    const d=document.getElementById('dkActualFillDialog'),actual=d.querySelector('form');
@@ -112,10 +153,16 @@ try{
    const saved=H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1'));
    const records=saved.records.filter(x=>x.riskDeskEntry?.entry?.strike===7875.8);
    const record=records[0],e=record?.riskDeskEntry?.entry;
-   return {mode,defaults,saved:records.length===1&&record.retrospective===true&&record.reportedEntryAt===C.fromET(time)&&record.calendarDate===time.slice(0,10)&&e.date===time.slice(0,10)&&e.expiry===e.date&&e.time===time.slice(11)&&e.qty===1,routed:calls.includes(record?.id)};
+   return {mode,defaults,wheelSaved,rememberedAfterSubmit:loss.value==='900',saved:records.length===1&&record.retrospective===true&&record.reportedEntryAt===C.fromET(time)&&record.calendarDate===time.slice(0,10)&&e.date===time.slice(0,10)&&e.expiry===e.date&&e.time===time.slice(11)&&e.qty===1,routed:calls.includes(record?.id)};
   }finally{cloud.syncRiskDeskRecord=old;}
  })()`);
- assert.deepEqual(delayed,{mode:true,defaults:true,saved:true,routed:true},'retrospective 0DTE submits actual confirmed fill');
+ assert.deepEqual(delayed,{mode:true,defaults:true,wheelSaved:true,rememberedAfterSubmit:true,saved:true,routed:true},'retrospective 0DTE submits actual confirmed fill');
+ // Clear the draft and reload the app with the same normal account preference.
+ await evaluate('document.getElementById("dkClear").click()');
+ assert.equal(await evaluate('document.getElementById("dkForm").elements.namedItem("maxLossUsd").value'), '900');
+ await send('Page.reload',{ignoreCache:true});
+ await until('window.__marketStateLayoutReady === true');
+ assert.equal(await evaluate('document.getElementById("dkForm").elements.namedItem("maxLossUsd").value'), '900');
  // Direct previous-day journal archive with separate time row and a full
  // three-second monotonic broker confirmation (including cancellation).
  await evaluate(`(()=>{document.querySelector('[data-dk-tab="dailyJournal"]').click();const d=document.getElementById('dkJournalDay');d.value='2026-12-10';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);

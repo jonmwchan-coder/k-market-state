@@ -59,7 +59,7 @@ function priceWheelParts(value,symbol,spec={}){
 }
 function priceWheelValue(integer,fraction,precision=2){const n=Number(integer.join('')+(fraction?'.'+fraction:''));return n>0?n.toFixed(precision):'';}
 function dailyPriceReference(saved,day){return saved?.day===day&&num(saved.price)!==null?String(saved.price):'';}
-// Separate account-scoped picker memory; never automatically apply a financial limit.
+// Separate owner/account-scoped USD planning preference, never a Desk capacity override.
 function maxLossMemoryKey(owner,account){const a=String(account??'').trim();return a?'dk-0dte-max-loss-wheel-v1-'+JSON.stringify([String(owner||'local'),a]):null;}
 function maxLossMemoryReference(saved){const v=String(saved?.price??'').trim();return num(v)!==null&&validPlanNumber(v,planNumberSpec('maxLossUsd'))?v:'';}
 function wheelSeed(value,entry,reference){return num(value)!==null?String(value):num(entry)!==null?String(entry):num(reference)!==null?String(reference):'0';}
@@ -86,8 +86,18 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  const mobile=mobileDevice, enabledFor=name=>mobile()||forceWheels(name);
  const day=()=>root.DKTradeLabCore?.etDate()||new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const key=(name,s)=>{const custom=memoryKeyFor(name,s);return custom===undefined?memoryNamespace+s+(referenceFirst?'-'+memoryField(name):''):custom;};
- function reference(name,s){if(specFor(name).noReference||!allowReference())return '';try{const k=key(name,s);if(!k)return '';const saved=JSON.parse(root.localStorage.getItem(k)||'null'),custom=memoryRead(name,saved);return custom===undefined?dailyPriceReference(saved,day()):custom;}catch{return '';}}
- function remember(name){if(!allowReference()||!rememberNames.includes(name))return;const v=seedValue(field(name).value);if(num(v)===null||name==='maxLossUsd'&&!validPlanNumber(v,planNumberSpec(name)))return;try{const k=key(name,getSymbol());if(k)root.localStorage.setItem(k,JSON.stringify({day:day(),price:v}));}catch{}}
+ function reference(name,s){if(specFor(name).noReference||!allowReference(name))return '';try{const k=key(name,s);if(!k)return '';const saved=JSON.parse(root.localStorage.getItem(k)||'null'),custom=memoryRead(name,saved);return custom===undefined?dailyPriceReference(saved,day()):custom;}catch{return '';}}
+ function remember(name){
+  if(!allowReference(name)||!rememberNames.includes(name))return;
+  const v=seedValue(field(name).value);
+  try{
+   const k=key(name,getSymbol());if(!k)return;
+   // Explicitly clearing Max Loss clears only its own remembered setting.
+   if(name==='maxLossUsd'&&!v){root.localStorage.removeItem(k);return;}
+   if(num(v)===null||name==='maxLossUsd'&&!validPlanNumber(v,planNumberSpec(name)))return;
+   root.localStorage.setItem(k,JSON.stringify({day:day(),price:v}));
+  }catch{}
+ }
  const doc=host.ownerDocument,style=doc.createElement('style');
  style.textContent=[
  '.dk-price-wheel-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,480px);max-width:100%;max-height:90dvh;padding:0;border:1px solid #59466d;border-radius:20px 20px 0 0;background:#1b1525;color:#eee5f9;box-sizing:border-box;overflow:auto;box-shadow:0 -14px 45px #0008;font:inherit}',
@@ -137,14 +147,15 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  function setMode(typed){session.typed=typed;manual.hidden=!typed;wheels.hidden=typed;keyboard.textContent=typed?'Wheels':'Keyboard';hint.textContent=typed?'Type a price. Tap ✓ or outside to save.':'Swipe each digit up or down. Tap ✓ or outside to save.';paintPreview();}
  function save(explicit=false,clear=false){
   if(!session)return;const s=session;let next=s.original;
+  if(s.name==='maxLossUsd'&&s.memoryKey!==key(s.name,getSymbol())){session=null;dialog.close();return;}
   if(clear)next='';else if(s.dirty||explicit&&!s.original){next=s.typed?typedValue():value();if(next===null||!validateValue(next))return;}
   if(next!==s.original){s.input.value=next;s.input.dispatchEvent(new Event('change',{bubbles:true}));}
-  else if(explicit&&next)remember(s.name);
+  else if(explicit&&(next||clear&&s.name==='maxLossUsd'))remember(s.name);
   session=null;dialog.close();
  }
  function open(name){
   if(!enabledFor(name)||session)return;const input=field(name),symbol=getSymbol(),original=input.value.trim(),other=specFor(name).noReference?null:seedField(name),fallback=other?seedValue(field(other).value):'',ref=reference(name,symbol);
-  const seed=wheelSeed(seedValue(original),referenceFirst?ref:fallback,referenceFirst?fallback:ref);session={name,input,symbol,original,dirty:false,typed:false};
+  const seed=wheelSeed(seedValue(original),referenceFirst?ref:fallback,referenceFirst?fallback:ref);session={name,input,symbol,original,dirty:false,typed:false,memoryKey:name==='maxLossUsd'?key(name,symbol):null};
   title.textContent=labels[name]+' · '+displaySymbol(name,symbol);clearError();build(seed);manual.value=num(seedValue(original))!==null?seedValue(original):(value()||'');setMode(false);
   input.blur();
   try{dialog.showModal();}catch(e){session=null;input.readOnly=false;input.inputMode='decimal';input.focus();}
@@ -163,15 +174,17 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  refresh();return {refresh,destroy(){media?.removeEventListener?.('change',refresh);session=null;dialog.remove();}};
 }
 
-function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk=()=>null,localPending=()=>false,useLinkedRisk=()=>false}){
+function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk=()=>null,localPending=()=>false,useLinkedRisk=()=>false,allowMaxLossPreference=()=>false}){
  host.className='dk-wide dk-trade-plan';host.innerHTML='<div class="dk-plan-head"><strong>Trade plan</strong></div><div class="dk-plan-grid"><label>Planned entry<input name="plannedEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label data-futures-plan><span class="dk-plan-stop-label">Execution stop (pts)</span><input name="executionStopPoints" type="text" inputmode="decimal" autocomplete="off" placeholder="Points"></label><label data-option-plan hidden>Planned Premium Entry<input name="plannedPremiumEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><div class="dk-option-risk-row" data-option-plan hidden><label>Stress Loss %<input name="stressedStopPct" type="text" inputmode="decimal" autocomplete="off" placeholder="%"></label><label>Max Loss USD<input name="maxLossUsd" type="text" inputmode="decimal" autocomplete="off" placeholder="$"></label><div class="dk-lotto-cell"><span aria-hidden="true">&nbsp;</span><button type="button" data-lotto-toggle aria-pressed="false">Lotto</button></div></div><div class="dk-option-qty-row" data-option-plan hidden><div class="dk-option-recommend"><span>Recommended QTY · USD plan</span><div><strong data-recommended-qty>—</strong> <small data-extra-qty></small></div></div><label>Trade QTY<input name="tradeQuantity" type="text" inputmode="numeric" autocomplete="off" placeholder="Auto"></label><small data-option-exposure aria-live="polite"></small><small data-desk-quantity aria-live="polite" hidden></small></div><input type="hidden" name="lottoMode"><input type="hidden" name="lottoPreviousStressPct"><label>Structural invalidation<input name="structuralInvalidationPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label>Invalidation basis<select name="invalidationBasis"><option value="">Not recorded</option><option>Local trigger wick</option><option>Prior structural swing</option><option>Sweep extreme</option><option>AOI / DK level failure</option><option>Range failure</option><option>Other</option><option>Undefined</option></select></label><label>TP1<input name="tp1" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp1"></small></label><label>TP2<input name="tp2" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp2"></small></label></div><p class="dk-plan-summary" aria-live="polite"></p>';
  const doc=host.ownerDocument,ticker=doc.createElement('div');ticker.className='dk-plan-ticker';ticker.hidden=true;
  ticker.innerHTML='<span class="dk-capture-caption">Ticker</span><select name="tradePlanSymbol" hidden aria-hidden="true" tabindex="-1"></select><button type="button" class="dk-plan-ticker-toggle" aria-haspopup="true" aria-expanded="false" aria-label="Select underlying ticker">SPX ▾</button><div class="dk-plan-ticker-menu" hidden><div class="dk-plan-ticker-list"></div><div class="dk-plan-ticker-add"><input type="text" autocomplete="off" autocapitalize="characters" maxlength="15" placeholder="New ticker" aria-label="New ticker"><button type="button">Add</button></div><small class="dk-plan-ticker-error" role="status"></small></div>';
  (tickerHost||host.querySelector('.dk-plan-head')).append(ticker);
  const field=n=>n==='tradePlanSymbol'?ticker.querySelector('select'):host.querySelector('[name="'+n+'"]'),symbol=field('tradePlanSymbol'),stop=field('executionStopPoints'),toggle=ticker.querySelector('.dk-plan-ticker-toggle'),menu=ticker.querySelector('.dk-plan-ticker-menu'),list=ticker.querySelector('.dk-plan-ticker-list'),addInput=ticker.querySelector('.dk-plan-ticker-add input'),addButton=ticker.querySelector('.dk-plan-ticker-add button'),tickerError=ticker.querySelector('.dk-plan-ticker-error');
  let recent=['SPX','QQQ','NQ'];try{recent=recentTickerList(JSON.parse(root.localStorage.getItem(recentTickerKey)||'null'));}catch{}
- let activeInstrument=null,activeSymbol=null,allowDailyReference=true;
+ let activeInstrument=null,activeSymbol=null,activeMaxLossScope=null,allowDailyReference=true;
  const currentInstrument=()=>instrument()||'Futures';
+ const maxLossScope=()=>{try{return currentInstrument()==='0DTE'?maxLossMemoryKey(root.localStorage.getItem('dk-trade-lab-owner-v1'),account()):null;}catch{return null;}};
+ function rememberedMaxLoss(scope=maxLossScope()){try{return scope?maxLossMemoryReference(JSON.parse(root.localStorage.getItem(scope)||'null')):'';}catch{return '';}}
  function setSymbol(v){const sym=normalizedTicker(v)||'SPX';if(!Array.from(symbol.options).some(o=>o.value===sym)){const o=doc.createElement('option');o.value=sym;o.textContent=sym;symbol.append(o);}symbol.value=sym;toggle.textContent=sym+' ▾';toggle.setAttribute('aria-label','Select underlying ticker, current '+sym);}
  function closeTicker(){menu.hidden=true;toggle.setAttribute('aria-expanded','false');tickerError.textContent='';}
  function persistRecent(){try{root.localStorage.setItem(recentTickerKey,JSON.stringify(recent));}catch{tickerError.textContent='Could not save ticker preference on this device.';}}
@@ -189,9 +202,9 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
   forceWheels:name=>['plannedEntry','executionStopPoints','structuralInvalidationPrice',...optionPriceFields].includes(name),
   specFor:planNumberSpec,displaySymbol:(name,s)=>name==='maxLossUsd'?'USD':name==='stressedStopPct'?'%':name==='plannedPremiumEntry'?'premium':name==='executionStopPoints'?'points':s,
   rememberNames:['plannedEntry','maxLossUsd'],seedField:name=>['plannedEntry','maxLossUsd'].includes(name)?null:'plannedEntry',
-  memoryKeyFor:name=>name==='maxLossUsd'?(currentInstrument()==='0DTE'?maxLossMemoryKey(root.localStorage.getItem('dk-trade-lab-owner-v1'),account()):null):undefined,
+  memoryKeyFor:name=>name==='maxLossUsd'?maxLossScope():undefined,
   memoryRead:(name,saved)=>name==='maxLossUsd'?maxLossMemoryReference(saved):undefined,
-  allowReference:()=>allowDailyReference&&host.closest('#dkCaptureCard')?.dataset.captureMode==='normal'&&doc.getElementById('dkEntryTimeRow')?.dataset.mode==='live'});
+  allowReference:name=>name==='maxLossUsd'?allowMaxLossPreference()&&!!maxLossScope():allowDailyReference&&host.closest('#dkCaptureCard')?.dataset.captureMode==='normal'&&doc.getElementById('dkEntryTimeRow')?.dataset.mode==='live'});
  const prefKey=(i,s)=>'dk-trade-plan-stop-v1-'+i+'-'+s;
  const pref=(i,s)=>{try{return root.localStorage.getItem(prefKey(i,s))||'';}catch{return '';}};
  const hasPrice=()=>prices.some(k=>field(k).value.trim());
@@ -226,10 +239,16 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
  function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
   if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
   else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
+  // A normal account/instrument switch loads only that scope's preference.
+  const scope=maxLossScope();if(scope!==activeMaxLossScope){if(allowMaxLossPreference())field('maxLossUsd').value=rememberedMaxLoss(scope);activeMaxLossScope=scope;}
   paint();
  }
  function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
   for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
+  activeMaxLossScope=maxLossScope();
+  // New forms inherit the last explicit USD plan for this account. A saved
+  // draft's explicit value (including a blank) wins; historical edits are isolated.
+  if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
   stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
  }
  function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}

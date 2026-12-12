@@ -12,7 +12,7 @@ const deskPath=process.env.DESK_CANDIDATE;
 if(!deskPath)throw Error('An exact checked-out Desk release candidate is required');
 const load=name=>import(pathToFileURL(resolve(deskPath,'lib',name+'.mjs')).href);
 const [{createRiskBridgeHandler},{applyIntradayHistory},{calculateAccount},{normalizeLinkedEntry}]=await Promise.all(['risk-bridge-handler','intraday','risk','linked-entry'].map(load));
-const fields={instrument:'0DTE',account:accountKey,direction:'Short',tradePlanSymbol:'SPX',plannedEntry:'7050.25',plannedPremiumEntry:'1.40',tradeQuantity:'1',stressedStopPct:'40',lottoMode:'false'};
+const fields={instrument:'0DTE',account:accountKey,direction:'Short',tradePlanSymbol:'SPX',plannedEntry:'7050.25',plannedPremiumEntry:'1.40',tradeQuantity:'1',stressedStopPct:'40',maxLossUsd:'70',lottoMode:'false'};
 const account={id:'cash',name:'Fixture',portfolioType:'0dte',brokerAccountId:'fixture',fx:1.4,mode:'stress',roundStep:0,stressPct:40,riskPct:4,perTradeRiskPct:2,equityCad:10000,buyFeePerContractUsd:1,sellFeePerContractUsd:1,intradaySessions:[]};
 const topCsv='Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,PnL,Size,Type,TradeDay,Commissions\n'+
  'T1,NQZ6,12/11/2026 10:00:00 -05:00,12/11/2026 10:10:00 -05:00,100,110,1,200,1,Long,12/11/2026,2\n'+
@@ -105,10 +105,11 @@ for(const delayed of [false,true])test('actual Market client/UI and exact Desk h
  const ui=create({enabled:()=>true,owner:()=>marketId,account:()=>accountKey,instrument:()=>'0DTE',records:()=>[rec],imports:()=>[],archived:()=>archived,wasArchived:()=>wasArchived});
  try{
   const before=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(before,clock));assert.equal(before.spendableCad,0); // saved source awaits its receipt
-  await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);
+  await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);assert.equal(state.positions[0].plannedLossPct,50);assert.equal(state.positions[0].stressPct,40);
   const accepted=await ui.readReceipt(rec);assert.equal(accepted.status,'accepted');assert.equal(accepted.returnEligible,true);assert.equal(accepted.ledgerRevision,revision);
   const open=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(open,clock));assert.ok(open.reservedRiskCad>0);assert.equal(open.unresolvedReceipts,0);
   assert.equal(open.reservedRiskCad,calculateAccount(state,'cash',day).reserveCad);
+  const noPlan=structuredClone(state);noPlan.positions[0].plannedLossPct=null;assert.equal(calculateAccount(noPlan,'cash',day).reserveCad,open.reservedRiskCad);
   await ui.submit(rec,{force:true});assert.equal(writes,1);
   archived=wasArchived=true;await ui.scan();assert.equal(writes,1);archived=false;await ui.scan();assert.equal(writes,1);
   const expected=await ui.readReceipt(rec);
