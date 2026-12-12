@@ -136,7 +136,7 @@ test('closed-market preview has zero spendable risk and cannot modify independen
 });
 test('Desk revision change triggers read-only receipt refresh without waiting for outbox scan',async()=>{
  const r=record(),calls=[];let rev=9,receipt={status:'accepted',positionId:'pos',entryRevisionId:null,ledgerRevision:9,returnEligible:true};
- globalThis.DKRiskBridge={...B,createClient:()=>({call:async(action,data)=>{calls.push({action,data});if(action==='risk')return {...projection(),sourceRevision:rev,remainingCad:rev===9?40:120};if(action==='receipt')return {receipt:structuredClone(receipt)};throw Error('unexpected mutation');}})};
+ globalThis.DKRiskBridge={...B,createClient:()=>({call:async(action,data)=>{calls.push({action,data});if(action==='risk')return {...projection(),sourceRevision:rev,remainingCad:rev===9?40:120,spendableCad:rev===9?40:120};if(action==='receipt')return {receipt:structuredClone(receipt)};throw Error('unexpected mutation');}})};
  globalThis.DKTradeLabCloud={backupToken:async()=>'fixture'};
  const ui=create({enabled:()=>true,owner:()=>'owner-a',account:()=>accountKey,instrument:()=>'0DTE',records:()=>[r],imports:()=>[],archived:()=>false});
  await ui.refresh(true);await ui.readReceipt(r);assert.equal(ui.status(r).status,'accepted');

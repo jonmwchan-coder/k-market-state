@@ -54,9 +54,9 @@ jobs:
           DESK_CANDIDATE: /tmp/desk-paired
         run: |
           git init "$DESK_CANDIDATE"
-          git -C "$DESK_CANDIDATE" fetch --depth=1 https://github.com/jonmwchan-coder/Swing-Risk-Desk.git 781806ef7de7477d1a1b3535d9d889f340b0d1ac
+          git -C "$DESK_CANDIDATE" fetch --depth=1 https://github.com/jonmwchan-coder/Swing-Risk-Desk.git 531a7a93ac433a8c58ae315ff82d0a9c792181c2
           git -C "$DESK_CANDIDATE" checkout --detach FETCH_HEAD
-          test "$(git -C "$DESK_CANDIDATE" rev-parse HEAD)" = "781806ef7de7477d1a1b3535d9d889f340b0d1ac"
+          test "$(git -C "$DESK_CANDIDATE" rev-parse HEAD)" = "531a7a93ac433a8c58ae315ff82d0a9c792181c2"
           node --test tests/paired-release.test.mjs
 
       - name: Actual Chromium smoke (no production network or credentials)
