@@ -261,8 +261,8 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
  const qtyInput=field('tradeQuantity');
  // Target listeners run before the parent form captures its draft.
  qtyInput.addEventListener('focus',()=>{qtyEditing=true;qtyInput.select();});
- qtyInput.addEventListener('input',()=>{qtyOverride=qtyInput.value.trim();paint();});
- qtyInput.addEventListener('change',()=>{qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('input',()=>{qtyEditing=true;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('change',()=>{qtyEditing=false;qtyOverride=qtyInput.value.trim();paint();});
  qtyInput.addEventListener('blur',()=>{qtyEditing=false;paint();});
  host.querySelector('[data-qty-auto]').onclick=()=>{qtyEditing=false;qtyInput.value='';qtyInput.dispatchEvent(new Event('change',{bubbles:true}));};
  stop.addEventListener('change',remember);
