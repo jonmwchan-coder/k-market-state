@@ -16,6 +16,8 @@ on:
       - "v29-2-6-risk-sync"
       - "v29-2-7-coordinated-risk-refresh"
       - "v29-2-8-planned-stop-multiple"
+      - "v29-2-9-linked-archive"
+      - "v29-2-10-entry-polish"
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +33,7 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production e9164a4188716eb2835d8c75b2d8825b1e06b6e1
+          git worktree add --detach /tmp/market-production c17aa91deb4244344c10024e7095573aeb2c6ad2
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
           node --input-type=module <<'JS'

@@ -80,9 +80,13 @@ function mount(h){
   const side=make('label','Call / Put'),sel=make('select');side.style.cssText=fieldStyle;sel.name='optionType';sel.required=true;
   for(const v of ['Call','Put']){const o=make('option',v);o.value=v;sel.append(o);}sel.value=defaults.optionType;sel.style.cssText=inputStyle;side.append(sel);fieldsGrid.append(side);
   input('strike','Strike',defaults.strike,'text');input('price','Actual premium USD',defaults.price,'text');input('qty','Contracts',defaults.qty,'text');const executionTime=input('time','Actual time ET',defaults.time,'time',null,'1');if(pastEntry){executionTime.readOnly=true;executionTime.title='Adjust the entry time in the calendar';}
-  const stressSummary=make('small','Stress Loss '+(defaults.stressPct===''?'—':defaults.stressPct+'%'));stressSummary.dataset.actualFillStress='true';stressSummary.style.cssText='color:#b9aecb;font-size:12px;line-height:1.4;min-width:0;overflow-wrap:anywhere';f.append(stressSummary);
-  const planSummary=make('small');planSummary.dataset.plannedRiskSummary='true';planSummary.style.cssText='color:#d8c4ff;font-size:12px;font-weight:600;line-height:1.4;min-width:0;overflow-wrap:anywhere';f.append(planSummary);
+  const stressSummary=make('small','Stress Loss '+(defaults.stressPct===''?'—':defaults.stressPct+'%'));stressSummary.dataset.actualFillStress='true';stressSummary.style.cssText='color:#e1dfe7;font-size:13px;font-weight:700;line-height:1.4;min-width:0;overflow-wrap:anywhere';
+  const planSummary=make('small');planSummary.dataset.plannedRiskSummary='true';planSummary.style.cssText='color:#b9aecb;font-size:12px;font-weight:400;line-height:1.4;min-width:0;overflow-wrap:anywhere';f.append(planSummary,stressSummary);
   function paintPlannedRisk(){
+   const premium=Number(f.elements.namedItem('price').value),quantity=Number(f.elements.namedItem('qty').value),stress=Number(defaults.stressPct);
+   const validFill=Number.isFinite(premium)&&premium>0&&premium<=100000&&Number.isInteger(quantity)&&quantity>0&&quantity<=99999;
+   const validStress=defaults.stressPct!==''&&Number.isFinite(stress)&&stress>0&&stress<=100;
+   stressSummary.textContent='Stress Loss '+(validStress?stress+'%'+(validFill?' · $'+(premium*quantity*stress).toFixed(2)+' USD':' · — USD'):'—');
    try{
     const p=Number(f.elements.namedItem('price').value),q=Number(f.elements.namedItem('qty').value),explicit=Object.hasOwn(fields,'plannedLossPct'),has=Object.hasOwn(fields,'maxLossUsd'),pct=B.plannedEntryLossPercent(fields,p,q,existing);
     if(explicit){
@@ -204,29 +208,44 @@ function mount(h){
   if(!h.enabled()||!record.riskDeskEntry)return false;
   if(c.inFlight(record)||h.archived?.(record.id))return true;
   if(document.getElementById('dkRiskArchiveDialog'))return true;
-  const d=make('dialog');d.id='dkRiskArchiveDialog';d.style.cssText='width:min(420px,calc(100% - 24px));box-sizing:border-box;background:#191421;color:#e9e2f2;border:1px solid #665082;border-radius:14px;padding:14px';
-  const title=make('h3','Archive linked trade?'),note=make('p','Checking whether this trade still has a Desk reservation.'),status=make('small','Checking current Risk Desk receipt…'),actions=make('div'),local=make('button','Archive journal only'),undo=make('button','Archive & undo Desk submission'),cancel=make('button','Cancel');
-  actions.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:12px';for(const b of [local,undo,cancel]){b.type='button';actions.append(b);}local.disabled=undo.disabled=true;d.append(title,note,status,actions);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
+  const owner=h.owner(),d=make('dialog');d.id='dkRiskArchiveDialog';d.style.cssText='width:min(420px,calc(100% - 24px));box-sizing:border-box;background:#191421;color:#e9e2f2;border:1px solid #665082;border-radius:14px;padding:14px';
+  const title=make('h3','Archive linked trade?'),note=make('p','Checking the current Desk reservation.'),status=make('small','Checking current Risk Desk receipt…'),actions=make('div'),archive=make('button','Archive & undo Desk submission'),cancel=make('button','Cancel');
+  status.setAttribute('role','status');actions.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:12px';for(const b of [archive,cancel]){b.type='button';b.style.minHeight='40px';actions.append(b);}archive.disabled=true;d.append(title,note,status,actions);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
   let busy=false,expected=null,returnedReceipt=null;d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-  const setBusy=value=>{busy=value;local.disabled=value;cancel.disabled=value;undo.disabled=value||!expected;};
+  const currentOwner=()=>!!owner&&h.owner()===owner;
+  const setBusy=value=>{busy=value;cancel.disabled=value;archive.disabled=value||!currentOwner()||!(expected||returnedReceipt);archive.classList.toggle('dk-primary',!archive.disabled);};
   function paintReceipt(v){
    const current=c.status(record),revision=B.resolveLinkedSource([record]).revisionId;
-   const exact=(v.entryRevisionId??null)===revision&&current.status===v.status&&!!v.positionId;
+   const exact=currentOwner()&&(v.entryRevisionId??null)===revision&&current.status===v.status&&!!v.positionId;
    returnedReceipt=exact&&v.status==='returned'&&v.returnId?v:null;
    expected=exact&&!h.executionProtected?.(record)&&Number.isSafeInteger(v.ledgerRevision)&&(v.status==='accepted'&&v.returnEligible===true||v.status==='review'&&v.legacyReturnId)?v:null;
-   undo.hidden=!!returnedReceipt;undo.textContent=expected?.legacyReturnId?'Archive & finish Desk undo':'Archive & undo Desk submission';
-   local.textContent=returnedReceipt?'Archive returned journal':v.status==='accepted'||v.status==='closed'?'Archive journal only · preserve Desk accounting':'Archive journal only · Desk unchanged';
-   local.classList.toggle('dk-primary',!!returnedReceipt);undo.classList.toggle('dk-primary',!!expected);
+   archive.textContent=returnedReceipt?'Archive returned journal':'Archive & undo Desk submission';
    title.textContent=returnedReceipt?'Archive returned trade?':'Archive linked trade?';
-   note.textContent=returnedReceipt?'Swing Desk has already acknowledged the Undo. This submission no longer reserves risk. Archive the remaining journal record; nothing else is released.':'Archive journal only leaves Desk accounting unchanged. Undo is only for an erroneous provisional entry, never an actual execution.';
-   status.textContent=returnedReceipt?'✓ Desk undo confirmed · no additional risk to release':expected?(expected.legacyReturnId?'An incomplete Desk undo needs explicit acknowledgement.':'For a test or erroneous entry, undo the Desk submission and archive the journal. History is retained.'):'Desk return unavailable: '+v.status;
-   status.style.color=returnedReceipt?'#86efac':'';
+   note.textContent=returnedReceipt?'Desk Undo is already confirmed. Archive the journal; no additional risk is released.':expected?'Archive this erroneous or test entry and release its Desk reservation. History is retained. Only confirm if no actual execution occurred.':'Desk Undo is not available. The linked journal cannot be archived through this action until the reservation is safely resolved.';
+   status.textContent=returnedReceipt?'✓ Desk undo confirmed · no additional risk to release':expected?(expected.legacyReturnId?'Finish the incomplete Desk Undo.':''):'Desk return unavailable: '+v.status+'. Reconcile actual executions or try again once the receipt is confirmed.';
+   status.style.color=returnedReceipt?'#86efac':expected?'':'#facc15';
    setBusy(false);
   }
-  function unavailable(e){expected=returnedReceipt=null;undo.hidden=false;undo.classList.remove('dk-primary');local.classList.remove('dk-primary');local.textContent='Archive journal only · Desk unchanged';note.textContent='Current Desk risk is unknown. Archiving does not release or change Desk risk.';status.textContent='Risk Desk unavailable — '+(e?.message||'try again later');status.style.color='#facc15';setBusy(false);}
+  function unavailable(e){expected=returnedReceipt=null;archive.textContent='Archive & undo Desk submission';title.textContent='Archive linked trade?';note.textContent='Cannot confirm Desk Undo. The journal and Desk risk remain protected.';status.textContent='Risk Desk unavailable — '+(e?.message||'try again later');status.style.color='#facc15';setBusy(false);}
   cancel.onclick=()=>{if(!busy)d.close();};
-  local.onclick=async()=>{if(busy||c.inFlight(record))return;if(returnedReceipt){const previous=returnedReceipt;setBusy(true);try{const latest=await c.readReceipt(record);if(!d.open)return;paintReceipt(latest);if(!returnedReceipt||returnedReceipt.returnId!==previous.returnId||returnedReceipt.positionId!==previous.positionId){status.textContent='Desk receipt changed. Review the current status before archiving.';return;}}catch(e){if(d.open)unavailable(e);return;}}if(h.archive?.(record.id)){d.close();render();void c.refresh(true);}};
-  undo.onclick=async()=>{if(busy||!expected)return;const receipt=expected;setBusy(true);status.textContent='Waiting for Risk Desk acknowledgement…';try{const out=receipt.legacyReturnId?await c.confirmLegacyReturn(record,receipt):await c.returnEntry(record,receipt);if(!h.archive?.(record.id)){paintReceipt(out);status.textContent='Desk undo confirmed; journal archive was not saved. Archive returned journal to finish.';return;}d.close();}catch(e){if(d.open){unavailable(e);try{const latest=await c.readReceipt(record);if(d.open)paintReceipt(latest);}catch{}}}finally{busy=false;}};
+  archive.onclick=async()=>{
+   if(busy||archive.disabled||!currentOwner()||c.inFlight(record)||h.archived?.(record.id))return;
+   if(returnedReceipt){
+    const previous=returnedReceipt;setBusy(true);
+    try{const latest=await c.readReceipt(record);if(!d.open)return;paintReceipt(latest);if(!returnedReceipt||returnedReceipt.returnId!==previous.returnId||returnedReceipt.positionId!==previous.positionId||!currentOwner()||c.inFlight(record)){status.textContent='Desk receipt changed. Review the current status before archiving.';return;}
+     if(h.archive?.(record.id)){d.close();render();void c.refresh(true);}else status.textContent='Journal archive was not saved. Try again.';
+    }catch(e){if(d.open)unavailable(e);}return;
+   }
+   if(!expected)return;
+   if(h.executionProtected?.(record)){paintReceipt(c.status(record));return;}
+   const receipt=expected;setBusy(true);status.textContent='Waiting for Risk Desk acknowledgement…';
+   try{
+    const out=receipt.legacyReturnId?await c.confirmLegacyReturn(record,receipt):await c.returnEntry(record,receipt);
+    if(!currentOwner())throw Error('Cloud account changed');
+    if(!h.archive?.(record.id)){paintReceipt(out);status.textContent='Desk undo confirmed; journal archive was not saved. Archive returned journal to finish.';return;}
+    d.close();
+   }catch(e){if(d.open){unavailable(e);try{const latest=await c.readReceipt(record);if(d.open){paintReceipt(latest);if(!returnedReceipt)status.textContent='Desk Undo not confirmed — '+(e?.message||'try again later')+'. Journal not archived.';}}catch{}}}finally{busy=false;}
+  };
   d.showModal();try{const v=await c.readReceipt(record);if(d.open)paintReceipt(v);}catch(e){if(d.open)unavailable(e);}
   return true;
  }

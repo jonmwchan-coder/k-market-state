@@ -58,6 +58,8 @@ function containingBar(revealed,time,seconds,cutoff){
 const priceLabels={plannedEntry:'Planned entry',structuralInvalidationPrice:'Structural invalidation',tp1:'TP1',tp2:'TP2'};
 const digitChoices=Array.from({length:10},(_,i)=>String(i));
 const wrapDigit=(n,length)=>((n%length)+length)%length;
+// QQQ's underlying plan is charted on NQ; the actual option strike remains QQQ.
+function planPriceWheelSymbol(name,symbol){return symbol==='QQQ'&&prices.includes(name)?'NQ':symbol;}
 function priceWheelParts(value,symbol,spec={}){
  const n=Math.max(0,Number(value)||0),fixed=n.toFixed(spec.precision??2),[whole,fraction='']=fixed.split('.');
  const width=Math.max(spec.width??(symbol==='NQ'?5:symbol==='SPX'?4:3),whole.length);
@@ -90,7 +92,7 @@ function makeWheel(doc,choices,start,label,change,quarter=false){
   render();return wheel;
  }
 
-function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,labels=priceLabels,memoryField=()=> 'plannedEntry',rememberNames=['plannedEntry'],memoryNamespace='dk-trade-plan-price-wheel-v1-',seedField=name=>name==='plannedEntry'?null:'plannedEntry',referenceFirst=false,normalizeSeed=v=>v,dialogId='dkPriceWheelTitle',forceWheels=()=>false,specFor=()=>({}),displaySymbol=(name,s)=>s,memoryKeyFor=()=>undefined,memoryRead=()=>undefined}){
+function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,labels=priceLabels,memoryField=()=> 'plannedEntry',rememberNames=['plannedEntry'],memoryNamespace='dk-trade-plan-price-wheel-v1-',seedField=name=>name==='plannedEntry'?null:'plannedEntry',referenceFirst=false,normalizeSeed=v=>v,dialogId='dkPriceWheelTitle',forceWheels=()=>false,specFor=()=>({}),displaySymbol=(name,s)=>s,memoryKeyFor=()=>undefined,memoryRead=()=>undefined,wheelSymbolFor=(name,s)=>s}){
  const seedValue=v=>normalizeSeed(String(v??'').trim());
  const mobile=mobileDevice, enabledFor=name=>mobile()||forceWheels(name);
  const day=()=>root.DKTradeLabCore?.etDate()||new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -144,10 +146,10 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  function value(){return priceWheelValue(session.integer,session.fraction,specFor(session.name).precision??2);}
  function paintPreview(){preview.textContent=(session?.typed?manual.value.trim():value())||'0.00';}
  function changed(){session.dirty=true;clearError();paintPreview();}
- function build(seed){const p=priceWheelParts(seed,session.symbol,specFor(session.name));session.integer=p.integer;session.fraction=p.fraction;wheels.replaceChildren();
+ function build(seed){const wheelSymbol=wheelSymbolFor(session.name,session.symbol),p=priceWheelParts(seed,wheelSymbol,specFor(session.name));session.integer=p.integer;session.fraction=p.fraction;wheels.replaceChildren();
   p.integer.forEach((d,i)=>wheels.append(makeWheel(doc,digitChoices,d,'Integer digit '+(i+1),v=>{session.integer[i]=v;changed();})));
   const dot=doc.createElement('span');dot.className='dk-price-wheel-dot';dot.textContent='.';dot.setAttribute('aria-hidden','true');if(session.fraction.length)wheels.append(dot);
-  if(session.symbol==='NQ'&&!specFor(session.name).width)wheels.append(makeWheel(doc,p.quarterChoices,p.fraction,'Decimal tick',v=>{session.fraction=v;changed();},true));
+  if(wheelSymbol==='NQ'&&!specFor(session.name).width)wheels.append(makeWheel(doc,p.quarterChoices,p.fraction,'Decimal tick',v=>{session.fraction=v;changed();},true));
   else p.fraction.split('').forEach((d,i)=>wheels.append(makeWheel(doc,digitChoices,d,'Decimal digit '+(i+1),v=>{const a=session.fraction.split('');a[i]=v;session.fraction=a.join('');changed();})));
   paintPreview();
  }
@@ -165,7 +167,7 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  function open(name){
   if(!enabledFor(name)||session||field(name).disabled)return;const input=field(name),symbol=getSymbol(),original=input.value.trim(),other=specFor(name).noReference?null:seedField(name),fallback=other?seedValue(field(other).value):'',ref=reference(name,symbol);
   const seed=wheelSeed(seedValue(original),referenceFirst?ref:fallback,referenceFirst?fallback:ref);session={name,input,symbol,original,dirty:false,typed:false,memoryKey:name==='maxLossUsd'?key(name,symbol):null};
-  title.textContent=labels[name]+' · '+displaySymbol(name,symbol);clearError();build(seed);manual.value=num(seedValue(original))!==null?seedValue(original):(value()||'');setMode(false);
+  title.textContent=labels[name]+' · '+displaySymbol(name,wheelSymbolFor(name,symbol));clearError();build(seed);manual.value=num(seedValue(original))!==null?seedValue(original):(value()||'');setMode(false);
   input.blur();
   try{dialog.showModal();}catch(e){session=null;input.readOnly=false;input.inputMode='decimal';input.focus();}
  }
@@ -209,7 +211,7 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
   names:[...prices,'executionStopPoints',...optionPriceFields,'tradeQuantity'],
   labels:{...priceLabels,executionStopPoints:'Invalidation / stop distance',plannedPremiumEntry:'Planned Premium Entry',plannedLossPct:'Planned Loss',stressLossMultiple:'Stress Loss Multiple',maxLossUsd:'Max Loss',tradeQuantity:'Quantity'},
   forceWheels:name=>['plannedEntry','executionStopPoints','structuralInvalidationPrice',...optionPriceFields,'tradeQuantity'].includes(name),
-  specFor:planNumberSpec,displaySymbol:(name,s)=>name==='tradeQuantity'?'contracts':name==='maxLossUsd'?'USD':name==='plannedLossPct'?'%':name==='stressLossMultiple'?'×':name==='plannedPremiumEntry'?'premium':name==='executionStopPoints'?'points':s,
+  specFor:planNumberSpec,wheelSymbolFor:planPriceWheelSymbol,displaySymbol:(name,s)=>name==='tradeQuantity'?'contracts':name==='maxLossUsd'?'USD':name==='plannedLossPct'?'%':name==='stressLossMultiple'?'×':name==='plannedPremiumEntry'?'premium':name==='executionStopPoints'?'points':s,
   rememberNames:['plannedEntry','maxLossUsd'],seedField:name=>['plannedEntry','maxLossUsd'].includes(name)?null:'plannedEntry',
   memoryKeyFor:name=>name==='maxLossUsd'?maxLossScope():undefined,
   memoryRead:(name,saved)=>name==='maxLossUsd'?maxLossMemoryReference(saved):undefined,
@@ -348,5 +350,5 @@ function installBackdropDismiss(doc){
 }
 installBackdropDismiss(root.document);
 
-root.DKTradePlan={isMobileDevice:mobileDevice,mobilePriceEditor,optionRisk,optionStressPercent,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+root.DKTradePlan={isMobileDevice:mobileDevice,mobilePriceEditor,optionRisk,optionStressPercent,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,planPriceWheelSymbol,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
 })(typeof window==='undefined'?globalThis:window);
