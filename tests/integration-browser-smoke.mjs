@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.5")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.6")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
@@ -121,7 +121,7 @@ try{
     return {banner,immediateReported,zero,blockedRisk,planCorrect,singleQuantity,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,acceptedDisabled,returnedEnabled,returnedLabel,returnedArchive,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
    }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;cloud.riskSessionReady=oldReady;box.remove();}
   })()`);
-  assert.deepEqual(result,{banner:true,immediateReported:true,zero:true,blockedRisk:true,planCorrect:true,singleQuantity:{wheelQty:true,defaultFive:true,zeroUnchanged:true,lockedUnchanged:true,offlineUnchanged:true,manual:true,manualRetained:true,manualReload:true,riskEditResets:true,sameRiskRetains:true,autoReset:true,autoRecalc:true,typingClear:true,typingOverride:true,resetAgain:true,stressRecalc:true,premiumRecalc:true,lottoRecalc:true,lottoOffRecalc:true,historicalRetained:true},defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,acceptedDisabled:true,returnedEnabled:true,returnedLabel:true,returnedArchive:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.5 confirmation/archive at '+width);
+  assert.deepEqual(result,{banner:true,immediateReported:true,zero:true,blockedRisk:true,planCorrect:true,singleQuantity:{wheelQty:true,defaultFive:true,zeroUnchanged:true,lockedUnchanged:true,offlineUnchanged:true,manual:true,manualRetained:true,manualReload:true,riskEditResets:true,sameRiskRetains:true,autoReset:true,autoRecalc:true,typingClear:true,typingOverride:true,resetAgain:true,stressRecalc:true,premiumRecalc:true,lottoRecalc:true,lottoOffRecalc:true,historicalRetained:true},defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,acceptedDisabled:true,returnedEnabled:true,returnedLabel:true,returnedArchive:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.6 confirmation/archive at '+width);
  }
  // Combined calendar, direct state choices and backdrop-save use the actual app.
  for(const width of [1280,390]){

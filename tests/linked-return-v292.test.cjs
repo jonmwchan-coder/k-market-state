@@ -126,3 +126,30 @@ test('risk waits for auth readiness and requests immediately on sign-in, Options
  const before=calls.length;await ui.refresh(true);assert.equal(calls.length,before);
  ready=true;listeners.get('dk:cloud-session')();await new Promise(setImmediate);assert.equal(ui.current().accountName,'B');
 });
+
+test('closed-market preview has zero spendable risk and cannot modify independent sizing',()=>{
+ const r={...projection(),riskDateET:B.etParts().day,planningPreview:true,spendableCad:0};
+ assert.equal(B.isFreshRisk(r),true);assert.equal(B.isFreshRisk({...r,spendableCad:1}),false);
+ assert.equal(B.isFreshRisk({...r,riskDateET:'2000-01-01'}),false);
+ const base={recommended:5,quantity:5,plannedLoss:280,overBudget:false};
+ const result=B.linkedQuantity(base,fields,r,now());assert.equal(result.deskStatus,'preview');assert.equal(result.deskRecommended,null);assert.equal(result.quantity,5);assert.equal(result.plannedLoss,280);
+});
+test('Desk revision change triggers read-only receipt refresh without waiting for outbox scan',async()=>{
+ const r=record(),calls=[];let rev=9,receipt={status:'accepted',positionId:'pos',entryRevisionId:null,ledgerRevision:9,returnEligible:true};
+ globalThis.DKRiskBridge={...B,createClient:()=>({call:async(action,data)=>{calls.push({action,data});if(action==='risk')return {...projection(),sourceRevision:rev,remainingCad:rev===9?40:120};if(action==='receipt')return {receipt:structuredClone(receipt)};throw Error('unexpected mutation');}})};
+ globalThis.DKTradeLabCloud={backupToken:async()=>'fixture'};
+ const ui=create({enabled:()=>true,owner:()=>'owner-a',account:()=>accountKey,instrument:()=>'0DTE',records:()=>[r],imports:()=>[],archived:()=>false});
+ await ui.refresh(true);await ui.readReceipt(r);assert.equal(ui.status(r).status,'accepted');
+ rev=10;receipt={...receipt,status:'returned',returnId:'return-a',ledgerRevision:10,returnEligible:false};
+ await ui.refresh(true);await new Promise(setImmediate);
+ assert.equal(ui.current().remainingCad,120);assert.equal(ui.status(r).status,'returned');assert.ok(calls.some(c=>c.action==='risk'&&c.data.planningPreview===true));
+ assert.equal(calls.some(c=>!['risk','receipt'].includes(c.action)),false);
+});
+test('a delayed older receipt cannot overwrite a newer returned receipt',async()=>{
+ const r=record();let first=true,release;
+ globalThis.DKRiskBridge={...B,createClient:()=>({call:async(action)=>{assert.equal(action,'receipt');if(first){first=false;return new Promise(resolve=>{release=()=>resolve({receipt:{status:'accepted',positionId:'pos',entryRevisionId:null,ledgerRevision:9}})});}return {receipt:{status:'returned',positionId:'pos',returnId:'ret',entryRevisionId:null,ledgerRevision:10}};}})};
+ globalThis.DKTradeLabCloud={backupToken:async()=>'fixture'};
+ const ui=create({enabled:()=>true,owner:()=>'owner',account:()=>accountKey,instrument:()=>'0DTE',records:()=>[r],imports:()=>[],archived:()=>false});
+ const delayed=ui.readReceipt(r);const newer=await ui.readReceipt(r);assert.equal(newer.status,'returned');
+ release();await assert.rejects(()=>delayed,/Older receipt revision/);assert.equal(ui.status(r).status,'returned');
+});

@@ -3,7 +3,9 @@
 function create(hooks){
  const B=root.DKRiskBridge,client=B.createClient(()=>root.DKTradeLabCloud.backupToken());
  let projection=null,known=null,scope='',request=0,lastAttempt=0,busy=false,error='',running=false,inOptions=false,started=false;
- const receipts=new Map(),importReceipts=new Map(),sending=new Set(),returning=new Set();
+ const receipts=new Map(),importReceipts=new Map(),sending=new Set(),returning=new Set(),mutationEpochs=new Map();
+ let receiptSweep=null,queuedSweep=null;
+ const markMutation=k=>mutationEpochs.set(k,(mutationEpochs.get(k)||0)+1);
  const owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
  const archived=r=>!!hooks.archived?.(r.id);
@@ -28,26 +30,58 @@ function create(hooks){
   if(scope!==nextScope){scope=nextScope;projection=null;known=null;busy=false;error='';lastAttempt=0;request++;}
   if(!authenticated()||!owner()){projection=null;error='Checking Cloud sign-in…';lastAttempt=0;notify();return;}
   if(root.navigator?.onLine===false){projection=null;error='Offline — risk capacity unverified';notify();return;}
-  if(busy||!force&&Date.now()-lastAttempt<10000)return;
+  if(busy||!force&&Date.now()-lastAttempt<4000)return;
   const id=++request,accountKey=hooks.account();busy=true;lastAttempt=Date.now();notify();
-  try{const r=await client.call('risk',{accountKey});if(id===request&&scopeNow()===nextScope){if(!B.isFreshRisk(r))throw Error('Invalid or expired risk response');projection=r;known=r;error='';}}
+  try{
+   const r=await client.call('risk',{accountKey,planningPreview:true});
+   if(id===request&&scopeNow()===nextScope){
+    if(!B.isFreshRisk(r))throw Error('Invalid or expired risk response');
+    const previous=known;
+    if(previous&&r.sourceRevision<previous.sourceRevision)throw Error('Older Desk risk revision received; refreshing');
+    projection=r;known=r;error='';
+    if(previous&&previous.sourceRevision!==r.sourceRevision)void recheckReceipts(nextScope,r.sourceRevision);
+   }
+  }
   catch(e){if(id===request){projection=null;error=e.code==='NOT_LINKED'?'Link this Options account in Settings.':e.message;}}
   finally{if(id===request){busy=false;notify();}}
  }
  async function readReceipt(record){
   if(!hooks.enabled()||!isLinkedRecord(record)||!owner())throw Error('Linked account unavailable');
-  const k=key(record),savedOwner=owner();
+  const k=key(record),savedOwner=owner(),epoch=mutationEpochs.get(k)||0;
+  if(inFlight(record))throw Error('Trade mutation awaiting acknowledgement');
   const result=await client.call('receipt',{accountKey:record.riskDeskEntry.accountKey,recordId:record.id});
-  if(savedOwner!==owner())throw Error('Cloud account changed');
-  const value=result.receipt||{status:'pending',reason:'No receipt yet'};
-  if(!inFlight(record))receipts.set(k,value);notify();return value;
+  if(savedOwner!==owner()||epoch!==(mutationEpochs.get(k)||0)||inFlight(record))throw Error('Trade or cloud account changed while checking receipt');
+  const prior=receipts.get(k),value=result.receipt||{status:'pending',reason:'No receipt yet'};
+  if(!result.receipt&&['accepted','returned','closed'].includes(prior?.status))throw Error('Existing receipt unavailable; refresh required');
+  if(Number.isSafeInteger(prior?.ledgerRevision)&&Number.isSafeInteger(value.ledgerRevision)&&value.ledgerRevision<prior.ledgerRevision)throw Error('Older receipt revision received');
+  receipts.set(k,value);notify();return value;
+ }
+ // A Desk-originated Undo or settings change increments its revision. Check
+ // recent active records immediately and independently of the 30s outbox
+ // scan. This path is read-only and never submits/restores any record.
+ async function recheckReceipts(expectedScope,revision){
+  queuedSweep={scope:expectedScope,revision};
+  if(receiptSweep)return receiptSweep;
+  receiptSweep=(async()=>{
+   while(queuedSweep){
+    const job=queuedSweep;queuedSweep=null;
+    if(job.scope!==scopeNow()||!authenticated()||root.navigator?.onLine===false)continue;
+    const selected=hooks.account(),list=hooks.records().filter(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===selected&&!archived(r)&&!inFlight(r))
+      .sort((a,b)=>String(b.calendarDate||'').localeCompare(String(a.calendarDate||''))||Number(b.recordedAt||0)-Number(a.recordedAt||0));
+    for(let i=0;i<list.length;i+=4){
+     if(job.scope!==scopeNow()||!authenticated()||root.navigator?.onLine===false||queuedSweep)break;
+     await Promise.allSettled(list.slice(i,i+4).filter(r=>!inFlight(r)).map(r=>readReceipt(r)));
+    }
+   }
+  })();
+  try{await receiptSweep;}finally{receiptSweep=null;}
  }
  async function submit(record,{quiet=false,force=false}={}){
   if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)||sending.has(key(record))||returning.has(key(record)))return;
   if(!force&&hooks.wasArchived?.(record.id))return;
   const k=key(record),savedOwner=owner();
   if(!force&&['accepted','review','returned','closed','conflict'].includes(status(record).status))return;
-  sending.add(k);receipts.set(k,{status:'pending'});invalidate();
+  markMutation(k);sending.add(k);receipts.set(k,{status:'pending'});invalidate();
   try{
    const source=B.resolveLinkedSource([record]),accountKey=source.entry.accountKey;
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
@@ -62,7 +96,7 @@ function create(hooks){
  async function resubmit(record,expected=null){
   const before=status(record);
   if(archived(record)||before.status!=='returned'||!before.returnId||expected&&expected.returnId!==before.returnId||sending.has(key(record))||returning.has(key(record)))return;
-  const k=key(record),savedOwner=owner();sending.add(k);receipts.set(k,{status:'pending'});invalidate();
+  const k=key(record),savedOwner=owner();markMutation(k);sending.add(k);receipts.set(k,{status:'pending'});invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner()||archived(record))throw Error('Cloud account or archive state changed');
@@ -79,7 +113,7 @@ function create(hooks){
   if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)!==fromArchive||!owner()||sending.has(key(record))||returning.has(key(record)))throw Error('Trade is not ready for return');
   const source=B.resolveLinkedSource([record]),k=key(record),savedOwner=owner();
   if(expected?.status!=='accepted'||expected.returnEligible!==true||!Number.isSafeInteger(expected.ledgerRevision)||(expected.entryRevisionId??null)!==source.revisionId)throw Error('Refresh the current provisional receipt before undo');
-  returning.add(k);invalidate();
+  markMutation(k);returning.add(k);invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner()||archived(record)!==fromArchive)throw Error('Cloud account or archive state changed');
@@ -95,7 +129,7 @@ function create(hooks){
   if(!hooks.enabled()||!isLinkedRecord(record)||!owner()||inFlight(record))throw Error('Trade is not ready for recovery');
   const source=B.resolveLinkedSource([record]),k=key(record),savedOwner=owner();
   if(expected?.status!=='review'||!expected.legacyReturnId||!Number.isSafeInteger(expected.ledgerRevision)||(expected.entryRevisionId??null)!==source.revisionId)throw Error('Refresh the exact incomplete undo before confirming');
-  returning.add(k);invalidate();
+  markMutation(k);returning.add(k);invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner())throw Error('Cloud account changed');

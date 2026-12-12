@@ -1,5 +1,10 @@
 # Market State — permanent development rules
 
+## V29.2.6 candidate — cross-app revision refresh and next-session risk (not released)
+
+Desk v3.58 previews the next trading session outside market hours, while the previous linked endpoint still uses calendar-date frozen limits. Market now requests the opt-in preview contract from Desk v3.59 Edge candidate and labels the actual risk date; an after-hours preview has zero spendable risk. Independent Market USD sizing and recording remain unchanged. Visible 0DTE risk refresh checks every four seconds (single flight, focus/online/account changes remain immediate). Changed Desk revision triggers a read-only prioritized current-account receipt sweep in bounded batches of four, without waiting for the 30-second outbox scan; stale or pre-mutation receipts cannot overwrite newer acknowledgements. No new financial mutation path. Desk v3.59 candidate 781806ef7de7477d1a1b3535d9d889f340b0d1ac includes immediate guarded cloud confirmation. Keep existing owner/account isolation, source verification, protection against stale/unknown risk and all execution guards. Legacy backend response labeled calendar-date view. Coordinated release requires reviewed Desk Edge bundle (no SQL migration), both frontends, and exact live checks. Production remains V29.2.5 at 6b822a542e670dfb9c83f2f28ff948e2be84ad0e / dpl_FG1t1e8KsdjTzEfiSQGjrYjwFUGf until separately authorized. Tests pending.
+
+
 ## Verified coordinated production release — December 12, 2026
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** Supersedes earlier V29.2.5/v3.57 pending/hold descriptions; all authorized UX changes in this scope are live.

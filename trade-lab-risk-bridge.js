@@ -48,12 +48,19 @@ function makeCorrectedEntry(source,actual,now=Date.now(),fields=null){
  result.entry.plannedLossPct=fields&&Object.hasOwn(fields,'maxLossUsd')?plannedRiskPercent(fields.maxLossUsd,result.entry.price,result.entry.qty):old.plannedLossPct??null;
  return result;
 }
+function validRiskView(r){
+ if(!r)return false;
+ if(r.planningPreview===undefined&&r.riskDateET===undefined)return true; // legacy bridge
+ return typeof r.planningPreview==='boolean'&&/^\d{4}-\d{2}-\d{2}$/.test(r.riskDateET||'')&&
+  (r.planningPreview?r.riskDateET>=r.sessionDateET&&r.spendableCad===0:r.riskDateET===r.sessionDateET);
+}
 function isFreshRisk(r,now=Date.now()){
- return !!r&&r.version===1&&r.currency==='CAD'&&r.sessionDateET===etParts(now).day&&num(r.generatedAtMs,now-30000,now+5000)&&Number.isSafeInteger(r.sourceRevision)&&r.sourceRevision>=0&&num(r.remainingCad,0,1e12)&&num(r.spendableCad,0,r.remainingCad)&&num(r.perTradeCapCad,0,1e12)&&num(r.fxCadPerUsd,.000001,100)&&num(r.estimatedBuyFeeUsd,0,1000)&&num(r.estimatedSellFeeUsd,0,1000)&&num(r.roundStepCad,0,1e9)&&['strict','stress'].includes(r.reserveMode)&&typeof r.locked==='boolean'&&Number.isSafeInteger(r.unresolvedReceipts)&&r.unresolvedReceipts>=0&&r.contractMultiplier===100;
+ return !!r&&validRiskView(r)&&r.version===1&&r.currency==='CAD'&&r.sessionDateET===etParts(now).day&&num(r.generatedAtMs,now-30000,now+5000)&&Number.isSafeInteger(r.sourceRevision)&&r.sourceRevision>=0&&num(r.remainingCad,0,1e12)&&num(r.spendableCad,0,r.remainingCad)&&num(r.perTradeCapCad,0,1e12)&&num(r.fxCadPerUsd,.000001,100)&&num(r.estimatedBuyFeeUsd,0,1000)&&num(r.estimatedSellFeeUsd,0,1000)&&num(r.roundStepCad,0,1e9)&&['strict','stress'].includes(r.reserveMode)&&typeof r.locked==='boolean'&&Number.isSafeInteger(r.unresolvedReceipts)&&r.unresolvedReceipts>=0&&r.contractMultiplier===100;
 }
 function linkedQuantity(base,fields,r,now=Date.now(),localPending=false){
  if(!base)return null;
  if(!isFreshRisk(r,now)||localPending)return {...base,deskStatus:'unverified',deskRecommended:null};
+ if(r.planningPreview&&!r.locked&&!r.unresolvedReceipts&&r.syncStatus==='confirmed')return {...base,deskStatus:'preview',deskRecommended:null};
  const blocked=r.locked||r.unresolvedReceipts>0||r.syncStatus!=='confirmed',allowance=blocked?0:Math.min(r.perTradeCapCad,r.spendableCad);
  const stress=fields.lottoMode===true||fields.lottoMode==='true'?100:Number(fields.stressedStopPct),price=Number(fields.plannedPremiumEntry),round2=n=>Math.round((n+Number.EPSILON)*100)/100;
  const cost=q=>{

@@ -109,6 +109,7 @@ for(const scenario of ['live','delayed','over-budget'])test('actual Market clien
   const before=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(before,clock));assert.equal(before.spendableCad,0); // saved source awaits its receipt
   await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);assert.equal(state.positions[0].fills[0].qty,qty);assert.equal(state.positions[0].plannedLossPct,50);assert.equal(state.positions[0].stressPct,40);
   const accepted=await ui.readReceipt(rec);assert.equal(accepted.status,'accepted');assert.equal(accepted.returnEligible,true);assert.equal(accepted.ledgerRevision,revision);
+  const liveView=await client.call('risk',{accountKey,planningPreview:true});assert.equal(liveView.planningPreview,false);assert.equal(liveView.riskDateET,day);
   const open=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(open,clock));assert.ok(open.reservedRiskCad>0);assert.equal(open.unresolvedReceipts,0);
   assert.ok(Math.abs(open.reservedRiskCad-calculateAccount(state,'cash',day).reserveCad)<.005);
   if(overBudget){assert.equal(open.spendableCad,0);assert.ok(open.exceededCad>0);assert.equal(state.positions[0].fills[0].qty,5);}
@@ -138,5 +139,10 @@ for(const scenario of ['live','delayed','over-budget'])test('actual Market clien
   await assert.rejects(()=>ui.returnEntry(rec,protectedReceipt));
   await assert.rejects(()=>client.call('return',{accountKey,entry:raw,revisionId:null,positionId:active.positionId,ledgerRevision:revision,confirmedErroneous:true}));
   assert.equal(writes,3);assert.ok(state.positions[0].fills[0].broker);
+  // Explicit opt-in preview on the same authenticated handler, preserving legacy clients and open reserves.
+  const nextClock=Date.parse('2026-12-12T12:00:00-05:00');state.accounts[0].riskPct=5;state.accounts[0].intradaySessions.push({date:'2026-12-12',equityCad:10000,riskPct:4,perTradeRiskPct:2});revision++;
+  const closedHandler=createRiskBridgeHandler({deskUrl:desk,marketUrl:market,deskPublicKey:'desk-public-fixture',deskServiceKey:'desk-service-fixture',marketPublicKey:'market-public-fixture',enabled:true},{fetcher,now:()=>nextClock});
+  const closedClient=B.createClient(async()=>token,{fetcher:(url,opts)=>closedHandler(new Request(url,{...opts,headers:{...opts.headers,origin}})),endpoint:desk});
+  const future=await closedClient.call('risk',{accountKey,planningPreview:true});assert.ok(B.isFreshRisk(future,nextClock));assert.equal(future.riskDateET,'2026-12-14');assert.equal(future.allocationCad,500);assert.equal(future.planningPreview,true);assert.equal(future.spendableCad,0);assert.ok(future.reservedRiskCad>0);assert.equal(writes,3);
  }finally{Date.now=oldNow;globalThis.DKRiskBridge=oldBridge;globalThis.DKTradeLabCloud=oldCloud;}
 });
