@@ -4,6 +4,10 @@
 
 Do not manually create Vercel preview deployments for pending work; the user wants to conserve deployment quota. Use GitHub Actions and local/synthetic browser tests instead. Do not create a preview unless explicitly requested; production deployment still requires explicit authorization. If Git integration creates automatic previews, report that limitation and do not create additional ones.
 
+## V29.2.6.1 pending layout rule — actual-fill confirmation
+
+Only actual entry inputs may use two columns. Description, stress/risk summaries, validation errors and final action must be structurally full-width, including invalid quantities and long text. Slider is always the bottom row; no inset/padding gap around arrow, and its fill/handle/border share one color and reach the far edge before release. Keep green success/dismissal behavior, desktop checkbox and existing protections. Test actual error state geometry, not only slider-to-parent width.
+
 ## V29.2.6 rule — actual-fill confirmation
 
 Supersedes the two-step mobile confirmation in V29.2.5. A deliberate complete swipe is itself the submission action; no second tap. The entire success row turns green, the thumb disappears, and one checkmark sits immediately to the right of the centered text “Actual Execution confirmed”. Fade and close in one second total (reduced motion: hold then close); X/outside/Escape closes immediately even during success. Old timers must not affect reopened dialogs. Errors reset without success; no gesture cancellation, closing or outside tap may submit. Desktop retains required checkbox and submit. Preserve all execution validation, idempotency, owner/account and receipt protections; local confirmation is not proof of remote Desk acceptance.
