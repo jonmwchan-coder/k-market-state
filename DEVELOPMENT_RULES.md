@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## Pending V29.2.7 risk freshness rule
+
+Daily maximum and remaining capacity must come from the same fresh Desk projection, with actual session date, owner/account isolation and explicit closed-market preview. Immediately refresh relevant lifecycle and mutation events; coalesce overlapping risk calls, use bounded visible-only polling for remote changes, and avoid repeated unchanged DOM redraws. Never loosen fixed session caps, lockouts, verified executions or advisory-only Market sizing. Confirmation stress summary is read-only “Stress Loss N%”; omit inherited explanation. No previews without explicit request.
+
 ## Deployment quota preference — December 12, 2026
 
 Do not manually create Vercel preview deployments for pending work; the user wants to conserve deployment quota. Use GitHub Actions and local/synthetic browser tests instead. Do not create a preview unless explicitly requested; production deployment still requires explicit authorization. If Git integration creates automatic previews, report that limitation and do not create additional ones.

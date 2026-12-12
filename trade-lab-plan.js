@@ -235,7 +235,7 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
   // Daily budget and risk overrun remain visible; stale/locked data is labelled.
   desk.hidden=!options||!risk?.deskStatus||risk.deskStatus==='confirmed'&&!risk.deskOver;
   desk.style.cssText='grid-column:1/-1;display:'+(desk.hidden?'none':'block')+';text-align:center;line-height:1.4;font-size:13px;font-weight:600;color:#fcd34d';
-  desk.textContent=risk?.deskStatus==='unverified'?'Desk budget unverified':risk?.deskStatus==='locked'?'Desk budget locked / under review':risk?.deskOver?'Exceeds Swing Desk risk budget'+(risk.deskLimitKind==='per-trade'?' (per-trade cap)':''):'';
+  desk.textContent=risk?.deskStatus==='preview'?'Desk next-session preview · not live risk':risk?.deskStatus==='unverified'?'Desk budget unverified':risk?.deskStatus==='locked'?'Desk budget locked / under review':risk?.deskOver?'Exceeds Swing Desk risk budget'+(risk.deskLimitKind==='per-trade'?' (per-trade cap)':''):'';
   if(risk?.deskStatus==='confirmed'&&risk.deskOver&&Number.isFinite(risk.deskExceededCad)){const amount=doc.createElement('strong');amount.style.color='#fca5a5';amount.textContent=' · CAD $'+risk.deskExceededCad.toFixed(2)+' over';desk.append(amount);}
 
   if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));

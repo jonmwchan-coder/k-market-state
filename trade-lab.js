@@ -511,7 +511,7 @@ if(window.DKRiskBridgeView)riskUI=window.DKRiskBridgeView.mount({
   if(!persist({...store,records:store.records.map(x=>x.id===id?next:x)}))return null;
   refreshRecords();return store.records.find(x=>x.id===id);
  },
- account:()=>$('dkCaptureAccount').value,instrument:()=>form.elements.namedItem('instrument').value,statusBox:accountRiskStatus,paint:()=>planUI.paint(),
+ account:()=>$('dkCaptureAccount').value,instrument:()=>form.elements.namedItem('instrument').value,statusBox:accountRiskStatus,visible:()=>!accountRiskStatus.closest('[hidden]'),paint:()=>planUI.paint(),
  onReceipt:(r,response)=>showCaptureReceipt(response.status==='accepted'?'Trade received by Risk Desk':'Trade retained - Risk Desk review',response.warnings?.join(' / ')||response.receipt?.reason||'Original journal record preserved.',response.status==='accepted'?'success':'warning'),
  onImport:(imp,report)=>tell('dkBrokerStatus',report.status==='verified'?'Risk Desk reconciliation verified - '+report.matched+' matched, '+report.added+' added, '+report.duplicates+' duplicate executions skipped.':'Risk Desk review required - '+report.pending+' pending. Original export retained.'),
  onError:(r,e)=>showCaptureReceipt('Trade saved - Risk Desk not confirmed',e.message+' / retry the same record.','warning')

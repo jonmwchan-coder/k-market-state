@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## Pending V29.2.7 — coordinated risk projection
+
+Desk v3.59 risk action supports opt-in planningPreview, riskDateET and current ET freshness date. Market controller in trade-lab-risk-ui.js requests full owner/account-scoped projection, serializes/coalesces reads, refreshes on lifecycle and acknowledged mutations, polls only the visible 0DTE view and rechecks receipts on Desk revision changes. The existing bridge and Desk CAS/immutable execution protections remain authoritative; no schema migration. See PENDING_CHANGES.md for exact paired candidate and release gate.
+
 ## V29.2.6 — actual-fill confirmation UI
 
 `trade-lab-risk-view.js` is the shared actual-fill dialog for new, past and returned/corrected trades. Mobile confirmation calls the same validated form submission handler on completed swipe; success uses a local green row and one-second cancelable fade, not an assertion of remote acceptance. Desktop checkbox and submit retained. No bridge, accounting, data storage or backend changes; all prior receipt checks and recovery protections remain. PWA title/cache/asset references updated. [Release evidence](https://github.com/jonmwchan-coder/k-market-state/blob/v29-2-6-single-swipe/PENDING_CHANGES.md).

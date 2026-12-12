@@ -3,7 +3,9 @@
 function create(hooks){
  const B=root.DKRiskBridge,client=B.createClient(()=>root.DKTradeLabCloud.backupToken());
  let projection=null,known=null,scope='',request=0,lastAttempt=0,busy=false,error='',running=false,inOptions=false,started=false;
- const receipts=new Map(),importReceipts=new Map(),sending=new Set(),returning=new Set();
+ const receipts=new Map(),importReceipts=new Map(),sending=new Set(),returning=new Set(),mutationEpochs=new Map();
+ let receiptSweep=null,queuedSweep=null,riskFlight=null,queuedRisk=false,lastWake=-Infinity,wasFresh=false;
+ const markMutation=k=>mutationEpochs.set(k,(mutationEpochs.get(k)||0)+1);
  const owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
  const archived=r=>!!hooks.archived?.(r.id);
@@ -20,34 +22,82 @@ function create(hooks){
  };
  const pending=account=>hooks.records().some(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===account&&(sending.has(key(r))||returning.has(key(r))||!['accepted','returned','closed'].includes(status(r).status)))||(hooks.imports?.()||[]).some(i=>i.riskDeskExport&&i.accountLabel===account&&(sending.has(key(i))||importReceipts.get(key(i))?.status!=='verified'));
  const notify=()=>hooks.onChange?.();
- function invalidate(){projection=null;request++;busy=false;lastAttempt=0;notify();}
+ function invalidate(){projection=null;request++;lastAttempt=0;notify();}
+ const visible=()=>!root.document?.hidden&&(hooks.visible?.()??true);
+ const eligible=()=>hooks.enabled()&&hooks.instrument()==='0DTE'&&!!hooks.account();
+ const sameRisk=(a,b)=>!!a&&!!b&&B.canonicalEntry({...a,generatedAtMs:0})===B.canonicalEntry({...b,generatedAtMs:0});
  async function refresh(force=false){
-  if(!hooks.enabled()||hooks.instrument()!=='0DTE'||!hooks.account()){inOptions=false;return;}
+  if(!eligible()){inOptions=false;return;}
   if(!inOptions){inOptions=true;force=true;}
   const nextScope=scopeNow();
-  if(scope!==nextScope){scope=nextScope;projection=null;known=null;busy=false;error='';lastAttempt=0;request++;}
-  if(!authenticated()||!owner()){projection=null;error='Checking Cloud sign-in…';lastAttempt=0;notify();return;}
-  if(root.navigator?.onLine===false){projection=null;error='Offline — risk capacity unverified';notify();return;}
-  if(busy||!force&&Date.now()-lastAttempt<10000)return;
-  const id=++request,accountKey=hooks.account();busy=true;lastAttempt=Date.now();notify();
-  try{const r=await client.call('risk',{accountKey});if(id===request&&scopeNow()===nextScope){if(!B.isFreshRisk(r))throw Error('Invalid or expired risk response');projection=r;known=r;error='';}}
-  catch(e){if(id===request){projection=null;error=e.code==='NOT_LINKED'?'Link this Options account in Settings.':e.message;}}
-  finally{if(id===request){busy=false;notify();}}
+  if(scope!==nextScope){scope=nextScope;projection=null;known=null;error='';lastAttempt=0;request++;force=true;}
+  if(!authenticated()||!owner()){const changed=projection!==null||error!=='Checking Cloud sign-in…';projection=null;error='Checking Cloud sign-in…';lastAttempt=0;if(changed)notify();return;}
+  if(root.navigator?.onLine===false){const changed=projection!==null||error!=='Offline — risk capacity unverified';projection=null;error='Offline — risk capacity unverified';if(changed)notify();return;}
+  if(!force&&!visible())return;
+  if(riskFlight){if(riskFlight.id!==request||riskFlight.scope!==nextScope)queuedRisk=true;return riskFlight.promise;}
+  const cadence=error?15000:known?.planningPreview?12000:6000;
+  if(!force&&Date.now()-lastAttempt<cadence)return;
+  const id=++request,accountKey=hooks.account(),flight={id,scope:nextScope,promise:null};
+  riskFlight=flight;busy=true;lastAttempt=Date.now();
+  if(!B.isFreshRisk(current()))notify();
+  flight.promise=(async()=>{
+   let changed=false;
+   try{
+    const r=await client.call('risk',{accountKey,planningPreview:true});
+    if(id===request&&scopeNow()===nextScope&&eligible()&&authenticated()&&root.navigator?.onLine!==false){
+     if(!B.isFreshRisk(r))throw Error('Invalid or expired risk response');
+     const previous=known;
+     if(previous&&r.sourceRevision<previous.sourceRevision)throw Error('Older Desk risk revision received; refreshing');
+     changed=!!error||!B.isFreshRisk(projection)||!sameRisk(projection,r);
+     projection=r;known=r;error='';wasFresh=true;
+     if(previous&&previous.sourceRevision!==r.sourceRevision)void recheckReceipts(nextScope,r.sourceRevision);
+    }
+   }catch(e){if(id===request&&scopeNow()===nextScope){projection=null;const message=e.code==='NOT_LINKED'?'Link this Options account in Settings.':e.message;changed=error!==message||wasFresh;error=message;wasFresh=false;}}
+   finally{
+    if(riskFlight===flight){riskFlight=null;busy=false;if(changed||id!==request||!B.isFreshRisk(current()))notify();
+     const again=queuedRisk;queuedRisk=false;if(again&&eligible()&&authenticated()&&owner()&&root.navigator?.onLine!==false)await refresh(true);
+    }
+   }
+  })();
+  return flight.promise;
  }
  async function readReceipt(record){
   if(!hooks.enabled()||!isLinkedRecord(record)||!owner())throw Error('Linked account unavailable');
-  const k=key(record),savedOwner=owner();
+  const k=key(record),savedOwner=owner(),epoch=mutationEpochs.get(k)||0;
+  if(inFlight(record))throw Error('Trade mutation awaiting acknowledgement');
   const result=await client.call('receipt',{accountKey:record.riskDeskEntry.accountKey,recordId:record.id});
-  if(savedOwner!==owner())throw Error('Cloud account changed');
-  const value=result.receipt||{status:'pending',reason:'No receipt yet'};
-  if(!inFlight(record))receipts.set(k,value);notify();return value;
+  if(savedOwner!==owner()||epoch!==(mutationEpochs.get(k)||0)||inFlight(record))throw Error('Trade or cloud account changed while checking receipt');
+  const prior=receipts.get(k),value=result.receipt||{status:'pending',reason:'No receipt yet'};
+  if(!result.receipt&&['accepted','returned','closed'].includes(prior?.status))throw Error('Existing receipt unavailable; refresh required');
+  if(Number.isSafeInteger(prior?.ledgerRevision)&&Number.isSafeInteger(value.ledgerRevision)&&value.ledgerRevision<prior.ledgerRevision)throw Error('Older receipt revision received');
+  receipts.set(k,value);if(B.canonicalEntry(prior)!==B.canonicalEntry(value))notify();return value;
+ }
+ // A Desk-originated Undo or settings change increments its revision. Check
+ // recent active records immediately and independently of the 30s outbox
+ // scan. This path is read-only and never submits/restores any record.
+ async function recheckReceipts(expectedScope,revision){
+  queuedSweep={scope:expectedScope,revision};
+  if(receiptSweep)return receiptSweep;
+  receiptSweep=(async()=>{
+   while(queuedSweep){
+    const job=queuedSweep;queuedSweep=null;
+    if(job.scope!==scopeNow()||!authenticated()||root.navigator?.onLine===false)continue;
+    const selected=hooks.account(),today=B.etParts().day,list=hooks.records().filter(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===selected&&!archived(r)&&!inFlight(r)&&(r.calendarDate===today||!['closed','returned'].includes(status(r).status)))
+      .sort((a,b)=>String(b.calendarDate||'').localeCompare(String(a.calendarDate||''))||Number(b.recordedAt||0)-Number(a.recordedAt||0));
+    for(let i=0;i<list.length;i+=4){
+     if(job.scope!==scopeNow()||!authenticated()||root.navigator?.onLine===false||queuedSweep)break;
+     await Promise.allSettled(list.slice(i,i+4).filter(r=>!inFlight(r)).map(r=>readReceipt(r)));
+    }
+   }
+  })();
+  try{await receiptSweep;}finally{receiptSweep=null;}
  }
  async function submit(record,{quiet=false,force=false}={}){
   if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)||sending.has(key(record))||returning.has(key(record)))return;
   if(!force&&hooks.wasArchived?.(record.id))return;
   const k=key(record),savedOwner=owner();
   if(!force&&['accepted','review','returned','closed','conflict'].includes(status(record).status))return;
-  sending.add(k);receipts.set(k,{status:'pending'});invalidate();
+  markMutation(k);sending.add(k);receipts.set(k,{status:'pending'});invalidate();
   try{
    const source=B.resolveLinkedSource([record]),accountKey=source.entry.accountKey;
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
@@ -62,7 +112,7 @@ function create(hooks){
  async function resubmit(record,expected=null){
   const before=status(record);
   if(archived(record)||before.status!=='returned'||!before.returnId||expected&&expected.returnId!==before.returnId||sending.has(key(record))||returning.has(key(record)))return;
-  const k=key(record),savedOwner=owner();sending.add(k);receipts.set(k,{status:'pending'});invalidate();
+  const k=key(record),savedOwner=owner();markMutation(k);sending.add(k);receipts.set(k,{status:'pending'});invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner()||archived(record))throw Error('Cloud account or archive state changed');
@@ -79,7 +129,7 @@ function create(hooks){
   if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)!==fromArchive||!owner()||sending.has(key(record))||returning.has(key(record)))throw Error('Trade is not ready for return');
   const source=B.resolveLinkedSource([record]),k=key(record),savedOwner=owner();
   if(expected?.status!=='accepted'||expected.returnEligible!==true||!Number.isSafeInteger(expected.ledgerRevision)||(expected.entryRevisionId??null)!==source.revisionId)throw Error('Refresh the current provisional receipt before undo');
-  returning.add(k);invalidate();
+  markMutation(k);returning.add(k);invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner()||archived(record)!==fromArchive)throw Error('Cloud account or archive state changed');
@@ -95,7 +145,7 @@ function create(hooks){
   if(!hooks.enabled()||!isLinkedRecord(record)||!owner()||inFlight(record))throw Error('Trade is not ready for recovery');
   const source=B.resolveLinkedSource([record]),k=key(record),savedOwner=owner();
   if(expected?.status!=='review'||!expected.legacyReturnId||!Number.isSafeInteger(expected.ledgerRevision)||(expected.entryRevisionId??null)!==source.revisionId)throw Error('Refresh the exact incomplete undo before confirming');
-  returning.add(k);invalidate();
+  markMutation(k);returning.add(k);invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner())throw Error('Cloud account changed');
@@ -136,16 +186,17 @@ function create(hooks){
     }
     if(!archived(r)&&!hooks.wasArchived?.(r.id)&&status(r).status==='pending'&&!receipts.get(key(r))?.reason?.startsWith('Return not confirmed'))await submit(r,{quiet:true});
    }
-  }finally{running=false;notify();void refresh(true);}
+  }finally{running=false;notify();void refresh();}
  }
  function start(){
   if(!hooks.enabled()||started)return;started=true;
   root.addEventListener('dk:cloud-session',()=>{invalidate();known=null;error='';if(authenticated()){void refresh(true);void scan();}else{error='Sign in to Cloud sync';notify();}});
-  root.addEventListener('focus',()=>{void scan();void refresh(true);});
-  root.addEventListener('online',()=>{void scan();void refresh(true);});
+  const wake=()=>{if(root.document?.hidden)return;const at=Date.now();if(at-lastWake<500)return;lastWake=at;void refresh(true);void scan();};
+  root.addEventListener('focus',wake);
+  root.addEventListener('online',()=>{lastWake=-Infinity;wake();});
   root.addEventListener('offline',()=>{invalidate();error='Offline — risk capacity unverified';notify();});
-  root.document.addEventListener('visibilitychange',()=>{if(!root.document.hidden){void scan();void refresh(true);}});
-  setInterval(()=>{if(!root.document.hidden){void refresh();notify();}},1000);
+  root.document.addEventListener('visibilitychange',()=>{if(!root.document.hidden)wake();});
+  setInterval(()=>{if(visible()&&eligible()){const fresh=B.isFreshRisk(current());if(fresh!==wasFresh||fresh&&current()?.locked){wasFresh=fresh;notify();}void refresh();}},1000);
   setInterval(()=>{void scan();},30000);
   void scan();void refresh(true);
  }

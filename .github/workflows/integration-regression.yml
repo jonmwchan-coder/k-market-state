@@ -13,6 +13,8 @@ on:
       - "v29-2-5-execution-ux"
       - "v29-2-6-single-swipe"
       - "v29-2-6-1-confirmation-layout"
+      - "v29-2-6-risk-sync"
+      - "v29-2-7-coordinated-risk-refresh"
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,9 +57,9 @@ jobs:
           DESK_CANDIDATE: /tmp/desk-paired
         run: |
           git init "$DESK_CANDIDATE"
-          git -C "$DESK_CANDIDATE" fetch --depth=1 https://github.com/jonmwchan-coder/Swing-Risk-Desk.git bd839057b55ad91136b1b90cd9c7195d9103d480
+          git -C "$DESK_CANDIDATE" fetch --depth=1 https://github.com/jonmwchan-coder/Swing-Risk-Desk.git 531a7a93ac433a8c58ae315ff82d0a9c792181c2
           git -C "$DESK_CANDIDATE" checkout --detach FETCH_HEAD
-          test "$(git -C "$DESK_CANDIDATE" rev-parse HEAD)" = "bd839057b55ad91136b1b90cd9c7195d9103d480"
+          test "$(git -C "$DESK_CANDIDATE" rev-parse HEAD)" = "531a7a93ac433a8c58ae315ff82d0a9c792181c2"
           node --test tests/paired-release.test.mjs
 
       - name: Actual Chromium smoke (no production network or credentials)
