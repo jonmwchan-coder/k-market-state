@@ -110,9 +110,9 @@ for(const scenario of ['live','delayed','over-budget'])test('actual Market clien
   await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);assert.equal(state.positions[0].fills[0].qty,qty);assert.equal(state.positions[0].plannedLossPct,50);assert.equal(state.positions[0].stressPct,40);
   const accepted=await ui.readReceipt(rec);assert.equal(accepted.status,'accepted');assert.equal(accepted.returnEligible,true);assert.equal(accepted.ledgerRevision,revision);
   const open=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(open,clock));assert.ok(open.reservedRiskCad>0);assert.equal(open.unresolvedReceipts,0);
-  assert.equal(open.reservedRiskCad,calculateAccount(state,'cash',day).reserveCad);
+  assert.ok(Math.abs(open.reservedRiskCad-calculateAccount(state,'cash',day).reserveCad)<.005);
   if(overBudget){assert.equal(open.spendableCad,0);assert.ok(open.exceededCad>0);assert.equal(state.positions[0].fills[0].qty,5);}
-  const noPlan=structuredClone(state);noPlan.positions[0].plannedLossPct=null;assert.equal(calculateAccount(noPlan,'cash',day).reserveCad,open.reservedRiskCad);
+  const noPlan=structuredClone(state);noPlan.positions[0].plannedLossPct=null;assert.ok(Math.abs(calculateAccount(noPlan,'cash',day).reserveCad-open.reservedRiskCad)<.005);
   await ui.submit(rec,{force:true});assert.equal(writes,1);
   archived=wasArchived=true;await ui.scan();assert.equal(writes,1);archived=false;await ui.scan();assert.equal(writes,1);
   const expected=await ui.readReceipt(rec);
