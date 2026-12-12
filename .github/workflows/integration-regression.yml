@@ -9,6 +9,7 @@ on:
       - "v29-2-2-plan-risk-clarity"
       - "v29-2-3-max-loss-memory"
       - "v29-2-4-advisory-desk-quantity"
+      - "v29-2-5-auto-quantity-recalc"
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,6 +42,7 @@ jobs:
           if(fresh.length){console.log(b);process.exit(1);}
           JS
           node --test tests/linked-return-v292.test.cjs
+          node --check trade-lab-plan.js
           node --check trade-lab.js
           node --check trade-lab-risk-ui.js
           node --check trade-lab-risk-view.js
