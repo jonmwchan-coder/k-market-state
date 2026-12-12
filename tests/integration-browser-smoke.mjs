@@ -23,11 +23,12 @@ try{
  const until=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await wait(150);}throw Error('DOM readiness check timed out: '+expression);};
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.0")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.1")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
   const x=await evaluate('(()=>{const f=document.getElementById("dkForm"),s=f.elements.namedItem("instrument");s.value="0DTE";s.dispatchEvent(new Event("change",{bubbles:true}));const a=document.getElementById("dkCaptureAccount");return {value:a.value,options:[...a.options].map(o=>({value:o.value,disabled:o.disabled}))}})()');
+  assert.equal(await evaluate('document.querySelector(\'[data-field=direction] button[aria-label=Call]\') !== null && document.querySelector(\'[data-field=direction] button[aria-label=Put]\') !== null'),true);
   assert.equal(x.value,'IBKR 0DTE');assert.ok(x.options.some(o=>o.value!==x.value&&o.disabled),'incompatible accounts disabled');
   await evaluate('(()=>{const s=document.getElementById("dkForm").elements.namedItem("instrument");s.value="Futures";s.dispatchEvent(new Event("change",{bubbles:true}));})()');
   assert.notEqual(await evaluate('document.getElementById("dkCaptureAccount").value'),'IBKR 0DTE');
