@@ -29,7 +29,7 @@ function plannedRiskPercent(lossUsd,price,qty){
  const raw=String(lossUsd??'').trim();
  if(!raw)return null;
  const loss=Number(raw),p=Number(price),q=Number(qty);
- if(!/^\d+(?:\.\d{1,2})?$/.test(raw)||!num(loss,0.01,999999.99))throw Error('Enter a valid positive Max Loss USD or clear it.');
+ if(!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw)||raw.split('.')[0].length>6||!num(loss,0.01,999999.99))throw Error('Enter a valid positive Max Loss USD or clear it.');
  if(!num(p,.0001,100000)||!num(q,1,99999,true))throw Error('Confirm actual premium and whole contract quantity to calculate planned risk.');
  return Math.min(100,Math.round(loss/(p*q*100)*100*1e8)/1e8);
 }

@@ -42,3 +42,7 @@ const edited=B.makeCorrectedEntry(src,{...actual,price:'1.00',qty:'2',stressPct:
 assert.equal(edited.entry.plannedLossPct,25);assert.equal(edited.entry.stressPct,75);assert.equal(edited.entry.date,old.entry.date);assert.deepEqual(plan50,old);
 assert.equal(B.makeCorrectedEntry(src,{...actual,price:'1.00',qty:'1',stressPct:75,lotto:false},now).entry.plannedLossPct,50);
 assert.equal(B.makeCorrectedEntry(src,{...actual,price:'1.00',qty:'1',stressPct:75,lotto:false},now,{...fields,maxLossUsd:''}).entry.plannedLossPct,null);
+
+assert.equal(B.plannedRiskPercent('.50','1.00','1'),.5);
+assert.equal(B.plannedRiskPercent('50.','1.00','1'),50);
+assert.throws(()=>B.plannedRiskPercent('50.001','1.00','1'));
