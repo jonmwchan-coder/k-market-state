@@ -1,5 +1,13 @@
 # Market State — permanent development rules
 
+## Pending entry UX polish — December 12, 2026
+
+**IMPLEMENTED; HOLD (QA pending).** Branch `v29-2-10-entry-polish` starts from pending linked-archive candidate `d5d4c11e83a1a22d493cc2ac6c4a54ecb92766cc` (live V29.2.8 `c17aa91deb4244344c10024e7095573aeb2c6ad2`). Preserve archive simplification; verify latest other-chat branch/main before integrating. Pending release version to be assigned against actual live version when authorized; no manual preview.
+
+- QQQ underlying chart price wheels use five integer digits and NQ quarter-tick wheel; SPX stays four. The actual option strike/premium and ticker-specific memory, confluence and risk formulas remain unchanged. Existing values retain full precision.
+- Stress Loss % and Planned stress loss USD are prominent neutral-grey read-only results. Actual-fill confirmation places normal-weight Planned Loss above bold Stress Loss with live USD stress amount from actual premium × quantity × stress percentage (100 multiplier cancels percent divisor, before fees); invalid fills show no USD estimate. Lotto, sizing, legacy planned loss and receipt safeguards unchanged.
+- Normal A–Z preset is next count of active executed journal records on the selected ET capture date, not highest stored label. Archive/restore updates immediately; two restored records advance two letters. Missed/unfilled/cancelled and broker-only executions do not count. Preserve manual selection, historical edits, existing trade IDs, labels, frozen plan snapshots, reconciliation and collision warning; explicit cloning retains separate collision-safe allocation. More than 25 active executed records falls back to Unknown. No production storage, backend, ledger or records changed.
+
 ## Pending V29.2.9 — linked provisional archive
 
 User explicitly removed the option to archive an active Desk-linked provisional entry while preserving its reservation. Offer only Archive & undo Desk submission and Cancel; require acknowledgement before journal archive. Already-returned receipts may archive the journal with no second risk release. Unknown/protected/closed receipts fail closed; do not weaken execution protection. The separate historical broker-verified journal visibility archive remains unchanged, as does archived erroneous-entry recovery. This supersedes prior dual-choice guidance for the provisional linked dialog only.

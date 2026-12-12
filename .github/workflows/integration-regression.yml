@@ -17,6 +17,7 @@ on:
       - "v29-2-7-coordinated-risk-refresh"
       - "v29-2-8-planned-stop-multiple"
       - "v29-2-9-linked-archive"
+      - "v29-2-10-entry-polish"
   workflow_dispatch:
 permissions:
   contents: read
