@@ -1,8 +1,12 @@
 # Market State — permanent development rules
 
+## Deployment quota preference — December 12, 2026
+
+Do not manually create Vercel preview deployments for pending work; the user wants to conserve deployment quota. Use GitHub Actions and local/synthetic browser tests instead. Do not create a preview unless explicitly requested; production deployment still requires explicit authorization. If Git integration creates automatic previews, report that limitation and do not create additional ones.
+
 ## Pending V29.2.6 rule — actual-fill confirmation
 
-Supersedes the two-step mobile confirmation in V29.2.5 once released. A deliberate complete swipe is itself the submission action; no second tap. Full dark fill and a single green check on the right with centered confirmation text remain briefly before dismissal. Errors reset without success; no gesture cancellation, closing or outside tap may submit. Desktop retains required checkbox and submit. Preserve all execution validation, idempotency, owner/account and receipt protections; local confirmation is not proof of remote Desk acceptance.
+Supersedes the two-step mobile confirmation in V29.2.5 once released. A deliberate complete swipe is itself the submission action; no second tap. The entire success row turns green, the thumb disappears, and one checkmark sits immediately to the right of the centered text “Actual Execution confirmed”. Fade and close in one second total (reduced motion: hold then close); X/outside/Escape closes immediately even during success. Old timers must not affect reopened dialogs. Errors reset without success; no gesture cancellation, closing or outside tap may submit. Desktop retains required checkbox and submit. Preserve all execution validation, idempotency, owner/account and receipt protections; local confirmation is not proof of remote Desk acceptance.
 
 ## Verified coordinated production release — December 12, 2026
 

@@ -54,8 +54,8 @@ try{
    const cloud=window.DKTradeLabCloud,oldSync=cloud.syncRiskDeskRecord,oldReady=cloud.riskSessionReady;
    const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
    const swipe=(form,kind='full')=>{const thumb=form.querySelector('[data-swipe-thumb]'),track=thumb.parentElement,fill=track.querySelector('[data-swipe-fill]'),x=thumb.getBoundingClientRect().left+10,send=(type,dx)=>thumb.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:9,pointerType:'touch',isPrimary:true,button:0,clientX:x+dx}));send('pointerdown',0);send('pointermove',track.clientWidth/3);if(parseFloat(fill.style.width)<=0)throw Error('Missing purple progress');if(kind==='short')send('pointerup',5);else{send('pointermove',track.clientWidth);send(kind==='cancel'?'pointercancel':kind==='lost'?'lostpointercapture':'pointerup',track.clientWidth);}return {thumb,track,fill};};
-   const confirmControl=form=>{const thumb=form.querySelector('[data-swipe-thumb]');if(!thumb){form.elements.namedItem('confirmed').checked=true;form.querySelector('button[type=submit]').click();return;}const track=thumb.parentElement;if(form.querySelector('button[type=submit]')||track.querySelector('[data-swipe-label]').textContent!=='Slide to Send to Swing Desk'||Math.abs(track.getBoundingClientRect().width-track.parentElement.getBoundingClientRect().width)>1)throw Error('Mobile requires one full-width swipe, not a submit button');for(const kind of ['short','cancel','lost']){const {fill}=swipe(form,kind);if(form.elements.namedItem('confirmed').checked||track.dataset.swipeComplete||fill.style.width!=='0px'||thumb.style.transform!=='translateX(0px)')throw Error(kind+' swipe must not confirm');}const {fill}=swipe(form);if(!form.elements.namedItem('confirmed').checked||track.dataset.swipeComplete!=='true'||fill.style.width!=='100%'||thumb.style.transform==='translateX(0px)'||thumb.style.background!=='rgb(22, 163, 74)'||thumb.textContent!=='✓'||track.querySelector('[data-swipe-label]').textContent!=='Actual Execution confirmed'||!thumb.disabled)throw Error('Completed swipe must submit and retain filled green-check state');thumb.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));form.requestSubmit();};
-   const settled=()=>new Promise(resolve=>setTimeout(resolve,750));
+   const confirmControl=form=>{const thumb=form.querySelector('[data-swipe-thumb]');if(!thumb){form.elements.namedItem('confirmed').checked=true;form.querySelector('button[type=submit]').click();return;}const track=thumb.parentElement;if(form.querySelector('button[type=submit]')||track.querySelector('[data-swipe-label]').textContent!=='Slide to Send to Swing Desk'||Math.abs(track.getBoundingClientRect().width-track.parentElement.getBoundingClientRect().width)>1)throw Error('Mobile requires one full-width swipe, not a submit button');for(const kind of ['short','cancel','lost']){const {fill}=swipe(form,kind);if(form.elements.namedItem('confirmed').checked||track.dataset.swipeComplete||fill.style.width!=='0px'||thumb.style.transform!=='translateX(0px)')throw Error(kind+' swipe must not confirm');}const {fill}=swipe(form);if(!form.elements.namedItem('confirmed').checked||track.dataset.swipeComplete!=='true'||fill.style.width!=='100%'||fill.style.background!=='rgb(21, 128, 61)'||track.style.background!=='rgb(21, 128, 61)'||!thumb.hidden||getComputedStyle(thumb).display!=='none'||track.querySelector('[data-swipe-label]').textContent!=='Actual Execution confirmed✓'||track.querySelector('[data-swipe-label] [data-swipe-success-check]')?.textContent!=='✓'||track.querySelectorAll('[data-swipe-success-check]').length!==1||!thumb.disabled)throw Error('Completed swipe must submit once and display one centered green success row with adjacent check');thumb.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));form.requestSubmit();};
+   const settled=()=>new Promise(resolve=>setTimeout(resolve,1150));
    try{
     window.DKRiskBridge={...original,createClient:()=>({call:async(action)=>{if(action==='receipt')return {receipt:receipt()};if(action==='risk')return risk();if(action==='return'){returned++;return {receipt:{...receipt(),status:'returned',returnId:'return-fixture',ledgerRevision:10,returnEligible:false}};}if(action==='correct'){corrected++;return {status:'accepted',receipt:{...receipt(),status:'accepted',entryRevisionId:amendment.id}};}throw Error('unexpected call '+action);}})};
     cloud.syncRiskDeskRecord=async()=>{};cloud.riskSessionReady=()=>true;
@@ -97,7 +97,14 @@ try{
     v.confirm(fields,a=>{confirmCount++;confirmValue=a;return true;});
     const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');
     const defaults=document.activeElement===f.querySelector('h2')&&!!f.querySelector('[data-swipe-confirm]')===window.DKTradePlan.isMobileDevice()&&f.elements.namedItem('strike').value==='7050.25'&&f.elements.namedItem('qty').value==='2'&&f.elements.namedItem('price').value==='1.4'&&!f.elements.namedItem('lotto')&&rect.width<=innerWidth;
-    f.requestSubmit();const blocked=!confirmValue&&dialog.open;confirmControl(f);await settled();
+    f.requestSubmit();const blocked=!confirmValue&&dialog.open;confirmControl(f);
+    if(f.querySelector('[data-swipe-thumb]')){
+     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+     if(!dialog.open||!reduced&&!dialog.getAnimations().some(a=>a.effect?.getTiming().duration===1000))throw Error('Missing one-second success fade');
+     await new Promise(resolve=>setTimeout(resolve,350));if(!dialog.open)throw Error('Success closed too early');
+     if(!reduced){await new Promise(resolve=>setTimeout(resolve,500));if(!dialog.open||Number(getComputedStyle(dialog).opacity)>=.99)throw Error('Dialog did not fade');}
+    }
+    await settled();
     const confirmed=confirmCount===1&&confirmValue?.confirmed===true&&confirmValue?.lotto===false&&!dialog.open;
     let failedAttempts=0;v.confirm(fields,()=>{failedAttempts++;throw Error('fixture rejected');});
     const ff=dialog.querySelector('form'),mobile=!!ff.querySelector('[data-swipe-thumb]'),ticker=ff.elements.namedItem('ticker'),originalTicker=ticker.value;
@@ -111,6 +118,19 @@ try{
     for(const type of ['pointerdown','pointerup'])dialog.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,isPrimary:true,clientX:-1,clientY:-1}));
     dialog.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,clientX:-1,clientY:-1}));await tick();
     if(dialog.open||failedAttempts!==1)throw Error('Backdrop dismissal submitted or did not close');
+    if(mobile){
+     let quickCount=0;
+     for(const dismiss of ['x','backdrop']){
+      v.confirm(fields,()=>{quickCount++;return true;});const current=dialog.querySelector('form');swipe(current);
+      if(!dialog.open)throw Error('Success closed before manual dismissal');
+      if(dismiss==='x')dialog.querySelector('[data-confirm-close]').click();
+      else{for(const type of ['pointerdown','pointerup'])dialog.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,isPrimary:true,clientX:-1,clientY:-1}));dialog.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,clientX:-1,clientY:-1}));}
+      if(dialog.open)throw Error('Success '+dismiss+' did not dismiss immediately');await tick();
+     }
+     v.confirm(fields,()=>{quickCount++;return true;});await settled();
+     if(!dialog.open||quickCount!==2||Number(getComputedStyle(dialog).opacity)!==1)throw Error('Prior success timer or fade affected reopened confirmation');
+     dialog.querySelector('[data-confirm-close]').click();await tick();
+    }
     await v.archiveRecord(record);
     let d=document.getElementById('dkRiskArchiveDialog');const buttons=()=>[...d.querySelectorAll('button')];
     const eligible=!buttons()[1].disabled;
@@ -195,7 +215,7 @@ try{
    const d=document.getElementById('dkActualFillDialog'),actual=d.querySelector('form');
    const defaults=actual.elements.namedItem('time').value===time.slice(11)&&actual.elements.namedItem('time').readOnly&&d.textContent.includes(time.slice(0,10))&&actual.elements.namedItem('qty').value==='7';
    const slideThumb=actual.querySelector('[data-swipe-thumb]');if(slideThumb)slideThumb.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));else{actual.elements.namedItem('confirmed').checked=true;actual.querySelector('button[type=submit]').click();}
-   await new Promise(r=>setTimeout(r,750));
+   await new Promise(r=>setTimeout(r,1150));
    const saved=H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1'));
    const records=saved.records.filter(x=>x.riskDeskEntry?.entry?.strike===7875.8);
    const record=records[0],e=record?.riskDeskEntry?.entry;
