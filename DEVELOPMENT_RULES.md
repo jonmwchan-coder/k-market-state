@@ -1,5 +1,17 @@
 # Market State — permanent development rules
 
+## Current continuity and authorized release — December 12, 2026
+
+The authoritative current status is the top checkpoint in PENDING_CHANGES.md and verified releases in CHANGELOG.md. Current live pair: Market State **V29.1** / Desk **v3.54**; pending pair: **V29.2** / **v3.55**. Both final candidate previews are READY; production release is still pending at this checkpoint. The user's resumed instruction explicitly authorizes completing preparation and deploying this coordinated scope; do not repeatedly ask for approval already supplied.
+
+Read docs from current `main` plus the active integrated release branch; old instructions to use only the initialization docs branch are superseded. Preserve all approved cross-chat changes, current HEAD checks and the four permanent docs in GitHub. The older phase/status labels below do not override newer verified deployment evidence. Automatic Git previews are intentionally disabled except `main`; preserve the preference against repeated intermediate previews. A final preview is not production.
+
+No broader authorization is implied: future ordinary fixes still default to implement, test, commit and hold. No new repository/app/database, private-data publication, destructive reset, real production test trade, force-push or weakened approval/safety control is authorized. Retain immutable broker evidence, independent account risk, notes, local drafts, storage/sync/auth and existing approved UI.
+
+The coordinated release must verify fresh independent backups plus available local-only data, previous deployment/Edge/SQL recovery assets, complete backend dependency closure and both live frontends. Disable the bridge during the upgrade, recheck exact production aliases and backend contents, then reactivate only after compatibility/mapping checks. Roll back code first; never rewind newer trading data or clear browser storage. Report scoped evidence and remaining physical-device limitations honestly. Exact pins and sequence are maintained in PENDING_CHANGES.md.
+
+## Established requirements — retained; older status/branch references superseded above
+
 Effective baseline 2026-12-11. User's project instructions and explicit latest requests govern; source/code and evidence establish actual behavior. This is a permanent development handoff, not authorization to modify functionality. Project is public: never write personal trade data, emails, access tokens, secret values or unrelated personal context here.
 
 ## Project identity and continuity

@@ -1,5 +1,17 @@
 # Market State — production release history
 
+## Current verified production — V29.1
+
+Verified December 12, 2026 (America/Toronto): https://k-market-state.vercel.app returns HTTP 200 with title **Market State — V29.1**; its alias points to READY production deployment `dpl_D7MP92GxmzKLeLnAb1bayGwidoEq`, Git `985ef3dbec50e8a970809933c035c2cc046d0b0a` on `main` (merged PR #21). This supersedes the V27.9 initialization status below.
+
+V29.1 includes linked execution corrections and compact 0DTE Order Entry. Market State retains its source trade/journal identity and appends amendments; Desk owns provisional execution corrections and risk. Earlier V28.x/V29 integration and Order Entry work incorporated in this production ancestry is not still pending merely because an old checkpoint says so.
+
+**Pending, not deployed at this checkpoint:** V29.2 on `v29-2-safe-return-ui`, candidate `e82b109603838f305e19b13d119d108082d3c115`; final preview `dpl_FaPSzQ2xPBdV7YjRyPd1mkK2mfhV` is READY and returns V29.2. Coordinated partner: Desk v3.55. See PENDING_CHANGES.md for fresh backup/QA and release progress. A successful preview is not a production release.
+
+Vercel target: team `team_pQb5TK6PkjZb7A0kIstp4xHQ`, project `prj_R6RXot1LrvTZwkNeoVXOyhbxWtOY` (including `bx`). Previous production remains the rollback pin until completion is recorded.
+
+## Historical production audit and earlier candidate notes
+
 Baseline audit: 2026-12-11 (America/Toronto). Canonical repo: jonmwchan-coder/k-market-state. Production branch: main. Production URL: https://k-market-state.vercel.app.
 
 ## Current production (verified)
