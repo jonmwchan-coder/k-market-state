@@ -153,7 +153,7 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  q('[data-wheel-clear]').addEventListener('click',()=>save(true,true));
  keyboard.addEventListener('click',()=>{if(!session)return;clearError();if(!session.typed){manual.value=!session.dirty&&session.original?seedValue(session.original):(value()||'');setMode(true);manual.focus();manual.select();}else{const v=typedValue();if(v===null)return;setMode(false);build(v||0);}});
  manual.addEventListener('input',()=>{if(session)changed();});manual.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save(true);}});
- dialog.addEventListener('cancel',e=>{e.preventDefault();save(false);});
+ dialog.addEventListener('cancel',e=>{e.preventDefault();save(session?.name==='maxLossUsd');});
  // A cancelled pointer still leaves the selected digits intact. The dialog
  // uses the same change/autosave path as a normal typed edit on dismissal.
  function refresh(){for(const name of names){const enabled=enabledFor(name),input=field(name);input.readOnly=enabled;input.inputMode=enabled?'none':'decimal';if(enabled){input.dataset.priceWheel='true';input.setAttribute('aria-haspopup','dialog');}else{delete input.dataset.priceWheel;input.removeAttribute('aria-haspopup');}}}
