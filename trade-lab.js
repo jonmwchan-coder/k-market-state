@@ -502,7 +502,7 @@ const accountRiskStatus=el('div',undefined,'dk-wide dk-record');accountRiskStatu
  }
 if(window.DKRiskBridgeView)riskUI=window.DKRiskBridgeView.mount({
  enabled:()=>!ACCOUNT_PREVIEW_ONLY,owner:()=>localStorage.getItem('dk-trade-lab-owner-v1'),records:()=>store.records,imports:()=>store.brokerImports||[],
- archived:id=>C.isRemoved(id,store.visibility),wasArchived:id=>(store.visibility||[]).some(e=>e.recordId===id&&e.removed===true),archive:id=>changeRemoved(id,true),currentDetails:r=>currentDetails(r),detailConflict:r=>detailHeads(r).length>1,
+ archived:id=>C.isRemoved(id,store.visibility),wasArchived:id=>(store.visibility||[]).some(e=>e.recordId===id&&e.removed===true),archive:id=>changeRemoved(id,true),currentDetails:r=>currentDetails(r),detailConflict:r=>detailHeads(r).length>1,executionProtected:r=>brokerArchiveProtection(r),
  newRevisionId:()=>uid(),saveCorrection:(id,note)=>{
   const r=store.records.find(x=>x.id===id);
   if(!r||C.isRemoved(id,store.visibility)||window.DKRiskBridge.resolveLinkedSource([r]).revisionId!==note.parentRevisionId)throw Error('Trade changed on this device; reopen the current record.');
@@ -953,7 +953,12 @@ function finishSavedCapture(r,receipt){
 }
 function finishSavedJournalRevision(r,rev,savedAt=rev.at){
  const fields=rev.fields||r.fields||{},tradeLabel=fields.label||r.fields?.label||'Unknown';
- return finishSavedCapture(r,{title:'Changes saved to Trade '+tradeLabel,savedAt,mark:'Changes saved',detail:[r.calendarDate,fields.direction,C.accountLabel(fields.account||''),rangeSaveNote(fields),'Saved on this device','Original history retained'].filter(Boolean).join(' · ')});
+ const ok=finishSavedCapture(r,{title:'Changes saved to Trade '+tradeLabel,savedAt,mark:'Changes saved',detail:[r.calendarDate,fields.direction,C.accountLabel(fields.account||''),rangeSaveNote(fields),'Saved on this device','Original history retained'].filter(Boolean).join(' · ')});
+ if(ok&&r.riskDeskEntry&&riskUI&&!ACCOUNT_PREVIEW_ONLY){
+  const savedDraft=draft;
+  void riskUI.promptReturnedAfterSave(r.id,()=>draft===savedDraft&&lastSavedJournalEdit?.recordId===r.id&&lastSavedJournalEdit.at===savedAt&&latestDetails(store.records.find(x=>x.id===r.id)||r)?.id===rev.id);
+ }
+ return ok;
 }
 function editJournalDetails(id,revisionId){
  if(draft.cloneSession)return tell('dkJStatus','Confirm or cancel the active clone first.');

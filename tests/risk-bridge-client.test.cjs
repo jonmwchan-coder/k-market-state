@@ -28,3 +28,17 @@ assert.equal(B.confirmationDefaults({...example,plannedTradeQuantity:capped.quan
 
 const past=B.makeConfirmedEntry({recordId:'delayed-prior-day',accountKey:fields.account,fields,actual:{...actual,time:'14:55:00'},now:clockForPast(),sessionDate:'2026-12-10'});function clockForPast(){return now;}
 assert.equal(past.entry.date,'2026-12-10');assert.equal(past.entry.expiry,'2026-12-10');assert.equal(past.entry.time,'14:55:00');
+
+assert.equal(B.plannedRiskPercent('50','1.00','1'),50);
+assert.equal(B.plannedRiskPercent('50','1.00','2'),25);
+assert.equal(B.plannedRiskPercent('150','1.00','1'),100);
+assert.equal(B.plannedRiskPercent('','1.00','1'),null);
+assert.throws(()=>B.plannedRiskPercent('-50','1.00','1'));
+assert.throws(()=>B.plannedRiskPercent('50','1.00','0'));
+const plan50=B.makeConfirmedEntry({recordId:'plan50',accountKey:fields.account,fields:{...fields,maxLossUsd:'50',stressedStopPct:'75'},actual:{...actual,price:'1.00',qty:'1'},now});
+assert.equal(plan50.entry.plannedLossPct,50);assert.equal(plan50.entry.stressPct,75);
+const old=structuredClone(plan50),src={entry:plan50,revisionId:null};
+const edited=B.makeCorrectedEntry(src,{...actual,price:'1.00',qty:'2',stressPct:75,lotto:false},now,{...fields,maxLossUsd:'50'});
+assert.equal(edited.entry.plannedLossPct,25);assert.equal(edited.entry.stressPct,75);assert.equal(edited.entry.date,old.entry.date);assert.deepEqual(plan50,old);
+assert.equal(B.makeCorrectedEntry(src,{...actual,price:'1.00',qty:'1',stressPct:75,lotto:false},now).entry.plannedLossPct,50);
+assert.equal(B.makeCorrectedEntry(src,{...actual,price:'1.00',qty:'1',stressPct:75,lotto:false},now,{...fields,maxLossUsd:''}).entry.plannedLossPct,null);
