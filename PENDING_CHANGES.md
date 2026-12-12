@@ -1,5 +1,8 @@
 # Market State — pending changes and permanent handoff
 
+## V29.2.1 — Journal archive and tablet Replay
+Direct Archive in historical Journal Notes. Entry/exit dedicated row; Replay, Edit, Archive below. Broker-linked journal-only archive uses a new three-second non-resetting confirmation; original execution, source imports, notes and Desk risk remain intact. Raw broker-only executions remain available as execution history. Shared protection also applies in Order Entry. Replay containers explicitly fit available viewport, and each chart measures its host on resize/rotation/tab restoration; no automatic session fit or price zoom reset. Physical iPad verification still required. Included in authorized cumulative release.
+
 ## V29.2.1 combined retrospective entry and archived undo
 Past-entry date/time, five retrospective Market State selectors, optional exit, and clear time live in one popup. Default from current live state, persist on Done/backdrop/Escape; never alter live state or timer. Preserve historical provenance; no No Trade selector. Keep existing actual execution/receipt protection; archived journal may explicitly undo an eligible test/erroneous provisional Desk entry without restoring journal, never automatically release real risk. Archived G may require legacy confirmation first. Release authorized Dec 12, 2026; verify paired CI and SQL before production.
 

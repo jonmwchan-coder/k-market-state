@@ -20,6 +20,7 @@ try{
  const send=(method,params={})=>new Promise((ok,bad)=>{const id=++seq;jobs.set(id,{ok,bad});ws.send(JSON.stringify({id,method,params}));});
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Network.setBlockedURLs',{urls:['https://*','http://*.com/*','http://*.co/*']});
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`if(location.hostname==='127.0.0.1'&&!localStorage.getItem('dk-journal-archive-fixtures')){const at=Date.parse('2026-12-10T15:30:00Z'),base={calendarDate:'2026-12-10',status:'live',recordedAt:at,fields:{instrument:'Futures',direction:'Long',account:'Topstep',label:'A'},notes:[]};const manual={...base,id:'archive-manual-fixture'};const broker={...base,id:'archive-broker-fixture',fields:{...base.fields,label:'B'},brokerMatch:{sourceIds:['fixture-source'],trade:{id:'fixture-broker',broker:'Topstep',account:'Topstep',direction:'Long',instrument:'Futures',contract:'NQ',entryAt:at,exitAt:at+60000,quantity:1,entryPrice:20000,exitPrice:20010,net:200,currency:'USD',status:'closed'}}};localStorage.setItem('dk-trade-lab-v1',JSON.stringify({schema:'dk-trade-lab-v1',records:[manual,broker],states:[],levels:[],visibility:[]}));localStorage.setItem('dk-journal-archive-fixtures','1');}`});
  await send('Page.navigate',{url:'http://127.0.0.1:8765/'});
  const until=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await wait(150);}throw Error('DOM readiness check timed out: '+expression);};
  await until('window.__marketStateLayoutReady === true');
@@ -87,6 +88,38 @@ try{
   assert.equal(await evaluate('document.querySelector(\'[data-state-field="htf"][data-state-value="Bullish"]\').getAttribute("aria-pressed")==="true"'),true);
   await evaluate('document.getElementById("dkPastClearEntry").click()');
   await until('!document.getElementById("dkPastTimeDialog").open');
+ }
+ // Direct previous-day journal archive with separate time row and a full
+ // three-second monotonic broker confirmation (including cancellation).
+ await evaluate(`(()=>{document.querySelector('[data-dk-tab="dailyJournal"]').click();const d=document.getElementById('dkJournalDay');d.value='2026-12-10';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ const openArchive=async id=>{
+  const opened=await evaluate(`(()=>{for(const b of document.querySelectorAll('#dkJournalTradeRows button')){if(b.textContent.trim()!=='Notes'&& !b.textContent.includes('Notes'))continue;b.click();const d=document.getElementById('dkJournalTradeDialog');if(d.querySelector('[data-journal-archive="'+${JSON.stringify(id)}+'"]'))return true;d.close();}return false;})()`);
+  assert.equal(opened,true,'previous-day journal trade available: '+id);
+ };
+ await openArchive('archive-manual-fixture');
+ assert.deepEqual(await evaluate(`[...document.querySelectorAll('#dkJournalTradeDialog .dk-journal-popup-actions button')].map(b=>b.textContent)`),['Open in Replay →','Edit trade details','Archive']);
+ assert.equal(await evaluate(`document.querySelectorAll('#dkJournalTradeDialog .dk-journal-time-row .dk-journal-time-cell').length`),2);
+ await evaluate(`(()=>{const old=window.confirm;window.confirm=()=>true;document.querySelector('[data-journal-archive="archive-manual-fixture"]').click();window.confirm=old;})()`);
+ await until('!document.getElementById("dkJournalTradeDialog").open');
+ await openArchive('archive-broker-fixture');
+ await evaluate(`document.querySelector('[data-journal-archive="archive-broker-fixture"]').click()`);
+ assert.equal(await evaluate('document.getElementById("dkBrokerArchiveYes").disabled'),true);
+ await evaluate('document.getElementById("dkBrokerArchiveYes").onclick()');
+ assert.equal(await evaluate('document.getElementById("dkBrokerArchiveConfirm").open'),true);
+ await evaluate(`[...document.querySelectorAll('#dkBrokerArchiveConfirm button')].find(b=>b.textContent==='Cancel').click()`);
+ await until('!document.getElementById("dkBrokerArchiveConfirm")');
+ await evaluate(`document.querySelector('[data-journal-archive="archive-broker-fixture"]').click()`);
+ await wait(2100);assert.equal(await evaluate('document.getElementById("dkBrokerArchiveYes").disabled'),true);
+ await until('!document.getElementById("dkBrokerArchiveYes").disabled');
+ await evaluate('document.getElementById("dkBrokerArchiveYes").click()');
+ await until('!document.getElementById("dkBrokerArchiveConfirm")&&!document.getElementById("dkJournalTradeDialog").open');
+ assert.equal(await evaluate(`document.querySelector('[data-dk-tab="dailyJournal"]').getAttribute('aria-selected')==='true'&&document.getElementById('dkJournalDay').value==='2026-12-10'`),true);
+ // Tablet grid/host sizing uses real browser layout with oversized chart child.
+ await evaluate(`(()=>{document.querySelector('[data-dk-tab="replay"]').click();const c=document.getElementById('dkChart');c.replaceChildren();for(const slot of ['main','spx','context']){const p=document.createElement('section');p.className='dk-replay-pane';p.dataset.slot=slot;const host=document.createElement('div');host.className='dk-chart-host';const canvas=document.createElement('canvas');canvas.width=1800;canvas.style.width='1800px';host.append(canvas);p.append(host);c.append(p);}})()`);
+ for(const [width,height] of [[834,1194],[1194,834],[768,1024],[390,844]]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:true});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});await wait(120);
+  const bounds=await evaluate(`(()=>{const root=document.getElementById('dkChart'),r=root.getBoundingClientRect(),hosts=[...root.querySelectorAll('.dk-chart-host')];return {count:hosts.length,within:r.left>=-1&&r.right<=innerWidth+1,fit:hosts.every(h=>{const a=h.getBoundingClientRect(),b=h.parentElement.getBoundingClientRect();return a.width>0&&a.right<=b.right+1&&a.left>=b.left-1;})};})()`);
+  assert.deepEqual(bounds,{count:3,within:true,fit:true},'Replay viewport '+width+'x'+height);
  }
  assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
