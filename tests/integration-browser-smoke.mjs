@@ -76,7 +76,10 @@ try{
     planUI.load(planUI.capture(),{usePreference:false});const manualReload=qty.value==='6';
     planHost.querySelector('[data-qty-auto]').click();const autoReset=qty.value==='4'&&planUI.capture().tradeQuantity===''&&planUI.capture().plannedTradeQuantity===4;
     set(loss,'500');const autoRecalc=qty.value==='5';
-    const singleQuantity=defaultFive&&zeroUnchanged&&lockedUnchanged&&offlineUnchanged&&manual&&manualRetained&&manualReload&&autoReset&&autoRecalc;
+    qty.focus();qty.value='';qty.dispatchEvent(new Event('input',{bubbles:true}));const typingClear=qty.value===''&&planUI.capture().tradeQuantity===''&&planUI.capture().plannedTradeQuantity===5;
+    qty.value='8';qty.dispatchEvent(new Event('input',{bubbles:true}));qty.blur();const typingOverride=qty.value==='8'&&planUI.capture().plannedTradeQuantity===8;
+    planHost.querySelector('[data-qty-auto]').click();const resetAgain=qty.value==='5'&&planUI.capture().tradeQuantity==='';
+    const singleQuantity=defaultFive&&zeroUnchanged&&lockedUnchanged&&offlineUnchanged&&manual&&manualRetained&&manualReload&&autoReset&&autoRecalc&&typingClear&&typingOverride&&resetAgain;
     planHost.remove();
     v.confirm(fields,a=>{confirmValue=a;return true;});
     const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');

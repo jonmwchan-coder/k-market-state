@@ -25,7 +25,7 @@ function optionRisk(f={}){
  if(!premium||!stress||!budget||!validPlanNumber(premium,planNumberSpec('plannedPremiumEntry'))||!validPlanNumber(stress,planNumberSpec('stressedStopPct'))||!validPlanNumber(budget,planNumberSpec('maxLossUsd')))return null;
  const units=Math.round(Number(premium)*100)*Math.round(Number(stress)*100),limit=Math.round(Number(budget)*100)*100;
  if(!units||!limit)return null;
- const recommended=Math.floor(limit/units),validOverride=!override||/^\d{1,5}$/.test(override)&&Number(override)>0&&Number.isSafeInteger(Number(override)*units);
+ const recommended=Math.floor(limit/units),validOverride=!override||/^\d{1,9}$/.test(override)&&Number(override)>0&&Number.isSafeInteger(Number(override)*units);
  const quantity=validOverride?(override?Number(override):recommended):null;
  return {recommended,quantity,validOverride,perContract:units/10000,extraForNext:Math.ceil(((recommended+1)*units-limit)/100)/100,plannedLoss:quantity===null?null:quantity*units/10000,overBudget:quantity!==null&&quantity*units>limit};
 }
@@ -223,7 +223,7 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
   host.querySelector('[data-qty-mode]').textContent=qtyOverride?'Manual':'Calculated';
   auto.hidden=!qtyOverride;
   extra.textContent=plan?' +$'+plan.extraForNext.toFixed(2)+' for '+(plan.recommended+1):'';
-  qty.setAttribute('aria-invalid',String(!!qtyOverride&&(!/^\d{1,5}$/.test(qtyOverride)||Number(qtyOverride)<=0||plan&&!plan.validOverride)));
+  qty.setAttribute('aria-invalid',String(!!qtyOverride&&(!/^\d{1,9}$/.test(qtyOverride)||Number(qtyOverride)<=0||plan&&!plan.validOverride)));
   exposure.textContent=plan?(!plan.validOverride?'Enter a positive whole contract quantity.':'Planned stress loss $'+(Math.ceil(plan.plannedLoss*100-1e-8)/100).toFixed(2)+(plan.overBudget?' · OVER MAX LOSS':plan.quantity===0?' · USD max loss below one contract':'')):'Enter premium, stress % and max loss to size.';
   exposure.dataset.over=String(!!plan&&(plan.overBudget||!plan.validOverride||plan.quantity===0));
   // No second quantity, no "allowed QTY", and no extra confirmation.

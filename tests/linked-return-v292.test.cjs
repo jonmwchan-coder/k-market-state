@@ -76,12 +76,16 @@ test('last known risk cannot cross account or owner boundary',async()=>{
 });
 test('risk sizing preserves strict, stress, fee/FX, stale, lockout and pending boundaries',()=>{
  const plan={...fields,tradeQuantity:''},base={recommended:5,quantity:5,validOverride:true,perContract:56,plannedLoss:280,extraForNext:1,overBudget:false},r=projection();
- assert.equal(B.linkedQuantity(base,plan,r).recommended,0); // 56 USD plus fees > 60 CAD
- const enough={...r,perTradeCapCad:100,spendableCad:100};assert.equal(B.linkedQuantity(base,plan,enough).recommended,1);
- assert.equal(B.linkedQuantity(base,plan,{...enough,reserveMode:'strict'}).recommended,0);
- assert.equal(B.linkedQuantity(base,plan,{...enough,locked:true}).recommended,0);
- assert.equal(B.linkedQuantity(base,plan,enough,now(),true).deskStatus,'unverified');
- assert.equal(B.linkedQuantity(base,plan,{...enough,generatedAtMs:now()-60000}).deskRecommended,null);
+ const enough={...r,perTradeCapCad:100,spendableCad:100};
+ // Preserve the exact previous budget boundaries as advisory metrics; only
+ // the user-authorized effect on the independent Market State plan changes.
+ for(const [projection,pending,expected] of [[r,false,0],[enough,false,1],[{...enough,reserveMode:'strict'},false,0],[{...enough,locked:true},false,0],[enough,true,null],[{...enough,generatedAtMs:now()-60000},false,null]]){
+  const result=B.linkedQuantity(base,plan,projection,now(),pending);
+  assert.equal(result.deskRecommended,expected);
+  assert.equal(result.recommended,5);assert.equal(result.quantity,5);assert.equal(result.plannedLoss,280);assert.equal(result.overBudget,false);
+  if(expected!==null)assert.equal(result.deskOver,true);
+  else assert.equal(result.deskStatus,'unverified');
+ }
 });
 
 test('saved journal strike displays immediately without changing confirmed execution',()=>{
