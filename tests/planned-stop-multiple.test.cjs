@@ -32,3 +32,9 @@ test('legacy and corrected plans retain history; explicit stops survive clone',(
  const oldClone=C.cloneTradeDraft({id:'source',fields:legacy},legacy,{handoffId:'clone',label:'B',now});
  assert.equal(Object.hasOwn(oldClone.fields,'plannedLossPct'),false);
 });
+
+test('computed stress feeds the existing Desk advisory calculation, not the intended stop',()=>{
+ const risk={version:1,currency:'CAD',sessionDateET:B.etParts(now).day,generatedAtMs:now,sourceRevision:1,remainingCad:450,spendableCad:450,perTradeCapCad:450,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:25,reserveMode:'stress',locked:false,unresolvedReceipts:0,syncStatus:'confirmed',contractMultiplier:100};
+ const old={plannedPremiumEntry:'2.00',stressedStopPct:'50',maxLossUsd:'500'},a=B.linkedQuantity(P.optionRisk(base),base,risk,now),b=B.linkedQuantity(P.optionRisk(old),old,risk,now);
+ assert.deepEqual(a,b);assert.equal(a.quantity,5);assert.equal(a.deskOver,true);
+});
