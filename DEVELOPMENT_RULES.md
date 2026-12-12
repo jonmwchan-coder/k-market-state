@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V29.2.5 — 2B defaults and authorized coordinated release (Dec 12, 2026)
+- Explicit Anticipatory 2B selection defaults Entry basis to Anticipatory entry. Confirmed 2B defaults to Qualified retest and keeps existing Leg reversal thesis. Legacy 2B, manually overridden basis on deselect, direction changes, historical loading and immutable records preserved; no automatic inference of verified triggers.
+- User authorized deploying all accumulated UX changes in this release. Exact paired Desk candidate `bd839057b55ad91136b1b90cd9c7195d9103d480`; pending until CI, previews, main integration and actual production alias verification. Provisional exits remain design-only; separate regression-audit branch requires its own approval and is not included.
+
 ## V29.2.5 additional pending UX — 2026-12-12
 - On 0DTE/account entry and Cloud authentication-ready, fetch risk immediately (no failed pre-auth 10-second wait); retain owner/account scoping, stale/unknown indicators, online checks and advisory-only calculation. Signed-out results must not be spendable. On opening Order Entry, refresh without waiting for periodic poll.
 - Accepted/closed linked record shows disabled Submitted to Swing Desk; returned receipt enables Resubmit. Recheck before submission, no second acceptance. Legacy recovery remains explicit; broker-verified records protected. Archive dialog distinguishes acknowledged returned receipt (Archive returned journal, no second release), active eligible (archive + undo), protected or unavailable (journal-only, Desk unchanged). Recheck returned receipt before archive, preserve full history and scope.

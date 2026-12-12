@@ -35,6 +35,7 @@ try{
   assert.equal(x.value,'IBKR 0DTE');assert.ok(x.options.some(o=>o.value!==x.value&&o.disabled),'incompatible accounts disabled');
   await evaluate('(()=>{const s=document.getElementById("dkForm").elements.namedItem("instrument");s.value="Futures";s.dispatchEvent(new Event("change",{bubbles:true}));})()');
   assert.notEqual(await evaluate('document.getElementById("dkCaptureAccount").value'),'IBKR 0DTE');
+  const setup=await evaluate(String.raw`(()=>{const f=document.getElementById('dkForm'),basis=f.elements.namedItem('entryBasis'),pattern=f.elements.namedItem('pattern'),button=v=>document.querySelector('[data-pattern="'+v+'"]'),basisButton=v=>document.querySelector('[data-field=entryBasis] button[aria-label="'+v+'"]');if(pattern.value==='Anticipatory 2B')button('Anticipatory 2B').click();button('Anticipatory 2B').click();const anticipatory=basis.value==='Anticipatory entry'&&basisButton('Anticipatory entry').getAttribute('aria-pressed')==='true';button('Confirmed 2B').click();const confirmed=basis.value==='Qualified retest'&&basisButton('Qualified retest').getAttribute('aria-pressed')==='true';button('Confirmed 2B').click();const cleared=basis.value==='';return {anticipatory,confirmed,cleared};})()`);assert.deepEqual(setup,{anticipatory:true,confirmed:true,cleared:true},'2B setup buttons at '+width);
  }
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
  // Exercise the real view with an isolated, in-memory authenticated bridge
