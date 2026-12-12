@@ -41,5 +41,15 @@ jobs:
           node --check trade-lab-risk-ui.js
           node --check trade-lab-risk-view.js
 
+      - name: Paired Market frontend and exact Desk backend integration (synthetic data only)
+        env:
+          DESK_CANDIDATE: /tmp/desk-paired
+        run: |
+          git init "$DESK_CANDIDATE"
+          git -C "$DESK_CANDIDATE" fetch --depth=1 https://github.com/jonmwchan-coder/Swing-Risk-Desk.git c38e04c6ba988f76e6b8884988b14a4b038386bd
+          git -C "$DESK_CANDIDATE" checkout --detach FETCH_HEAD
+          test "$(git -C "$DESK_CANDIDATE" rev-parse HEAD)" = "c38e04c6ba988f76e6b8884988b14a4b038386bd"
+          node --test tests/paired-release.test.mjs
+
       - name: Actual Chromium smoke (no production network or credentials)
         run: node tests/integration-browser-smoke.mjs
