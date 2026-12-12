@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - "v29-risk-desk-integration"
+      - "v29-1-linked-trade-corrections"
   workflow_dispatch:
 permissions:
   contents: read

@@ -6,8 +6,13 @@ function create(hooks){
  const receipts=new Map(),importReceipts=new Map(),sending=new Set(),owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
  const current=()=>scope===scopeNow()?projection:null;
- const pending=account=>hooks.records().some(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===account&&!['accepted','returned','closed'].includes(receipts.get(key(r))?.status))||(hooks.imports?.()||[]).some(i=>i.riskDeskExport&&i.accountLabel===account&&importReceipts.get(key(i))?.status!=='verified');
- const status=r=>receipts.get(key(r))||{status:'pending'};
+ const pending=account=>hooks.records().some(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===account&&!['accepted','returned','closed'].includes(status(r).status))||(hooks.imports?.()||[]).some(i=>i.riskDeskExport&&i.accountLabel===account&&importReceipts.get(key(i))?.status!=='verified');
+ const status=r=>{
+  let source;try{source=B.resolveLinkedSource([r]);}catch(e){return {status:'conflict',reason:e.message};}
+  const cached=receipts.get(key(r))||{status:'pending'};
+  if(['accepted','returned','closed'].includes(cached.status)&&(cached.entryRevisionId??null)!==source.revisionId)return {status:'pending',reason:'Execution correction awaiting acknowledgement'};
+  return cached;
+ };
  const notify=()=>hooks.onChange?.();
  async function refresh(force=false){
   if(!hooks.enabled()||hooks.instrument()!=='0DTE'||!hooks.account())return;
@@ -25,11 +30,11 @@ function create(hooks){
   if(!force&&['accepted','review','returned','closed','conflict'].includes(status(record).status))return;
   sending.add(k);receipts.set(k,{status:'pending'});notify();
   try{
-   const accountKey=record.riskDeskEntry.accountKey;
+   const source=B.resolveLinkedSource([record]),accountKey=source.entry.accountKey;
    // Always verify immutable source and signature on a pending retry; receipt lookup alone must not acknowledge a different payload.
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner())throw Error('Cloud account changed');
-   const response=await client.call('submit',{accountKey,entry:record.riskDeskEntry});
+   const response=await client.call(source.revision?'correct':'submit',{accountKey,entry:source.entry,revisionId:source.revisionId});
    if(savedOwner!==owner())throw Error('Cloud account changed');
    receipts.set(k,response.receipt||{status:response.status,reason:response.reason});
    if(!quiet)hooks.onReceipt?.(record,response);
@@ -43,7 +48,8 @@ function create(hooks){
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
    if(savedOwner!==owner())throw Error('Cloud account changed');
-   const out=await client.call('resubmit',{accountKey:record.riskDeskEntry.accountKey,entry:record.riskDeskEntry,returnId:before.returnId});
+   const source=B.resolveLinkedSource([record]);
+   const out=await client.call('resubmit',{accountKey:source.entry.accountKey,entry:source.entry,revisionId:source.revisionId,returnId:before.returnId});
    if(savedOwner!==owner())throw Error('Cloud account changed');
    receipts.set(k,out.receipt||{status:out.status});hooks.onReceipt?.(record,out);
   }catch(e){receipts.set(k,{...before,reason:e.message});hooks.onError?.(record,e);}

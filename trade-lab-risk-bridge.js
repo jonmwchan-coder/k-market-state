@@ -9,12 +9,20 @@ function etParts(now=Date.now()){
  const get=k=>p.find(x=>x.type===k)?.value;
  return {day:get('year')+'-'+get('month')+'-'+get('day'),time:get('hour')+':'+get('minute')+':'+get('second')};
 }
-function makeConfirmedEntry({recordId,accountKey,fields,actual,now=Date.now()}){
+function makeConfirmedEntry({recordId,accountKey,fields,actual,now=Date.now(),sessionDate=null}){
  if(!ID.test(recordId||'')||typeof accountKey!=='string'||!accountKey.trim()||fields?.instrument!=='0DTE'||fields.account!==accountKey||actual?.confirmed!==true)throw Error('Confirm actual 0DTE execution and account.');
- const current=etParts(now),ticker=String(actual.ticker||'').trim().toUpperCase(),optionType=actual.optionType,strike=Number(actual.strike),price=Number(actual.price),qty=Number(actual.qty),lotto=fields.lottoMode===true||fields.lottoMode==='true',stress=lotto?100:Number(fields.stressedStopPct),time=String(actual.time||'').length===5?actual.time+':00':String(actual.time||'');
- if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||!['Call','Put'].includes(optionType)||!num(strike,.001,99999.999)||Math.abs(strike*1000-Math.round(strike*1000))>1e-6||!num(price,.0001,100000)||!num(qty,1,99999,true)||!lotto&&(!String(fields.stressedStopPct??'').trim()||!num(stress,0,100))||!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(time)||time>current.time)throw Error('Enter the actual contract, quantity, premium, ET execution time and stress assumption.');
+ const current=etParts(now),date=sessionDate||current.day,ticker=String(actual.ticker||'').trim().toUpperCase(),optionType=actual.optionType,strike=Number(actual.strike),price=Number(actual.price),qty=Number(actual.qty),lotto=fields.lottoMode===true||fields.lottoMode==='true',stress=lotto?100:Number(fields.stressedStopPct),time=String(actual.time||'').length===5?actual.time+':00':String(actual.time||'');
+ if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||!['Call','Put'].includes(optionType)||!num(strike,.001,99999.999)||Math.abs(strike*1000-Math.round(strike*1000))>1e-6||!num(price,.0001,100000)||!num(qty,1,99999,true)||!lotto&&(!String(fields.stressedStopPct??'').trim()||!num(stress,0,100))||!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(time)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>current.day||date===current.day&&time>current.time)throw Error('Enter the actual contract, quantity, premium, ET execution time and stress assumption.');
  const optional=(x,min,max)=>{if(x===undefined||x===null||String(x).trim()==='')return null;const n=Number(x);if(!num(n,min,max))throw Error('Invalid optional planning value');return n;};
- return {recordId,accountKey,instrument:'0DTE',status:'live',confirmedActualFill:true,entry:{ticker,optionType,strike,expiry:current.day,date:current.day,time,qty,price,stressPct:stress,lotto,plannedLossPct:null,plannedPremiumUsd:optional(fields.plannedPremiumEntry,.0001,100000),underlyingAtEntry:optional(actual.underlyingAtEntry,.0001,100000000)}};
+ return {recordId,accountKey,instrument:'0DTE',status:'live',confirmedActualFill:true,entry:{ticker,optionType,strike,expiry:date,date,time,qty,price,stressPct:stress,lotto,plannedLossPct:null,plannedPremiumUsd:optional(fields.plannedPremiumEntry,.0001,100000),underlyingAtEntry:optional(actual.underlyingAtEntry,.0001,100000000)}};
+}
+function makeCorrectedEntry(source,actual,now=Date.now()){
+ const prior=source?.entry;
+ if(!prior?.entry)throw Error('Original confirmed entry unavailable');
+ const old=prior.entry;
+ const result=makeConfirmedEntry({recordId:prior.recordId,accountKey:prior.accountKey,fields:{instrument:'0DTE',account:prior.accountKey,lottoMode:actual.lotto===true,stressedStopPct:actual.stressPct,plannedPremiumEntry:old.plannedPremiumUsd},actual:{...actual,underlyingAtEntry:old.underlyingAtEntry},now,sessionDate:old.date});
+ result.entry.plannedLossPct=old.plannedLossPct??null;
+ return result;
 }
 function isFreshRisk(r,now=Date.now()){
  return !!r&&r.version===1&&r.currency==='CAD'&&r.sessionDateET===etParts(now).day&&num(r.generatedAtMs,now-30000,now+5000)&&Number.isSafeInteger(r.sourceRevision)&&r.sourceRevision>=0&&num(r.remainingCad,0,1e12)&&num(r.spendableCad,0,r.remainingCad)&&num(r.perTradeCapCad,0,1e12)&&num(r.fxCadPerUsd,.000001,100)&&num(r.estimatedBuyFeeUsd,0,1000)&&num(r.estimatedSellFeeUsd,0,1000)&&num(r.roundStepCad,0,1e9)&&['strict','stress'].includes(r.reserveMode)&&typeof r.locked==='boolean'&&Number.isSafeInteger(r.unresolvedReceipts)&&r.unresolvedReceipts>=0&&r.contractMultiplier===100;
@@ -46,6 +54,39 @@ function createClient(getToken,{fetcher=root.fetch,endpoint=ENDPOINT}={}){
   return out;
  }};
 }
-const api={etParts,makeConfirmedEntry,isFreshRisk,linkedQuantity,createClient};
+// Resolve immutable execution amendments, never by "latest timestamp wins".
+// Concurrent branches, conflicting revisions and account/date changes fail closed.
+const amendmentKind='risk_desk_entry_revision';
+const revisionToken=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(x);
+const canonicalEntry=v=>Array.isArray(v)?'['+v.map(canonicalEntry).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonicalEntry(v[k])).join(',')+'}':JSON.stringify(v)??'null';
+function resolveLinkedSource(records){
+ if(!Array.isArray(records)||!records.length)throw Error('Saved confirmed execution unavailable');
+ const first=records[0],original=first?.riskDeskEntry;
+ if(!original||!revisionToken(original.recordId)||first.id!==original.recordId||first.status!=='live'||first.fields?.instrument!=='0DTE'||first.fields?.account!==original.accountKey||first.calendarDate!==original.entry?.date)throw Error('Invalid original execution');
+ const amendments=new Map();
+ for(const r of records){
+  if(!r||r.id!==first.id||r.status!==first.status||r.fields?.instrument!=='0DTE'||r.fields?.account!==original.accountKey||r.calendarDate!==first.calendarDate||canonicalEntry(r.riskDeskEntry)!==canonicalEntry(original))throw Error('Conflicting original trade snapshots');
+  for(const note of r.notes||[]){
+   if(note?.kind!==amendmentKind)continue;
+   if(!revisionToken(note.id)||!(note.parentRevisionId===null||revisionToken(note.parentRevisionId))||typeof note.basePositionId!=='string'||!note.basePositionId||note.basePositionId.length>400||!(note.returnId===null||typeof note.returnId==='string'&&note.returnId.length>0&&note.returnId.length<=160)||!Number.isSafeInteger(note.at))throw Error('Invalid execution amendment');
+   const raw=note.entry;
+   if(!raw||raw.recordId!==original.recordId||raw.accountKey!==original.accountKey||raw.instrument!=='0DTE'||raw.status!=='live'||raw.confirmedActualFill!==true||raw.entry?.date!==original.entry.date||raw.entry?.expiry!==original.entry.date)throw Error('Execution correction changes linked account or session; reconcile separately');
+   if(amendments.has(note.id)&&canonicalEntry(amendments.get(note.id))!==canonicalEntry(note))throw Error('Conflicting execution amendment');
+   amendments.set(note.id,note);
+  }
+ }
+ let revision=null,entry=original;
+ const used=new Set();
+ for(;;){
+  const next=[...amendments.values()].filter(n=>n.parentRevisionId===(revision?.id??null));
+  if(!next.length)break;
+  if(next.length!==1||used.has(next[0].id))throw Error('Concurrent execution corrections; review before syncing');
+  revision=next[0];used.add(revision.id);entry=revision.entry;
+ }
+ if(used.size!==amendments.size)throw Error('Execution correction history incomplete');
+ return {entry,revision,revisionId:revision?.id??null,original};
+}
+
+const api={etParts,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKRiskBridge=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

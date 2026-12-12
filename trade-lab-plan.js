@@ -50,14 +50,14 @@ const priceLabels={plannedEntry:'Planned entry',structuralInvalidationPrice:'Str
 const digitChoices=Array.from({length:10},(_,i)=>String(i));
 const wrapDigit=(n,length)=>((n%length)+length)%length;
 function priceWheelParts(value,symbol,spec={}){
- const n=Math.max(0,Number(value)||0),fixed=n.toFixed(2),[whole,fraction]=fixed.split('.');
+ const n=Math.max(0,Number(value)||0),fixed=n.toFixed(spec.precision??2),[whole,fraction='']=fixed.split('.');
  const width=Math.max(spec.width??(symbol==='NQ'?5:symbol==='SPX'?4:3),whole.length);
  const integer=whole.padStart(width,'0').split('');
  const cents=Number(fraction);
  const quarterChoices=[...new Set([0,25,50,75,cents])].sort((a,b)=>a-b).map(x=>String(x).padStart(2,'0'));
  return {integer,fraction,quarterChoices};
 }
-function priceWheelValue(integer,fraction){const n=Number(integer.join('')+'.'+fraction);return n>0?n.toFixed(2):'';}
+function priceWheelValue(integer,fraction,precision=2){const n=Number(integer.join('')+(fraction?'.'+fraction:''));return n>0?n.toFixed(precision):'';}
 function dailyPriceReference(saved,day){return saved?.day===day&&num(saved.price)!==null?String(saved.price):'';}
 // Separate account-scoped picker memory; never automatically apply a financial limit.
 function maxLossMemoryKey(owner,account){const a=String(account??'').trim();return a?'dk-0dte-max-loss-wheel-v1-'+JSON.stringify([String(owner||'local'),a]):null;}
@@ -122,12 +122,12 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  const q=s=>dialog.querySelector(s),title=q('#'+dialogId),preview=q('.dk-price-wheel-preview'),hint=q('.dk-price-wheel-hint'),wheels=q('.dk-price-wheels'),manual=q('.dk-price-wheel-manual'),error=q('.dk-price-wheel-error'),keyboard=q('[data-wheel-keyboard]');
  let session=null;
  function clearError(){error.hidden=true;error.textContent='';}
- function value(){return priceWheelValue(session.integer,session.fraction);}
+ function value(){return priceWheelValue(session.integer,session.fraction,specFor(session.name).precision??2);}
  function paintPreview(){preview.textContent=(session?.typed?manual.value.trim():value())||'0.00';}
  function changed(){session.dirty=true;clearError();paintPreview();}
  function build(seed){const p=priceWheelParts(seed,session.symbol,specFor(session.name));session.integer=p.integer;session.fraction=p.fraction;wheels.replaceChildren();
   p.integer.forEach((d,i)=>wheels.append(makeWheel(doc,digitChoices,d,'Integer digit '+(i+1),v=>{session.integer[i]=v;changed();})));
-  const dot=doc.createElement('span');dot.className='dk-price-wheel-dot';dot.textContent='.';dot.setAttribute('aria-hidden','true');wheels.append(dot);
+  const dot=doc.createElement('span');dot.className='dk-price-wheel-dot';dot.textContent='.';dot.setAttribute('aria-hidden','true');if(session.fraction.length)wheels.append(dot);
   if(session.symbol==='NQ'&&!specFor(session.name).width)wheels.append(makeWheel(doc,p.quarterChoices,p.fraction,'Decimal tick',v=>{session.fraction=v;changed();},true));
   else p.fraction.split('').forEach((d,i)=>wheels.append(makeWheel(doc,digitChoices,d,'Decimal digit '+(i+1),v=>{const a=session.fraction.split('');a[i]=v;session.fraction=a.join('');changed();})));
   paintPreview();
@@ -159,8 +159,8 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
  function refresh(){for(const name of names){const enabled=enabledFor(name),input=field(name);input.readOnly=enabled;input.inputMode=enabled?'none':'decimal';if(enabled){input.dataset.priceWheel='true';input.setAttribute('aria-haspopup','dialog');}else{delete input.dataset.priceWheel;input.removeAttribute('aria-haspopup');}}}
  for(const name of names){const input=field(name);input.addEventListener('click',()=>open(name));input.addEventListener('keydown',e=>{if(enabledFor(name)&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(name);}});}
  for(const name of rememberNames)field(name).addEventListener('change',()=>remember(name));
- root.matchMedia?.('(pointer: coarse) and (hover: none)').addEventListener?.('change',refresh);
- refresh();return {refresh};
+ const media=root.matchMedia?.('(pointer: coarse) and (hover: none)');media?.addEventListener?.('change',refresh);
+ refresh();return {refresh,destroy(){media?.removeEventListener?.('change',refresh);session=null;dialog.remove();}};
 }
 
 function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk=()=>null,localPending=()=>false,useLinkedRisk=()=>false}){
@@ -279,5 +279,5 @@ function installBackdropDismiss(doc){
 }
 installBackdropDismiss(root.document);
 
-root.DKTradePlan={optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+root.DKTradePlan={mobilePriceEditor,optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
 })(typeof window==='undefined'?globalThis:window);
