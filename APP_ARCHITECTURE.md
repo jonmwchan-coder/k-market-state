@@ -1,5 +1,12 @@
 # Market State — architecture and data-safety map
 
+## Pending V29.2.10 — compact market-state summary — December 12, 2026
+
+**IMPLEMENTED; CI required; HOLD production.** Branch `v29-2-10-state-summary` from verified live V29.2.9 `a644aa9598bc8787cd00147a413a3e0f12a49ad9` (READY `dpl_2TtxYerVaey5A6Xt5gx7WZDaEUyx`). No version/cache bump until authorized release.
+
+- Replace duplicate readable summary and arrow-separated unlabeled chips with one full-width grid of named HTF, Regime, Leg, Lean and Pressure statuses. HTF Bullish/Bearish shown as Up/Down only in the header, with stored state unchanged. Directional positive green, negative red; neutral, range, transition and rotational grey. Regime trend keeps its directional arrow. Label above value for compact legibility; all five fill one row above 620px, 3+2 on narrow phones. CHOP / NO TRADE moved immediately right of Reset in the same READY/edit/lock row; original colors, touch behavior and controls preserved.
+- Presentation only in index.html: no changes to actual state values, snapshots, storage keys, state change events, lock/reset timing or Pressure/CHOP independence, journal or Desk. Tests use synthetic browser controls and verify summary colors, layout at six widths, fixed 10-second edit / 5-minute lock, reset and live controls. No preview per quota preference; no production deployment or data changes.
+
 ## V29.2.9 — entry polish and linked archive — December 12, 2026
 
 **Production release authorized; integrated candidate passed functional QA.** Branch `v29-2-10-entry-polish` (internal branch number does not imply a separate release). Exact functional/test tree `00c5cf69317797cddad3a40aba45bd075dd83f9b`, [Actions 49036817699](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49036817699) SUCCESS: 30/30 regression versus 28/28 baseline, 17/17 linked return, 4/4 planned-stop, 5/5 paired integration, extended desktop/mobile Chromium including actual archive/restore default-letter updates and neutral grey computed loss styling. No new failures. Supersedes both entry-polish and linked-archive holds below. Release candidate updates title, cache key and four changed asset URLs and matching browser assertion; rerun CI before merging.
