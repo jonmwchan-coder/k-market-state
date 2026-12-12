@@ -1,5 +1,14 @@
 # Market State — production release history
 
+## V29.2.8 — independent planned loss and calculated stress — December 12, 2026
+
+**Production release authorized; tested candidate ready.** Exact tested functional tree at `e2f1c39e3dea197c2899716f1f6d8e6e2855955a`; [Actions 49015001734](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49015001734) SUCCESS: 28/28 regression vs 24/24 baseline, 17/17 linked-return, 4/4 targeted, 5/5 paired integration, desktop/mobile Chromium. Documentation-only changes since that candidate. Production verification checkpoint will be appended on the release branch after deployment to avoid a second production build.
+
+- Planned Loss % and Stress Loss Multiple use existing scrolling wheels; multiple defaults to 2× (range 1–9.99×). Computed read-only stress is capped at 100%, with Lotto preserving its existing full premium stress behavior. Max Loss USD remains the independent sizing ceiling.
+- Explicit planned stop and calculated stress transmit separately through the existing Desk contract. Drafts, clones, journal, correction and return/resubmit retain values and protections; legacy records keep original assumptions. No historical inference or backfill. Actual-fill confirmation shows planned loss USD based on actual fills.
+- Desk v3.59 remains READY at `9892f48f652090aa78add0c2585c2c2e054caacf` / `dpl_A3bysiPCcwFAUJSX5jA5938yeZpr`; direct Git tree comparison confirmed its only difference from the paired tested candidate is PENDING_CHANGES.md. No Desk/backend/database deployment, migration, or production record mutation. Existing backups retained; no new backup needed for this frontend-only change. Physical iPad/Fold and signed-in real execution not tested.
+- Previous production rollback pin: V29.2.7 `e9164a4188716eb2835d8c75b2d8825b1e06b6e1` / `dpl_G74jdLc8Sw4o7iUotiCYPGe68npU`. No manual preview. Preserve unrelated outstanding work.
+
 ## V29.2.7 — coordinated risk refresh and confirmation layout — December 12, 2026
 
 User authorized production release. Exact tested Market candidate `01e571b52602f30fc924adf4bc25584eeb1c1658`, Actions 49009635039 SUCCESS (24/24 regression, 17/17 linked, 4/4 paired, Chromium desktop/mobile). Desk v3.59 already READY at `9892f48f652090aa78add0c2585c2c2e054caacf` / `dpl_A3bysiPCcwFAUJSX5jA5938yeZpr`; differs from paired tested candidate only in pending documentation. Edge v5 ACTIVE, all 17 files exactly match reviewed Desk candidate. No further Desk or backend deployment necessary. No database/schema changes in this release. Market rollback pin `86cc601e3965bda984a163f887178ccd7e8f2568` / `dpl_Ayi5o3kpKJy8yGvpWwWSjq9sBWMv`. Final live verification checkpoint will be recorded on the release branch to avoid extra deployments.
