@@ -3600,7 +3600,10 @@ function openV258OrderReview(id){
 }
 
 
-// Desktop replay uses a gentle native proximity snap below the sticky navigation, never a timed scroll trap.
+// Restore the original V12/V25.8 native mobile replay proximity anchors. V26.2's desktop fix had disabled these globally.
+ // Keep the full-height touch workspace (top selectors + charts + bottom controls) and allow scrolling to tabs/data.
+ layout.textContent+='@media(pointer:coarse){html.dk-replay-active{scroll-snap-type:y proximity;scroll-padding-top:env(safe-area-inset-top,0px)}html.dk-replay-active .dk-nav{scroll-snap-align:start}html.dk-replay-active #dkReplayWorkspace{scroll-snap-align:start;scroll-snap-stop:normal}html.dk-replay-active #dkReplayWorkspace+details{scroll-snap-align:start;scroll-margin-top:6px}}';
+ // Desktop replay uses a gentle native proximity snap below the sticky navigation, never a timed scroll trap.
 layout.textContent+='@media(min-width:768px) and (pointer:fine){html.dk-replay-active,html.dk-replay-active body{scroll-behavior:auto!important;overflow-anchor:none}html.dk-replay-active body{scroll-snap-type:none!important}html.dk-replay-active{scroll-snap-type:y proximity!important;scroll-padding-top:calc(var(--dk-replay-nav-height,64px) + env(safe-area-inset-top,0px))}html.dk-replay-active .dk-nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;box-sizing:border-box;background:#121019;padding:5px 5px 6px;border:1px solid #3b3048;border-radius:12px;box-shadow:0 4px 12px #0008;scroll-snap-align:none;margin-bottom:5px}html.dk-replay-active #dkReplayWorkspace{height:calc(100dvh - var(--dk-replay-nav-height,64px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 30px);scroll-snap-align:start!important;scroll-snap-stop:normal!important;scroll-margin-top:0}html.dk-replay-active #dkReplayWorkspace+details{scroll-snap-align:none;scroll-margin-top:8px}}';
 function measureReplayNav(){document.documentElement.style.setProperty('--dk-replay-nav-height',Math.ceil(nav.getBoundingClientRect().height+5)+'px');}
 if(typeof ResizeObserver==='function'){const navObserver=new ResizeObserver(measureReplayNav);navObserver.observe(nav);}else window.addEventListener('resize',measureReplayNav);
