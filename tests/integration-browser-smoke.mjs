@@ -24,8 +24,9 @@ try{
  await send('Page.navigate',{url:'http://127.0.0.1:8765/'});
  const until=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await wait(150);}throw Error('DOM readiness check timed out: '+expression);};
  await until('window.__marketStateLayoutReady === true');
+ assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.1")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.2")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
@@ -76,7 +77,7 @@ try{
     return {banner,zero,blockedRisk,planCorrect,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged};
    }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
   })()`);
-  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2.1 confirmation/archive at '+width);
+  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2.2 confirmation/archive at '+width);
  }
  // Combined calendar, direct state choices and backdrop-save use the actual app.
  for(const width of [1280,390]){
@@ -86,12 +87,35 @@ try{
   await evaluate(`(()=>{const d=document.getElementById('dkPastTimeDialog');d.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:-1,clientY:-1}));d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:-1,clientY:-1}));})()`);
   await until('!document.getElementById("dkPastTimeDialog").open');
   assert.equal(await evaluate('document.getElementById("dkCaptureContext").hidden && document.getElementById("dkRetroCancelTime").hidden && document.getElementById("dkCaptureTitle").hidden'),true);
-  assert.equal(await evaluate('document.getElementById("dkSubmit").textContent==="Save past journal" && document.getElementById("dkEntryTimeHint").textContent.includes("no Swing Desk submission") && document.getElementById("dkEntryTimeHint").dataset.visible==="true"'),true);
+  assert.equal(await evaluate('document.getElementById("dkSubmit").textContent==="Save past trade" && document.getElementById("dkEntryTimeHint").textContent.includes("actual entry time retained") && document.getElementById("dkEntryTimeHint").dataset.visible==="true"'),true);
   await evaluate('document.getElementById("dkEntryClock").click()');
   assert.equal(await evaluate('document.querySelector(\'[data-state-field="htf"][data-state-value="Bullish"]\').getAttribute("aria-pressed")==="true"'),true);
   await evaluate('document.getElementById("dkPastClearEntry").click()');
   await until('!document.getElementById("dkPastTimeDialog").open');
  }
+ // Real app capture: set a past execution time, confirm actual quantity and
+ // ensure the durable journal is routed to the normal Desk submission queue.
+ const delayed=await evaluate(String.raw`(async()=>{
+  const C=window.DKTradeLabCore,H=window.DKTradeLabHistoryStorage,f=document.getElementById('dkForm'),cloud=window.DKTradeLabCloud,old=cloud.syncRiskDeskRecord;
+  const set=(name,value)=>{const x=f.elements.namedItem(name);x.value=value;x.dispatchEvent(new Event('change',{bubbles:true}));};
+  const calls=[];cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Synthetic offline after local save');};
+  const time=C.etInput(Date.now()-180000);
+  try{
+   set('instrument','0DTE');set('direction','Long');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('stressedStopPct','50');set('maxLossUsd','900');set('tradeQuantity','1');
+   const t=document.getElementById('dkRetroTime');t.value=time;t.dispatchEvent(new Event('change',{bubbles:true}));
+   const mode=document.getElementById('dkSubmit').textContent==='Submit past trade'&&document.getElementById('dkEntryTimeHint').textContent.includes('submits actual fill');
+   document.getElementById('dkSubmit').click();
+   const d=document.getElementById('dkActualFillDialog'),actual=d.querySelector('form');
+   const defaults=actual.elements.namedItem('time').value===time.slice(11)&&actual.elements.namedItem('time').readOnly&&d.textContent.includes(time.slice(0,10));
+   actual.elements.namedItem('confirmed').checked=true;actual.querySelector('button[type=submit]').click();
+   await new Promise(r=>setTimeout(r,150));
+   const saved=H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1'));
+   const records=saved.records.filter(x=>x.riskDeskEntry?.entry?.strike===7875.8);
+   const record=records[0],e=record?.riskDeskEntry?.entry;
+   return {mode,defaults,saved:records.length===1&&record.retrospective===true&&record.reportedEntryAt===C.fromET(time)&&record.calendarDate===time.slice(0,10)&&e.date===time.slice(0,10)&&e.expiry===e.date&&e.time===time.slice(11)&&e.qty===1,routed:calls.includes(record?.id)};
+  }finally{cloud.syncRiskDeskRecord=old;}
+ })()`);
+ assert.deepEqual(delayed,{mode:true,defaults:true,saved:true,routed:true},'retrospective 0DTE submits actual confirmed fill');
  // Direct previous-day journal archive with separate time row and a full
  // three-second monotonic broker confirmation (including cancellation).
  await evaluate(`(()=>{document.querySelector('[data-dk-tab="dailyJournal"]').click();const d=document.getElementById('dkJournalDay');d.value='2026-12-10';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);

@@ -54,10 +54,11 @@ test('broker imports, duplicate/conflicting source IDs, grouping and backup merg
   assert.deepEqual(combined.brokerImports,base.brokerImports);assert.equal(combined.syncConflicts.length,2);
  }finally{globalThis.window=oldWindow;}
 });
-test('actual Market client/UI and exact Desk handler interoperate without production network',async()=>{
+for(const delayed of [false,true])test('actual Market client/UI and exact Desk handler interoperate: '+(delayed?'retrospective actual fill':'live fill'),async()=>{
  const oldNow=Date.now,oldBridge=globalThis.DKRiskBridge,oldCloud=globalThis.DKTradeLabCloud;Date.now=now;
- const raw=B.makeConfirmedEntry({recordId:'paired-release-fixture',accountKey,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:'7050.25',price:'1.40',qty:'1',time:'14:59:00'},now:clock});
- const rec={id:raw.recordId,status:'live',calendarDate:day,fields,riskDeskEntry:raw,notes:[]};
+ const entryTime=delayed?'14:55:00':'14:59:00';
+ const raw=B.makeConfirmedEntry({recordId:'paired-release-fixture',accountKey,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:'7050.25',price:'1.40',qty:'1',time:entryTime},now:clock,sessionDate:day});
+ const rec={id:raw.recordId,status:'live',calendarDate:day,fields,riskDeskEntry:raw,notes:[],...(delayed?{retrospective:true,reportedEntryAt:Date.parse(day+'T'+entryTime+'-05:00'),recordedAt:clock,marketAtRecord:null}:{})};
  const link={enabled:true,marketOwnerId:marketId,deskOwnerId:deskId,marketAccountKey:accountKey,portfolioId:'cash'};
  let state={revision:7,accounts:[structuredClone(account)],positions:[],adjustments:[],archive:[],customClosed:[],conflicts:[]},revision=7,receipt=null,writes=0,archived=false,wasArchived=false,rawEvidence=false,online=true,lossAfterCommit=false;
  const desk='https://desk.test',market='https://market.test',origin='https://k-market-state.vercel.app',token='a.b.c',actions=[];
@@ -104,7 +105,7 @@ test('actual Market client/UI and exact Desk handler interoperate without produc
  const ui=create({enabled:()=>true,owner:()=>marketId,account:()=>accountKey,instrument:()=>'0DTE',records:()=>[rec],imports:()=>[],archived:()=>archived,wasArchived:()=>wasArchived});
  try{
   const before=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(before,clock));assert.equal(before.spendableCad,0); // saved source awaits its receipt
-  await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);
+  await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);
   const accepted=await ui.readReceipt(rec);assert.equal(accepted.status,'accepted');assert.equal(accepted.returnEligible,true);assert.equal(accepted.ledgerRevision,revision);
   const open=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(open,clock));assert.ok(open.reservedRiskCad>0);assert.equal(open.unresolvedReceipts,0);
   assert.equal(open.reservedRiskCad,calculateAccount(state,'cash',day).reserveCad);

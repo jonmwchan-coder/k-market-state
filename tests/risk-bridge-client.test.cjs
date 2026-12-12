@@ -25,3 +25,6 @@ assert.equal(capped.deskRecommended,0);assert.equal(capped.quantity,0);assert.eq
 const reviewing=B.linkedQuantity(manual,example,{...actualBudget,spendableCad:0,unresolvedReceipts:1,syncStatus:'review'},now);
 assert.equal(reviewing.deskRecommended,0);assert.equal(reviewing.deskStatus,'locked');
 assert.equal(B.confirmationDefaults({...example,plannedTradeQuantity:capped.quantity}).qty,'');
+
+const past=B.makeConfirmedEntry({recordId:'delayed-prior-day',accountKey:fields.account,fields,actual:{...actual,time:'14:55:00'},now:clockForPast(),sessionDate:'2026-12-10'});function clockForPast(){return now;}
+assert.equal(past.entry.date,'2026-12-10');assert.equal(past.entry.expiry,'2026-12-10');assert.equal(past.entry.time,'14:55:00');

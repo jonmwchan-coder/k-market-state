@@ -52,8 +52,8 @@ function mount(h){
   void c.check(a.key).then(r=>{note.textContent='Connected - '+r.accountName;input.hidden=true;button.hidden=true;}).catch(e=>{if(e.code!=='NOT_LINKED')note.textContent=e.message;});
  }
  let dialog,actualWheels;
- function confirm(fields,submit,existing=null,preferPlan=true){
-  const defaults=B.confirmationDefaults(fields,existing,preferPlan);
+ function confirm(fields,submit,existing=null,preferPlan=true,pastEntry=null){
+  const defaults=B.confirmationDefaults(fields,existing,preferPlan);if(pastEntry)defaults.time=pastEntry.slice(11);
   if(dialog?.open)return;
   if(!dialog){dialog=make('dialog');dialog.id='dkActualFillDialog';dialog.style.cssText='color:#e9e2f2;background:#191421;border:1px solid #665082;border-radius:14px;width:min(460px,calc(100% - 24px));max-height:88dvh;overflow:auto;padding:14px;box-sizing:border-box';document.body.append(dialog);dialog.addEventListener('close',()=>{actualWheels?.destroy();actualWheels=null;});}
   const f=make('form');f.method='dialog';f.className='dk-actual-fill-form';f.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;align-items:start';
@@ -68,9 +68,10 @@ function mount(h){
   input('ticker','Option root',defaults.ticker);
   const side=make('label','Call / Put'),sel=make('select');side.style.cssText=fieldStyle;sel.name='optionType';sel.required=true;
   for(const v of ['Call','Put']){const o=make('option',v);o.value=v;sel.append(o);}sel.value=defaults.optionType;sel.style.cssText=inputStyle;side.append(sel);f.append(side);
-  input('strike','Strike',defaults.strike,'text');input('price','Actual premium USD',defaults.price,'text');input('qty','Contracts',defaults.qty,'text');input('time','Actual time ET',defaults.time,'time',null,'1');
+  input('strike','Strike',defaults.strike,'text');input('price','Actual premium USD',defaults.price,'text');input('qty','Contracts',defaults.qty,'text');const executionTime=input('time','Actual time ET',defaults.time,'time',null,'1');if(pastEntry){executionTime.readOnly=true;executionTime.title='Adjust the entry time in the calendar';}
   const stressSummary=wide(make('small','Stress loss: '+(defaults.stressPct===''?'Not set':defaults.stressPct+'%')+(defaults.lotto?' · Lotto':'')+' · inherited from trade plan'));stressSummary.style.cssText='color:#b9aecb;font-size:12px';f.append(stressSummary);
-  if(existing)f.append(wide(make('small','Execution session: '+existing.date+' ET · original account retained')));
+  if(pastEntry)f.append(wide(make('small','Execution session: '+pastEntry.slice(0,10)+' ET · actual entry time from calendar. Exit fills are reconciled separately.')));
+  else if(existing)f.append(wide(make('small','Execution session: '+existing.date+' ET · original account retained')));
   const check=wide(make('label')),i=make('input');i.type='checkbox';i.required=true;i.name='confirmed';i.style.cssText='appearance:auto;width:18px;height:18px;min-width:18px;margin:0;accent-color:#a78bfa';check.style.cssText+=';display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid #514264;border-radius:9px;font-size:13px;line-height:1.3;cursor:pointer';check.append(i,make('span','These are the actual executed details.'));f.append(check);
   const err=wide(make('p'));err.style.cssText='color:#fca5a5;margin:0;font-size:12px';err.hidden=true;f.append(err);
   const actions=wide(make('div')),cancel=make('button','Cancel'),save=make('button','Confirm & submit');cancel.type='button';save.type='submit';save.className='dk-primary';actions.style.cssText='display:flex;gap:8px;position:sticky;bottom:0;padding:7px 0 2px;background:#191421';cancel.style.cssText='flex:1;min-height:40px;border:1px solid #65507b;background:#211a2c;color:#e9e2f2;border-radius:9px;font-size:13px';save.style.cssText='flex:2;min-height:40px;border:0;background:#7654c5;color:white;border-radius:9px;font-weight:600;font-size:13px';cancel.onclick=()=>dialog.close();actions.append(cancel,save);f.append(actions);
