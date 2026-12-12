@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.8")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.9")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
