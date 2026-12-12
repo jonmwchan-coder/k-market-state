@@ -19,6 +19,7 @@ on:
       - "v29-2-9-linked-archive"
       - "v29-2-10-entry-polish"
       - "v29-2-10-state-summary"
+      - "v29-2-11-mobile-replay-snap"
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,7 +35,16 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production a644aa9598bc8787cd00147a413a3e0f12a49ad9
+          git worktree add --detach /tmp/market-production f603b380da31de4856472311b530003863406405
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const baseline=fs.readFileSync('/tmp/market-production/trade-lab.js','utf8'),candidate=fs.readFileSync('trade-lab.js','utf8');
+          const start=candidate.indexOf('// Restore the original V12/V25.8'),end=candidate.indexOf('// Desktop replay uses a gentle native proximity snap',start);
+          assert.ok(start>=0&&end>start,'Missing targeted mobile snap override');
+          assert.equal(candidate.slice(0,start)+candidate.slice(end),baseline,'Only mobile snap CSS may differ from live Trade Lab code for this release');
+          console.log('Desktop/chart logic exactly matches production outside mobile CSS insertion');
+          JS
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
           node --input-type=module <<'JS'

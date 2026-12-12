@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.10")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.11")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
 
  // Market State summary: actual controls and rendered colors, not a reconstructed mock.
@@ -338,7 +338,32 @@ try{
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:true});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});await wait(120);
   const bounds=await evaluate(`(()=>{const root=document.getElementById('dkChart'),r=root.getBoundingClientRect(),hosts=[...root.querySelectorAll('.dk-chart-host')];return {count:hosts.length,within:r.left>=-1&&r.right<=innerWidth+1,fit:hosts.every(h=>{const a=h.getBoundingClientRect(),b=h.parentElement.getBoundingClientRect();return a.width>0&&a.right<=b.right+1&&a.left>=b.left-1;})};})()`);
   assert.deepEqual(bounds,{count:3,within:true,fit:true},'Replay viewport '+width+'x'+height);
+   const snapping=await evaluate("(()=>{const w=document.getElementById('dkReplayWorkspace'),nav=document.querySelector('.dk-nav'),details=w.nextElementSibling,style=e=>getComputedStyle(e);return {touch:matchMedia('(pointer:coarse)').matches,active:document.documentElement.classList.contains('dk-replay-active'),root:style(document.documentElement).scrollSnapType.replace(/^y$/,'y proximity'),nav:style(nav).scrollSnapAlign,workspace:style(w).scrollSnapAlign,stop:style(w).scrollSnapStop,details:style(details).scrollSnapAlign,toolbar:style(document.getElementById('dkReplaySticky')).position,bottom:style(document.getElementById('dkReplayBottom')).position};})()");
+   assert.deepEqual(snapping,{touch:true,active:true,root:'y proximity',nav:'start',workspace:'start',stop:'normal',details:'start',toolbar:'relative',bottom:'relative'},'Restored mobile native snap '+width+'x'+height);
+   // Actual root scrolling near the workspace must land at its native snap point.
+   await evaluate("(()=>{const w=document.getElementById('dkReplayWorkspace');window.scrollTo({top:Math.max(0,scrollY+w.getBoundingClientRect().top-12),behavior:'instant'});})()");
+   await wait(180);
+   const landed=await evaluate("(()=>{const w=document.getElementById('dkReplayWorkspace').getBoundingClientRect(),top=document.getElementById('dkReplaySticky').getBoundingClientRect(),bottom=document.getElementById('dkReplayBottom').getBoundingClientRect(),padding=parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0;return {snapped:Math.abs(w.top-padding)<=2,toolbarVisible:top.top>=-2,bottomVisible:bottom.bottom<=innerHeight+2};})()");
+   assert.deepEqual(landed,{snapped:true,toolbarVisible:true,bottomVisible:true},'Mobile snap includes chart and both toolbars '+width+'x'+height);
+   await evaluate("window.scrollTo({top:0,behavior:'instant'})");await wait(120);
+   assert.equal(await evaluate("document.querySelector('.dk-nav').getBoundingClientRect().top>=-2"),true,'Mobile can scroll back to navigation');
+   await evaluate("document.getElementById('dkReplayWorkspace').nextElementSibling.scrollIntoView({block:'start',behavior:'instant'})");await wait(120);
+   assert.equal(await evaluate("(()=>{const d=document.getElementById('dkReplayWorkspace').nextElementSibling.getBoundingClientRect();return d.top>=-2&&d.top<innerHeight;})()"),true,'Mobile can scroll down to Replay data');
+
  }
- assert.equal(exceptions.length,0,exceptions.join('\n'));
+  // Mouse desktop retains the independent V26.6 gentle snap below sticky tabs.
+  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await send('Emulation.setTouchEmulationEnabled',{enabled:false});await wait(120);
+  const desktopSnap=await evaluate("(()=>{const css=e=>getComputedStyle(e),w=document.getElementById('dkReplayWorkspace');return {fine:matchMedia('(pointer:fine)').matches,noPointer:matchMedia('(pointer:none)').matches,root:css(document.documentElement).scrollSnapType.replace(/^y$/,'y proximity'),nav:css(document.querySelector('.dk-nav')).position,workspace:css(w).scrollSnapAlign,stop:css(w).scrollSnapStop,details:css(w.nextElementSibling).scrollSnapAlign};})()");
+  if(desktopSnap.fine){
+   assert.deepEqual(desktopSnap,{fine:true,noPointer:false,root:'y proximity',nav:'sticky',workspace:'start',stop:'normal',details:'none'},'Desktop V26.6 behavior unchanged');
+  }else{
+   assert.deepEqual(desktopSnap,{fine:false,noPointer:true,root:'none',nav:'static',workspace:'none',stop:'normal',details:'none'},'Headless pointer-none fallback must not activate mobile or desktop snap');
+   // Exercise the identical existing desktop CSS in the real DOM when headless Chrome has no fine pointer.
+   const desktopEmulated=await evaluate(`(()=>{const styles=[...document.querySelectorAll('style')],rules=styles.flatMap(s=>[...(s.sheet?.cssRules||[])]).filter(r=>r.conditionText?.includes('(pointer: fine)')&&r.cssText.includes('dk-replay-active'));const desktop=rules.find(r=>r.cssText.includes('scroll-snap-type: y !important')||r.cssText.includes('scroll-snap-type: y proximity !important'));if(!desktop)throw Error('Missing desktop snap rule');const override=document.createElement('style');override.textContent=desktop.cssText.replace(/\\(pointer:\\s*fine\\)/g,'(min-width: 0px)');document.head.append(override);try{const css=e=>getComputedStyle(e),w=document.getElementById('dkReplayWorkspace');return {root:css(document.documentElement).scrollSnapType.replace(/^y$/,'y proximity'),nav:css(document.querySelector('.dk-nav')).position,workspace:css(w).scrollSnapAlign,stop:css(w).scrollSnapStop,details:css(w.nextElementSibling).scrollSnapAlign};}finally{override.remove();}})()`);
+   assert.deepEqual(desktopEmulated,{root:'y proximity',nav:'sticky',workspace:'start',stop:'normal',details:'none'},'Existing fine-pointer rule applied in desktop DOM (media gate simulated)');
+  }
+  await evaluate("document.querySelector('[data-dk-tab=market]').click()");
+  assert.equal(await evaluate("!document.documentElement.classList.contains('dk-replay-active')&&getComputedStyle(document.documentElement).scrollSnapType==='none'"),true,'Snap does not leak to other tabs');
+  assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
 }finally{ws?.close();chrome.kill();server.kill();await wait(300);await rm(profile,{recursive:true,force:true});}
