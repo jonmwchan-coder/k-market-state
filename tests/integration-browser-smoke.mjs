@@ -93,6 +93,28 @@ try{
   await evaluate('document.getElementById("dkPastClearEntry").click()');
   await until('!document.getElementById("dkPastTimeDialog").open');
  }
+ // Isolated browser fixture: preference is local owner/account-specific,
+ // explicit draft values win, and historical edits do not overwrite it.
+ const memory=await evaluate(String.raw`(()=>{
+  let inst='0DTE',account='max-loss-fixture-a',allowed=true;
+  const host=document.createElement('div');document.body.append(host);
+  const P=window.DKTradePlan,owner=localStorage.getItem('dk-trade-lab-owner-v1'),key=a=>P.maxLossMemoryKey(owner,a);
+  const p=P.install(host,{direction:()=> 'Long',instrument:()=>inst,account:()=>account,allowMaxLossPreference:()=>allowed});
+  const input=host.querySelector('[name="maxLossUsd"]'),set=v=>{input.value=v;input.dispatchEvent(new Event('change',{bubbles:true}));};
+  try{
+   p.load({});set('125');p.load({});const newForm=input.value==='125';
+   p.load({maxLossUsd:'99'});const draftWins=input.value==='99';
+   p.load({maxLossUsd:''});const explicitBlank=input.value==='';
+   account='max-loss-fixture-b';p.sync();const isolated=input.value==='';set('300');
+   account='max-loss-fixture-a';p.sync();const restoresA=input.value==='125';
+   inst='Futures';p.sync();const futuresBlank=input.value==='';inst='0DTE';p.sync();const instrumentReturn=input.value==='125';
+   allowed=false;p.load({maxLossUsd:'456'});set('457');allowed=true;p.load({});const historicalIsolated=input.value==='125';
+   set('');p.load({});const clear=input.value===''&&!localStorage.getItem(key(account));
+   account='max-loss-fixture-b';p.sync();const restoresB=input.value==='300';
+   return {newForm,draftWins,explicitBlank,isolated,restoresA,futuresBlank,instrumentReturn,historicalIsolated,clear,restoresB};
+  }finally{localStorage.removeItem(key('max-loss-fixture-a'));localStorage.removeItem(key('max-loss-fixture-b'));host.remove();}
+ })()`);
+ assert.deepEqual(memory,{newForm:true,draftWins:true,explicitBlank:true,isolated:true,restoresA:true,futuresBlank:true,instrumentReturn:true,historicalIsolated:true,clear:true,restoresB:true});
  // Real app capture: set a past execution time, confirm actual quantity and
  // ensure the durable journal is routed to the normal Desk submission queue.
  const delayed=await evaluate(String.raw`(async()=>{
@@ -101,8 +123,16 @@ try{
   const calls=[];cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Synthetic offline after local save');};
   const time=C.etInput(Date.now()-180000);
   try{
-   set('instrument','0DTE');set('direction','Long');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('stressedStopPct','50');set('maxLossUsd','900');set('tradeQuantity','1');
+   set('instrument','0DTE');set('direction','Long');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('stressedStopPct','50');set('maxLossUsd','500');set('tradeQuantity','1');
    const t=document.getElementById('dkRetroTime');t.value=time;t.dispatchEvent(new Event('change',{bubbles:true}));
+   const loss=f.elements.namedItem('maxLossUsd');loss.click();
+   const wheel=document.getElementById('dkPriceWheelTitle').closest('dialog');
+   wheel.querySelector('[data-wheel-keyboard]').click();
+   const manual=wheel.querySelector('.dk-price-wheel-manual');manual.value='900';manual.dispatchEvent(new Event('input',{bubbles:true}));
+   for(const type of ['pointerdown','pointerup'])wheel.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,isPrimary:true,clientX:-1,clientY:-1}));
+   wheel.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,clientX:-1,clientY:-1}));
+   const memoryKey=window.DKTradePlan.maxLossMemoryKey(localStorage.getItem('dk-trade-lab-owner-v1'),f.elements.namedItem('account').value);
+   const wheelSaved=!wheel.open&&loss.value==='900'&&JSON.parse(localStorage.getItem(memoryKey)).price==='900';
    const mode=document.getElementById('dkSubmit').textContent==='Submit past trade'&&document.getElementById('dkEntryTimeHint').textContent.includes('submits actual fill');
    document.getElementById('dkSubmit').click();
    const d=document.getElementById('dkActualFillDialog'),actual=d.querySelector('form');
@@ -112,10 +142,16 @@ try{
    const saved=H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1'));
    const records=saved.records.filter(x=>x.riskDeskEntry?.entry?.strike===7875.8);
    const record=records[0],e=record?.riskDeskEntry?.entry;
-   return {mode,defaults,saved:records.length===1&&record.retrospective===true&&record.reportedEntryAt===C.fromET(time)&&record.calendarDate===time.slice(0,10)&&e.date===time.slice(0,10)&&e.expiry===e.date&&e.time===time.slice(11)&&e.qty===1,routed:calls.includes(record?.id)};
+   return {mode,defaults,wheelSaved,rememberedAfterSubmit:loss.value==='900',saved:records.length===1&&record.retrospective===true&&record.reportedEntryAt===C.fromET(time)&&record.calendarDate===time.slice(0,10)&&e.date===time.slice(0,10)&&e.expiry===e.date&&e.time===time.slice(11)&&e.qty===1,routed:calls.includes(record?.id)};
   }finally{cloud.syncRiskDeskRecord=old;}
  })()`);
- assert.deepEqual(delayed,{mode:true,defaults:true,saved:true,routed:true},'retrospective 0DTE submits actual confirmed fill');
+ assert.deepEqual(delayed,{mode:true,defaults:true,wheelSaved:true,rememberedAfterSubmit:true,saved:true,routed:true},'retrospective 0DTE submits actual confirmed fill');
+ // Clear the draft and reload the app with the same normal account preference.
+ await evaluate('document.getElementById("dkClear").click()');
+ assert.equal(await evaluate('document.getElementById("dkForm").elements.namedItem("maxLossUsd").value'), '900');
+ await send('Page.reload',{ignoreCache:true});
+ await until('window.__marketStateLayoutReady === true');
+ assert.equal(await evaluate('document.getElementById("dkForm").elements.namedItem("maxLossUsd").value'), '900');
  // Direct previous-day journal archive with separate time row and a full
  // three-second monotonic broker confirmation (including cancellation).
  await evaluate(`(()=>{document.querySelector('[data-dk-tab="dailyJournal"]').click();const d=document.getElementById('dkJournalDay');d.value='2026-12-10';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);

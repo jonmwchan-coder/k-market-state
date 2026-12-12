@@ -1,5 +1,8 @@
 # Market State — pending changes and permanent handoff
 
+## Pending V29.2.3 — Max Loss USD memory (Dec 12, 2026)
+**IMPLEMENTED; QA and deployment hold.** User corrected that Stress Risk % retained its value but Max Loss USD did not. Root cause: the existing owner/account-specific preference only seeded the picker and was blocked in all retrospective modes; new drafts loaded a blank max loss. Reuse that exact storage key and restore its last valid explicit amount on fresh 0DTE forms (after submit/clear/reopen) and normal account/instrument switches. Enable memory for manually reported past fills, including backdrop dismissal; keep historical edits/import links, clones and restored drafts isolated. Explicit saved draft values/blank win; clearing the individual Max Loss field forgets only that scope. Never apply the preference to a different account/owner or replace the Desk's actual allowed risk. Stress % logic unchanged. Tests cover account separation, explicit blank/clear, historical isolation, delayed wheel edit, submit/clear/reload. Branch v29-2-3-max-loss-memory, base b9185cd35b77fdf882b95bae70e4a6af4a78c764. No production deployment authorized for this correction; hold until requested. No schema or backend changes.
+
 ## Latest verified release — V29.2.2 — December 12, 2026
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This checkpoint supersedes older pending/hold descriptions of the USD plan, risk-status and past-trade submission fixes. No approved pending changes remain in that scope.
 

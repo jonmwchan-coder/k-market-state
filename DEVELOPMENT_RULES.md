@@ -1,5 +1,8 @@
 # Market State — permanent development rules
 
+## Pending Max Loss USD memory
+The 0DTE Max Loss USD planning preference is per local owner and account, reused on new normal forms including manual retrospective fills. Explicit saved/edited draft values win; historical edit/import, clone and restored contexts cannot overwrite the preference. Explicitly clearing only the Max Loss field forgets it. It is never a Desk budget override. Preserve Stress Loss % behavior and existing risk math.
+
 ## Latest verified release — V29.2.2 — December 12, 2026
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This checkpoint supersedes older pending/hold descriptions of the USD plan, risk-status and past-trade submission fixes. No approved pending changes remain in that scope.
 
