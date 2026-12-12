@@ -111,3 +111,18 @@ test('an archived test can be explicitly returned without restoring journal or a
  const out=await f.ui.returnEntry(f.r,expected,{fromArchive:true});
  assert.equal(out.status,'returned');await f.ui.scan();assert.equal(f.calls.filter(c=>c.action==='return').length,1);assert.equal(f.calls.filter(c=>['submit','resubmit','correct'].includes(c.action)).length,0);
 });
+
+test('risk waits for auth readiness and requests immediately on sign-in, Options entry and account switch',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),listeners=new Map(),calls=[];let ready=false,mode='0DTE',account='A',owner='owner-a',release=null;
+ const context={DKRiskBridge:{...B,createClient:()=>({call:async(action,data)=>{calls.push({action,...data});if(action==='risk'){if(release)await release;return projection(data.accountKey);}throw Error('unexpected action');}})},DKTradeLabCloud:{riskSessionReady:()=>ready},navigator:{onLine:true},document:{hidden:false,addEventListener(){}},addEventListener:(name,fn)=>listeners.set(name,fn),setInterval(){},Date};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../trade-lab-risk-ui.js'),'utf8'),context);
+ const ui=context.DKRiskBridgeUI.create({enabled:()=>true,owner:()=>owner,account:()=>account,instrument:()=>mode,records:()=>[],imports:()=>[]});
+ ui.start();assert.equal(calls.length,0);assert.equal(ui.current(),null);
+ ready=true;listeners.get('dk:cloud-session')();assert.equal(calls[0].accountKey,'A');
+ await new Promise(setImmediate);assert.equal(ui.current().accountName,'A');
+ const n=calls.length;mode='Futures';await ui.refresh();mode='0DTE';await ui.refresh();assert.equal(calls.length,n+1);
+ account='B';await ui.refresh();assert.equal(ui.current().accountName,'B');
+ ready=false;listeners.get('dk:cloud-session')();assert.equal(ui.current(),null);assert.equal(ui.lastKnown(),null);
+ const before=calls.length;await ui.refresh(true);assert.equal(calls.length,before);
+ ready=true;listeners.get('dk:cloud-session')();await new Promise(setImmediate);assert.equal(ui.current().accountName,'B');
+});
