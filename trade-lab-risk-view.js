@@ -15,23 +15,24 @@ function mount(h){
     box.style.color='#facc15';
    }else{
     const blocked=unverified||r.locked||r.unresolvedReceipts||r.syncStatus!=='confirmed';
-    // Only a fresh server-confirmed zero is shown as exhausted. Never confuse
-    // missing or stale capacity with an actual zero balance.
-    const knownZero=fresh&&r.spendableCad===0,remaining=blocked?0:r.spendableCad,percent=r.allocationCad>0?Math.round(Math.min(1,Math.max(0,remaining/r.allocationCad))*100):0;
-    const exhausted=knownZero||fresh&&!unverified&&remaining===0,unknown=unverified&&!knownZero;
+    // The Desk reports remaining financial allocation separately from spendable
+    // capacity. A receipt review or lock must not masquerade as exhausted risk.
+    const unknown=unverified,remaining=unknown?0:r.remainingCad,exhausted=!unknown&&remaining===0;
+    const percent=r.allocationCad>0?Math.round(Math.min(1,Math.max(0,remaining/r.allocationCad))*100):0;
     const row=make('div');row.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-variant-numeric:tabular-nums';
-    const ring=make('div');ring.style.cssText='width:58px;height:58px;flex:0 0 58px;border-radius:50%;display:grid;place-items:center;background:'+(exhausted?'#ef4444':unknown?'#3b3047':'conic-gradient(#bd9af9 '+percent+'%,#3b3047 0)');
+    const ring=make('div');ring.style.cssText='width:58px;height:58px;flex:0 0 58px;border-radius:50%;display:grid;place-items:center;background:'+(exhausted?'#ef4444':unknown?'#3b3047':'conic-gradient('+(blocked?'#fbbf24':'#bd9af9')+' '+percent+'%,#3b3047 0)');
     const inner=make('strong',unknown?'—':percent+'%');inner.style.cssText='width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:#17121f;color:#e9defb;font-size:13px';ring.append(inner);
-    const primary=make('div'),caption=make('small','DAILY RISK LEFT · CAD'),amount=make('strong',unknown?'—':'$'+remaining.toFixed(2));caption.style.cssText='font-size:9px;letter-spacing:.08em;color:#baacc9';amount.style.cssText='display:block;font-size:22px;line-height:1.15;color:'+(blocked||remaining<=0?'#fca5a5':'#d6baff');primary.append(caption,amount);
+    const primary=make('div'),caption=make('small',blocked&&!unknown&&!exhausted?'DESK REPORTED RISK LEFT · CAD':'DAILY RISK LEFT · CAD'),amount=make('strong',unknown?'—':'$'+remaining.toFixed(2));caption.style.cssText='font-size:9px;letter-spacing:.08em;color:#baacc9';amount.style.cssText='display:block;font-size:22px;line-height:1.15;color:'+(exhausted?'#fca5a5':blocked?'#fcd34d':'#d6baff');primary.append(caption,amount);
     const mini=make('div');mini.style.cssText='display:flex;flex:1;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;min-width:0';
     for(const [label,v] of [['Used',r.realizedLossCad+r.reservedRiskCad],['Losses',r.realizedLossCad],['Reserved',r.reservedRiskCad],['Cap',r.allocationCad]]){const cell=make('div'),l=make('small',label),value=make('strong','$'+v.toFixed(2));l.style.cssText='display:block;color:#b8aec7;font-size:10px';value.style.cssText='display:block;color:#e4dcef;font-size:12px';cell.append(l,value);mini.append(cell);}
     row.append(ring,primary,mini);box.append(row);const footer=make('small',r.accountName+' · '+(unknown?'Unverified · last known remaining $'+r.remainingCad.toFixed(2):r.locked?'Locked':blocked?'Review required':remaining<=0?'Exhausted':'Synced')+' · '+r.sessionDateET+' ET');footer.style.cssText='display:block;font-size:10px;color:#baacc9;margin-top:4px';box.append(footer);
     if(r.locked&&fresh){const t=Math.max(0,Math.ceil((Number(r.lockoutUntilMs)-Date.now())/1000));box.append(make('strong','TRADING LOCKED - '+[Math.floor(t/3600),Math.floor(t%3600/60),t%60].map(x=>String(x).padStart(2,'0')).join(':')));}
     if(c.error)box.append(make('small',c.error));
     else if(unknown&&!pending&&!c.loading)box.append(make('small','Risk unavailable — refresh required'));
+    if(!unknown&&blocked&&!exhausted){const warning=make('strong','RISK BLOCKED · $'+r.spendableCad.toFixed(2)+' CAD spendable');warning.dataset.riskBlocked='true';warning.style.cssText='display:block;text-align:center;font-size:14px;color:#fcd34d;margin:7px 0 2px';box.append(warning);}
     if(r.unresolvedReceipts)box.append(make('small','Unresolved entry receipt · review required.'));
     if(fresh&&r.exceededCad>0){const warning=make('strong','RISK EXCEEDED · CAD $'+r.exceededCad.toFixed(2));warning.dataset.riskExceeded='true';warning.setAttribute('role','status');warning.style.cssText='display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:8px 4px;text-align:center;font-size:17px;font-weight:800;color:#fca5a5;border-top:1px solid #78343e;letter-spacing:.025em';box.append(warning);}
-    box.style.color=blocked||r.spendableCad<=0?'#fca5a5':'#86efac';
+    box.style.color=exhausted?'#fca5a5':blocked?'#fcd34d':'#86efac';
    }
    h.paint?.();
   }

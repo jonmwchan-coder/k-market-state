@@ -47,7 +47,7 @@ try{
    const box=document.createElement('div');document.body.append(box);
    let archived=false,returned=0,verified=false,confirmValue=null;
    const receipt=()=>({status:'accepted',positionId:'fixture',entryRevisionId:null,ledgerRevision:9,returnEligible:!verified});
-   let exhausted=false;const risk=()=>({version:1,currency:'CAD',sessionDateET:date,generatedAtMs:Date.now(),sourceRevision:9,remainingCad:exhausted?0:40,spendableCad:exhausted?0:40,perTradeCapCad:60,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:0,reserveMode:'stress',locked:false,unresolvedReceipts:0,syncStatus:'confirmed',contractMultiplier:100,accountName:'Fixture',allocationCad:120,realizedLossCad:20,reservedRiskCad:60,exceededCad:exhausted?25:0});
+   let exhausted=false,reviewing=false;const risk=()=>({version:1,currency:'CAD',sessionDateET:date,generatedAtMs:Date.now(),sourceRevision:9,remainingCad:exhausted?0:reviewing?131.40:40,spendableCad:exhausted||reviewing?0:40,perTradeCapCad:60,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:0,reserveMode:'stress',locked:false,unresolvedReceipts:reviewing?1:0,syncStatus:reviewing?'review':'confirmed',contractMultiplier:100,accountName:'Fixture',allocationCad:reviewing?200:120,realizedLossCad:20,reservedRiskCad:60,exceededCad:exhausted?25:0});
    const cloud=window.DKTradeLabCloud,oldSync=cloud.syncRiskDeskRecord;
    const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
    try{
@@ -56,7 +56,9 @@ try{
     const v=window.DKRiskBridgeView.mount({enabled:()=>true,owner:()=>'fixture',account:()=>fields.account,instrument:()=>'0DTE',records:()=>[record],imports:()=>[],archived:()=>archived,wasArchived:()=>archived,archive:()=>{archived=true;return true;},statusBox:box});
     await v.readReceipt(record);await v.refresh(true);
     const banner=box.textContent.includes('DAILY RISK LEFT')&&box.textContent.includes('$40.00');
-    exhausted=true;await v.refresh(true);const zero=box.textContent.includes('0%')&&box.textContent.includes('$0.00')&&box.querySelector('[data-risk-exceeded]')?.style.textAlign==='center';exhausted=false;await v.refresh(true);
+    exhausted=true;await v.refresh(true);const zero=box.textContent.includes('0%')&&box.textContent.includes('$0.00')&&box.querySelector('[data-risk-exceeded]')?.style.textAlign==='center';exhausted=false;await v.refresh(true);reviewing=true;await v.refresh(true);const blockedRisk=box.textContent.includes('$131.40')&&box.textContent.includes('RISK BLOCKED')&&!!box.querySelector('[data-risk-blocked]')&&!box.textContent.includes('Exhausted');reviewing=false;await v.refresh(true);
+    const planHost=document.createElement('div');document.body.append(planHost);
+    const planUI=window.DKTradePlan.install(planHost,{direction:()=> 'Long',instrument:()=> '0DTE',account:()=>fields.account,useLinkedRisk:()=>true,linkedRisk:()=>({...risk(),remainingCad:131.40,spendableCad:131.40,perTradeCapCad:131.40,fxCadPerUsd:1.4257})});planUI.load({tradePlanSymbol:'SPX',plannedEntry:'7875.80',plannedPremiumEntry:'2.30',stressedStopPct:'50',maxLossUsd:'900'},{usePreference:false});const planCorrect=planHost.querySelector('[data-recommended-qty]').textContent==='7'&&planHost.querySelector('[data-option-exposure]').textContent.includes('$805.00')&&planHost.querySelector('[data-extra-qty]').textContent.includes('$20.00')&&planHost.querySelector('[data-desk-quantity]').textContent.includes('QTY: 0')&&planUI.capture().plannedTradeQuantity===0;planHost.remove();
     v.confirm(fields,a=>{confirmValue=a;return true;});
     const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');
     const defaults=f.elements.namedItem('strike').value==='7050.25'&&f.elements.namedItem('qty').value==='2'&&f.elements.namedItem('price').value==='1.4'&&!f.elements.namedItem('lotto')&&rect.width<=innerWidth;
@@ -71,10 +73,10 @@ try{
     const protectedFill=buttons()[1].disabled;buttons()[2].click();await tick();
     verified=false;await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');await buttons()[1].onclick();await tick();
     const acknowledged=archived&&returned===1;
-    return {banner,zero,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged};
+    return {banner,zero,blockedRisk,planCorrect,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged};
    }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
   })()`);
-  assert.deepEqual(result,{banner:true,zero:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2.1 confirmation/archive at '+width);
+  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2.1 confirmation/archive at '+width);
  }
  // Combined calendar, direct state choices and backdrop-save use the actual app.
  for(const width of [1280,390]){
@@ -84,6 +86,7 @@ try{
   await evaluate(`(()=>{const d=document.getElementById('dkPastTimeDialog');d.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:-1,clientY:-1}));d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:-1,clientY:-1}));})()`);
   await until('!document.getElementById("dkPastTimeDialog").open');
   assert.equal(await evaluate('document.getElementById("dkCaptureContext").hidden && document.getElementById("dkRetroCancelTime").hidden && document.getElementById("dkCaptureTitle").hidden'),true);
+  assert.equal(await evaluate('document.getElementById("dkSubmit").textContent==="Save past journal" && document.getElementById("dkEntryTimeHint").textContent.includes("no Swing Desk submission") && document.getElementById("dkEntryTimeHint").dataset.visible==="true"'),true);
   await evaluate('document.getElementById("dkEntryClock").click()');
   assert.equal(await evaluate('document.querySelector(\'[data-state-field="htf"][data-state-value="Bullish"]\').getAttribute("aria-pressed")==="true"'),true);
   await evaluate('document.getElementById("dkPastClearEntry").click()');

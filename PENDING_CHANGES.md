@@ -1,5 +1,12 @@
 # Market State — pending changes and permanent handoff
 
+## Pending V29.2.2 — planning quantity, live risk clarity, past journal submission (Dec 12, 2026)
+**IMPLEMENTED; pending QA and deployment hold.** User asked to accumulate for next release; no production deployment authorized in this turn. Base main `66b91b90dc010a0b1db0ca6dc21c50e9c34f0fbc`; branch `v29-2-2-plan-risk-clarity`. Live Market V29.2.1 / Desk v3.56 remain unchanged.
+- Read-only production diagnosis: previously unresolved receipt now cleared (0 outstanding); recent archived 0DTE journal submission was retrospective (no confirmed Desk entry attached), not an established transport failure. Do not silently forward historical or archived observations or fabricate an execution. Explicitly label past-journal-only mode and receipt, retain calendar's existing Use submission time instead action; live linked journal save distinguishes local success from Desk acknowledgement. Verify repeated actual-fill submit/return/retry on synthetic fixtures before release.
+- Separate USD plan recommendation, stress loss and next-contract additional USD from Desk CAD-constrained auto quantity. Repro premium 2.30, stress 50%, max loss USD 900 -> $115/contract, 7 planned, $805 stress loss, +$20 to size 8 (before fees); Desk may permit zero with CAD 131.40 and FX 1.4257. Keep existing Desk fee/FX/rounding/lock/receipt limits and explicit actual-fill confirmation; no risk override. Show distinct review/unknown/exhausted messages and amber blocked indication with reported remaining amount rather than a false zero/red ring. No backend changes required for these confirmed UI/plan issues.
+- Regression coverage for exact user inputs, preserved financial caps and no inferred fill quantity, review vs exhausted donut, retrospective journal-only label. Run branch CI; release version/cache/asset sync only upon explicit deploy authorization. No production trading data modified.
+
+
 ## Latest verified release — December 12, 2026 (America/Toronto)
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This checkpoint supersedes all older live/pending/blocked descriptions for the coordinated undo/Order Entry/Journal/Replay scope. No deployment hold or approved pending item from that scope remains.

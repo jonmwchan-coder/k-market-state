@@ -477,7 +477,11 @@ const CAPTURE_CONFIRMATION_MS=3000;
  layout.textContent+='#dkCaptureReceipt,#dkEditSavedBanner,.dk-review-saved{transition:opacity .24s ease}#dkCaptureReceipt.dk-fading,#dkEditSavedBanner.dk-fading,.dk-review-saved.dk-fading{opacity:0}.dk-review-saved{color:#86efac}@media(min-width:768px) and (pointer:fine){html.dk-replay-active #dkReplayWorkspace{scroll-snap-stop:normal}}#dkRecords .dk-record-detail-body[hidden]{display:none!important}.dk-record-title{display:flex;align-items:center;gap:6px}.dk-record-title button{min-width:32px;padding:4px 8px}#dkRecords .dk-journal-actions{flex-wrap:wrap}#dkOrderReviewDialog textarea{width:100%;box-sizing:border-box}';
 let receiptTimer,receiptFadeTimer;function hideCaptureReceipt(){clearTimeout(receiptTimer);clearTimeout(receiptFadeTimer);receiptTimer=null;captureReceipt.hidden=true;captureReceipt.classList.remove('dk-fading');}function fadeCaptureReceipt(){captureReceipt.classList.add('dk-fading');receiptFadeTimer=setTimeout(hideCaptureReceipt,240);}captureReceipt.querySelector('button').onclick=hideCaptureReceipt;
 function showCaptureReceipt(title,detail,tone='success'){clearTimeout(receiptTimer);clearTimeout(receiptFadeTimer);captureReceipt.classList.remove('dk-fading');captureReceipt.dataset.tone=tone;tell('dkCaptureReceiptIcon',tone==='warning'?'!':'✓');captureReceipt.hidden=false;tell('dkCaptureReceiptTitle',title);tell('dkCaptureReceiptText',detail);if(tone==='success')receiptTimer=setTimeout(fadeCaptureReceipt,CAPTURE_CONFIRMATION_MS);}
-function receiptForRecord(r,savedAt){const label=r.fields.label||'Unknown',title=r.status==='live'?'Trade '+label+' submitted successfully':({missed:'Missed trade',unfilled:'Not filled',cancelled:'Cancelled trade'}[r.status]||'Record')+' '+label+' saved';return {title,savedAt,mark:r.status==='live'?'Trade submitted':'Record saved',detail:[r.fields.direction,C.accountLabel(r.fields.account||''),rangeSaveNote(r.fields),'Saved on this device'].filter(Boolean).join(' · ')};}
+function receiptForRecord(r,savedAt){
+ const label=r.fields.label||'Unknown',past=r.status==='live'&&r.retrospective,linked=r.status==='live'&&!!r.riskDeskEntry;
+ const title=past?'Past trade '+label+' saved':linked?'Trade '+label+' journal saved':r.status==='live'?'Trade '+label+' submitted successfully':({missed:'Missed trade',unfilled:'Not filled',cancelled:'Cancelled trade'}[r.status]||'Record')+' '+label+' saved';
+ return {title,savedAt,mark:past||linked?'Journal saved':r.status==='live'?'Trade submitted':'Record saved',detail:[r.fields.direction,C.accountLabel(r.fields.account||''),rangeSaveNote(r.fields),'Saved on this device',past?'Journal only · not sent to Swing Desk':linked?'Desk acknowledgement shown on trade record':''].filter(Boolean).join(' · ')};
+}
 function gexWallValid(f){if(!f.confluence?.includes('GEX')||!f.gexWallPrice)return true;return /^\d+(?:\.\d+)?$/.test(f.gexWallPrice)&&Number.isFinite(Number(f.gexWallPrice))&&Number(f.gexWallPrice)>0;}
 function gexWallLabel(f){return f?.confluence?.includes('GEX')&&f.gexWallPrice&&gexWallValid(f)?(f.gexWallSymbol||'SPX')+' '+f.gexWallPrice:null;}
 const accountRiskStatus=el('div',undefined,'dk-wide dk-record');accountRiskStatus.id='dkLinkedRiskStatus';accountRiskStatus.setAttribute('role','status');formIdentity().after(accountRiskStatus);
@@ -597,9 +601,10 @@ function syncPastTimeControls(){
  const canEditPast=!editing||!!editTarget()?.retrospective;clock.disabled=!canEditPast;value.disabled=!canEditPast;
  row.dataset.mode=editing?'editing':invalid?'invalid':hasTime?'retro':'live';
  value.hidden=!hasTime;value.textContent=invalid?'!':compactEntryTime(input.value||draft.retro?.time,C.etDate());
- const message=invalid?'Check the entry date/time — not saved.':editing?'Original entry time retained':linked?'Linked broker execution · time verified from import':hasTime?'Past trade · retrospective · '+(input.value||draft.retro?.time||'').replace('T',' ')+' ET':'Blank = time of submission';
+ const journalOnly=!editing&&hasTime&&!invalid;
+ const message=invalid?'Check the entry date/time — not saved.':editing?'Original entry time retained':journalOnly?'Past journal only · no Swing Desk submission'+(linked?' · broker time verified':''):'Blank = time of submission';
  tell('dkEntryTimeHint',message);value.title=message;clock.title=hasTime?message:'Set optional entry time (ET); blank uses submission time';
- $('dkEntryTimeHint').dataset.visible=String(invalid);
+ $('dkEntryTimeHint').dataset.visible=String(invalid||journalOnly);$('dkEntryTimeHint').dataset.tone=invalid?'error':journalOnly?'past':'normal';
  if(input.disabled)setEntryTimeEditor(false);
 }
 layout.textContent+=`
@@ -620,7 +625,7 @@ layout.textContent+=`
 #dkCaptureCard #dkEntryTimeRow[data-inline-past=true] #dkEntryClock,#dkCaptureCard #dkEntryTimeRow[data-inline-past=true] #dkEntryTimeValue{display:none!important}
 @media(max-width:420px){#dkCaptureCard #dkPastTradeTimes{grid-template-columns:1fr}}
 #dkCaptureCard #dkEntryTimeHint{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#dkCaptureCard #dkEntryTimeHint[data-visible=true]{position:static;flex-basis:100%;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;color:#fecdd3;font-size:11px}
+#dkCaptureCard #dkEntryTimeHint[data-visible=true]{position:static;flex-basis:100%;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;color:#fecdd3;font-size:11px}#dkCaptureCard #dkEntryTimeHint[data-tone=past]{color:#fcd34d;font-weight:650}
 @media(pointer:coarse){#dkCaptureCard #dkEntryClock{min-height:44px;height:44px;min-width:44px;width:44px}#dkCaptureCard #dkRetroCancelTime,#dkCaptureCard #dkEntryTimeDone{min-height:38px;height:38px;min-width:38px;width:38px}#dkCaptureCard #dkEntryTimeValue{min-height:38px}}
 `;
 function updatePastTradeTimes(){
@@ -654,7 +659,7 @@ function updateRetroUI(){
  input.value=draft.retro?.time||'';input.removeAttribute('aria-invalid');input.disabled=editing||!!draft.retro?.tradeId;if(!enabled||input.disabled)setEntryTimeEditor(false);
  refreshCaptureModeBanner();
  $('dkFreeze').disabled=enabled;$('dkFreeze').hidden=enabled;if(enabled)tell('dkFrozen',editing?'Changes are saved as a new journal revision. Original entry evidence remains intact.':'');
- $('dkMiss').disabled=enabled;$('dkUnfilled').disabled=enabled;$('dkCancel').disabled=enabled;$('dkSubmit').textContent=editing?'Save changes':enabled?'Save past trade':'Submit trade';syncPastTimeControls();updatePastTradeTimes();
+ $('dkMiss').disabled=enabled;$('dkUnfilled').disabled=enabled;$('dkCancel').disabled=enabled;$('dkSubmit').textContent=editing?'Save changes':enabled?'Save past journal':'Submit trade';syncPastTimeControls();updatePastTradeTimes();
 }
 function enterRetro(time,tradeId,openedSnapshot=snapshot(),override=null){
  if(!time&&!tradeId||draft.editRecordId)return false;
