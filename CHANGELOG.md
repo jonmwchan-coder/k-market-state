@@ -1,5 +1,15 @@
 # Market State — production release history
 
+## Verified production release — V29.2.4 — December 12, 2026
+
+**IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** All approved V29.2.4 quantity changes are released; no remaining pending items in this scope. The internal branch name `v29-2-5-auto-quantity-recalc` is not a released version.
+
+Production: https://k-market-state.vercel.app — READY deployment `dpl_EVPALYFW94J1FakCr4VGXdRofenB`, functional main commit `d1f90fc0f1d80ea16c102b9dd5ed3d5ca17d0907` (PR #30). Exact tested candidate `8b8d46062d0ff39243eb90e298c4960153d65645`, READY preview `dpl_HTjALZ1Ujxfw3BwwDyB5WdVWBXXL`; merge comparison has zero changed files. Previous live rollback pin `ec00364382a6518e3f3ddaa36a2be07ac9b29183` / `dpl_5Yv2FVedVDC3iJ7WLZtNAofgF8VL` (V29.2.3). Public title, domain alias, HTML, service worker and seven versioned scripts returned HTTP 200 and exact released Git content. Immediate production error/fatal log scan returned no entries. Documentation-only follow-up may change the deployment SHA without a version change.
+
+- One editable 0DTE QTY field: calculation is authoritative for new/unsubmitted plans until explicitly manually overridden. Genuine edits to premium, USD maximum loss, stress percentage or Lotto mode reset the override before draft capture and submission. Same numeric value, unrelated edits, Swing Desk polling and draft reload preserve an intentional override; Auto restores live calculation. Existing recorded trade edits preserve explicit quantities and historical facts. Extra-next-contract USD is based on the local recommendation.
+- Swing Desk risk budget is advisory only in Market State; never clamp quantity, defaults or actual-fill recording. Preserve explicit actual-fill confirmation, account separation, identity, reconciliation, return protections, Desk fee/FX/rounding/risk math and Desk's own lockout rules. Desk v3.56 live commit `376c2d8c54f092a2bd6af866d473e4045cd6e623` matches paired test target. No backend/schema/storage changes or production trade mutation; no new database backup taken for this frontend-only release; prior verified backups retained.
+- Final CI run `48960445648`: 18/18 regression, 11/11 linked-trade, 4/4 paired integration, desktop/mobile Chromium passed. Physical iPad/Fold and authenticated real-trade execution remain untested. Do not clear browser storage; rollback code without replacing newer trading data.
+
 ## Latest verified release — V29.2.3 — December 12, 2026
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This supersedes all older pending/hold descriptions for Max Loss memory, returned-trade resubmission and planned risk conversion. No approved outstanding item in this scope.
 
