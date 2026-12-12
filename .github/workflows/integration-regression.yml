@@ -10,6 +10,7 @@ on:
       - "v29-2-3-max-loss-memory"
       - "v29-2-4-advisory-desk-quantity"
       - "v29-2-5-auto-quantity-recalc"
+      - "v29-2-5-execution-ux"
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +26,7 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production ec00364382a6518e3f3ddaa36a2be07ac9b29183
+          git worktree add --detach /tmp/market-production f82514ddd922ed69b328c4d479f5994d66e9e558
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
           node --input-type=module <<'JS'

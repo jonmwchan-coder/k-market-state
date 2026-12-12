@@ -15,7 +15,7 @@ function validPlanNumber(raw,spec={}){
  if(spec.decimals!==undefined&&(v.split('.')[1]||'').length>spec.decimals)return false;
  return spec.max===undefined||Number(v)<=spec.max;
 }
-const planNumberSpecs={plannedPremiumEntry:{width:2,maxInteger:2,decimals:2,max:99.99,noReference:true},stressedStopPct:{width:3,maxInteger:3,decimals:2,max:100,noReference:true},executionStopPoints:{width:3,noReference:true},maxLossUsd:{width:4,maxInteger:6,decimals:2,max:999999.99}};
+const planNumberSpecs={plannedPremiumEntry:{width:2,maxInteger:2,decimals:2,max:99.99,noReference:true},stressedStopPct:{width:3,maxInteger:3,decimals:2,max:100,noReference:true},executionStopPoints:{width:3,noReference:true},maxLossUsd:{width:4,maxInteger:6,decimals:2,max:999999.99},tradeQuantity:{width:3,maxInteger:9,decimals:0,precision:0,max:999999999,noReference:true}};
 function planNumberSpec(name){return planNumberSpecs[name]||{};}
 const num=v=>typeof v==='string'&&!v.trim()||v===null||v===undefined?null:Number.isFinite(Number(v))&&Number(v)>0?Number(v):null;
 const fmt=v=>Number(v).toFixed(2);
@@ -175,7 +175,7 @@ function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,lab
 }
 
 function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk=()=>null,localPending=()=>false,useLinkedRisk=()=>false,allowMaxLossPreference=()=>false,autoOnSizingEdit=()=>true}){
- host.className='dk-wide dk-trade-plan';host.innerHTML='<div class="dk-plan-head"><strong>Trade plan</strong></div><div class="dk-plan-grid"><label>Planned entry<input name="plannedEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label data-futures-plan><span class="dk-plan-stop-label">Execution stop (pts)</span><input name="executionStopPoints" type="text" inputmode="decimal" autocomplete="off" placeholder="Points"></label><label data-option-plan hidden>Planned Premium Entry<input name="plannedPremiumEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><div class="dk-option-risk-row" data-option-plan hidden><label>Stress Loss %<input name="stressedStopPct" type="text" inputmode="decimal" autocomplete="off" placeholder="%"></label><label>Max Loss USD<input name="maxLossUsd" type="text" inputmode="decimal" autocomplete="off" placeholder="$"></label><div class="dk-lotto-cell"><span aria-hidden="true">&nbsp;</span><button type="button" data-lotto-toggle aria-pressed="false">Lotto</button></div></div><div class="dk-option-qty-row" data-option-plan hidden><div class="dk-option-recommend"><label>QTY <small data-qty-mode>Auto</small></label><div class="dk-qty-edit"><input name="tradeQuantity" type="text" inputmode="numeric" autocomplete="off" placeholder="—" aria-label="Contract quantity"><button type="button" data-qty-auto hidden aria-label="Restore calculated quantity">Auto</button></div><small data-extra-qty></small></div><small data-option-exposure aria-live="polite"></small><small data-desk-quantity aria-live="polite" hidden></small></div><input type="hidden" name="lottoMode"><input type="hidden" name="lottoPreviousStressPct"><label>Structural invalidation<input name="structuralInvalidationPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label>Invalidation basis<select name="invalidationBasis"><option value="">Not recorded</option><option>Local trigger wick</option><option>Prior structural swing</option><option>Sweep extreme</option><option>AOI / DK level failure</option><option>Range failure</option><option>Other</option><option>Undefined</option></select></label><label>TP1<input name="tp1" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp1"></small></label><label>TP2<input name="tp2" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp2"></small></label></div><p class="dk-plan-summary" aria-live="polite"></p>';
+ host.className='dk-wide dk-trade-plan';host.innerHTML='<div class="dk-plan-head"><strong>Trade plan</strong></div><div class="dk-plan-grid"><label>Planned entry<input name="plannedEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label data-futures-plan><span class="dk-plan-stop-label">Execution stop (pts)</span><input name="executionStopPoints" type="text" inputmode="decimal" autocomplete="off" placeholder="Points"></label><label data-option-plan hidden>Planned Premium Entry<input name="plannedPremiumEntry" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><div class="dk-option-risk-row" data-option-plan hidden><label>Stress Loss %<input name="stressedStopPct" type="text" inputmode="decimal" autocomplete="off" placeholder="%"></label><div class="dk-option-stress-readout"><span>Planned stress loss</span><output data-option-exposure aria-live="polite"></output></div><label>Max Loss USD<input name="maxLossUsd" type="text" inputmode="decimal" autocomplete="off" placeholder="$"></label><div class="dk-lotto-cell"><span aria-hidden="true">&nbsp;</span><button type="button" data-lotto-toggle aria-pressed="false">Lotto</button></div></div><div class="dk-option-qty-row" data-option-plan hidden><div class="dk-option-recommend"><label>QTY <small data-qty-mode>Auto</small></label><div class="dk-qty-edit"><button type="button" data-qty-auto hidden aria-label="Restore calculated quantity">Auto</button><input name="tradeQuantity" type="text" inputmode="none" autocomplete="off" placeholder="—" aria-label="Contract quantity"><small data-extra-qty></small></div></div><small data-desk-quantity aria-live="polite" hidden></small></div><input type="hidden" name="lottoMode"><input type="hidden" name="lottoPreviousStressPct"><label>Structural invalidation<input name="structuralInvalidationPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"></label><label>Invalidation basis<select name="invalidationBasis"><option value="">Not recorded</option><option>Local trigger wick</option><option>Prior structural swing</option><option>Sweep extreme</option><option>AOI / DK level failure</option><option>Range failure</option><option>Other</option><option>Undefined</option></select></label><label>TP1<input name="tp1" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp1"></small></label><label>TP2<input name="tp2" type="text" inputmode="decimal" autocomplete="off" placeholder="Price"><small data-plan-summary="tp2"></small></label></div><p class="dk-plan-summary" aria-live="polite"></p>';
  const doc=host.ownerDocument,ticker=doc.createElement('div');ticker.className='dk-plan-ticker';ticker.hidden=true;
  ticker.innerHTML='<span class="dk-capture-caption">Ticker</span><select name="tradePlanSymbol" hidden aria-hidden="true" tabindex="-1"></select><button type="button" class="dk-plan-ticker-toggle" aria-haspopup="true" aria-expanded="false" aria-label="Select underlying ticker">SPX ▾</button><div class="dk-plan-ticker-menu" hidden><div class="dk-plan-ticker-list"></div><div class="dk-plan-ticker-add"><input type="text" autocomplete="off" autocapitalize="characters" maxlength="15" placeholder="New ticker" aria-label="New ticker"><button type="button">Add</button></div><small class="dk-plan-ticker-error" role="status"></small></div>';
  (tickerHost||host.querySelector('.dk-plan-head')).append(ticker);
@@ -197,10 +197,10 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
  doc.addEventListener('pointerdown',e=>{if(!menu.hidden&&!ticker.contains(e.target))closeTicker();});
  setSymbol('SPX');
  const priceEditor=mobilePriceEditor({host,field,getSymbol:()=>currentInstrument()==='Futures'?'NQ':symbol.value||'SPX',
-  names:[...prices,'executionStopPoints',...optionPriceFields],
-  labels:{...priceLabels,executionStopPoints:'Invalidation / stop distance',plannedPremiumEntry:'Planned Premium Entry',stressedStopPct:'Stressed Stop',maxLossUsd:'Max Loss'},
-  forceWheels:name=>['plannedEntry','executionStopPoints','structuralInvalidationPrice',...optionPriceFields].includes(name),
-  specFor:planNumberSpec,displaySymbol:(name,s)=>name==='maxLossUsd'?'USD':name==='stressedStopPct'?'%':name==='plannedPremiumEntry'?'premium':name==='executionStopPoints'?'points':s,
+  names:[...prices,'executionStopPoints',...optionPriceFields,'tradeQuantity'],
+  labels:{...priceLabels,executionStopPoints:'Invalidation / stop distance',plannedPremiumEntry:'Planned Premium Entry',stressedStopPct:'Stressed Stop',maxLossUsd:'Max Loss',tradeQuantity:'Quantity'},
+  forceWheels:name=>['plannedEntry','executionStopPoints','structuralInvalidationPrice',...optionPriceFields,'tradeQuantity'].includes(name),
+  specFor:planNumberSpec,displaySymbol:(name,s)=>name==='tradeQuantity'?'contracts':name==='maxLossUsd'?'USD':name==='stressedStopPct'?'%':name==='plannedPremiumEntry'?'premium':name==='executionStopPoints'?'points':s,
   rememberNames:['plannedEntry','maxLossUsd'],seedField:name=>['plannedEntry','maxLossUsd'].includes(name)?null:'plannedEntry',
   memoryKeyFor:name=>name==='maxLossUsd'?maxLossScope():undefined,
   memoryRead:(name,saved)=>name==='maxLossUsd'?maxLossMemoryReference(saved):undefined,
@@ -227,7 +227,738 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
   qty.placeholder=plan?String(plan.recommended):'—';
   host.querySelector('[data-qty-mode]').textContent=qtyOverride?'Manual':'Calculated';
   auto.hidden=!qtyOverride;
-  extra.textContent=plan?' +$'+plan.extraForNext.toFixed(2)+' for '+(plan.recommended+1):'';
+  extra.textContent=plan?'+
+  qty.setAttribute('aria-invalid',String(!!qtyOverride&&(!/^\d{1,9}$/.test(qtyOverride)||Number(qtyOverride)<=0||plan&&!plan.validOverride)));
+  exposure.textContent=plan?(!plan.validOverride?'Invalid QTY':'
+  exposure.dataset.over=String(!!plan&&(plan.overBudget||!plan.validOverride||plan.quantity===0));
+  // No second quantity, no "allowed QTY", and no extra confirmation.
+  // Daily budget and risk overrun remain visible; stale/locked data is labelled.
+  desk.hidden=!options||!risk?.deskStatus||risk.deskStatus==='confirmed'&&!risk.deskOver;
+  desk.style.cssText='grid-column:1/-1;display:'+(desk.hidden?'none':'block')+';text-align:center;line-height:1.4;font-size:13px;font-weight:600;color:#fcd34d';
+  desk.textContent=risk?.deskStatus==='unverified'?'Desk budget unverified':risk?.deskStatus==='locked'?'Desk budget locked / under review':risk?.deskOver?'Exceeds Swing Desk risk budget'+(risk.deskLimitKind==='per-trade'?' (per-trade cap)':''):'';
+  if(risk?.deskStatus==='confirmed'&&risk.deskOver&&Number.isFinite(risk.deskExceededCad)){const amount=doc.createElement('strong');amount.style.color='#fca5a5';amount.textContent=' · CAD 
+
+  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
+  if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
+  if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
+  for(const k of [...prices,'executionStopPoints',...optionPriceFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionPriceFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stress loss must be >0 and ≤100%':k==='maxLossUsd'?'Enter valid positive max loss USD':'Premium entry must be >0 and ≤99.99');}
+  for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
+  host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
+  sizingSnapshot=sizingKey();
+ }
+ function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
+  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
+  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
+  // A normal account/instrument switch loads only that scope's preference.
+  const scope=maxLossScope();if(scope!==activeMaxLossScope){if(allowMaxLossPreference())field('maxLossUsd').value=rememberedMaxLoss(scope);activeMaxLossScope=scope;}
+  paint();
+ }
+ function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
+  qtyOverride=String(f.tradeQuantity??'').trim();qtyEditing=false;
+  activeMaxLossScope=maxLossScope();
+  // New forms inherit the last explicit USD plan for this account. A saved
+  // draft's explicit value (including a blank) wins; historical edits are isolated.
+  if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
+ }
+ function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
+ function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ host.querySelector('[data-lotto-toggle]').onclick=()=>{const mode=field('lottoMode'),stress=field('stressedStopPct'),previous=field('lottoPreviousStressPct');if(mode.value==='true'){mode.value='';stress.value=previous.value;previous.value='';}else{previous.value=stress.value;mode.value='true';stress.value='100';}mode.dispatchEvent(new Event('change',{bubbles:true}));};
+ // Target listeners must reset the override before the form captures/autosaves.
+ for(const k of optionPriceFields){field(k).addEventListener('input',sizingEdited);field(k).addEventListener('change',sizingEdited);}
+ field('lottoMode').addEventListener('change',sizingEdited);
+ const qtyInput=field('tradeQuantity');
+ // Target listeners run before the parent form captures its draft.
+ qtyInput.addEventListener('focus',()=>{qtyEditing=true;});
+ qtyInput.addEventListener('input',()=>{qtyEditing=true;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('change',()=>{qtyEditing=false;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('blur',()=>{qtyEditing=false;paint();});
+ host.querySelector('[data-qty-auto]').onclick=()=>{qtyEditing=false;qtyInput.value='';qtyInput.dispatchEvent(new Event('change',{bubbles:true}));};
+ stop.addEventListener('change',remember);
+ return {sync,load,capture,paint};
+}
+function installRangePriceWheels(host,{getSymbol,allowReference}){
+ const names=['rangeUpper','rangeLower'];
+ return mobilePriceEditor({host,field:n=>host.querySelector('[name="'+n+'"]'),getSymbol,allowReference,names,
+  labels:{rangeUpper:'Relevant range · UB',rangeLower:'Relevant range · LB'},
+  rememberNames:names,memoryField:n=>n,memoryNamespace:'dk-relevant-range-price-wheel-v1-',
+  seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
+}
+
+/* Inline 12-hour reference editor; stored candle times remain HH:MM Eastern. */
+const padTime=n=>String(n).padStart(2,'0');
+function splitReferenceTime(t){
+ if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return ['12','0','0','AM'];
+ const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
+}
+function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
+ let values=['12','0','0','AM'];
+ function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
+ function render(seed){
+  values=splitReferenceTime(seed);wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
+   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+  write();
+ }
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
+ function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+ dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
+ dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
+ dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
+ periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
+ return {reset};
+}
+
+/* All custom modal backdrops use the same cancellation path as Escape.
+   Existing cancel guards and save-on-dismiss price pickers stay authoritative.
+   Require a full outside click, never a swipe that started inside a wheel. */
+function isOutsideDialog(dialog,x,y){const r=dialog.getBoundingClientRect();return x<r.left||x>r.right||y<r.top||y>r.bottom;}
+function installBackdropDismiss(doc){
+ if(!doc||doc.__dkBackdropDismiss)return;doc.__dkBackdropDismiss=true;let start=null,release=null;
+ const backdrop=e=>{const d=e.target;return d?.tagName==='DIALOG'&&d.open&&isOutsideDialog(d,e.clientX,e.clientY)?d:null;};
+ doc.addEventListener('pointerdown',e=>{start=e.isPrimary!==false&&e.button===0?backdrop(e):null;release=null;},true);
+ doc.addEventListener('pointerup',e=>{release=start&&backdrop(e)===start?start:null;},true);
+ doc.addEventListener('pointercancel',()=>{start=null;release=null;},true);
+ doc.addEventListener('click',e=>{const dialog=release;start=null;release=null;if(!dialog||backdrop(e)!==dialog)return;e.preventDefault();e.stopPropagation();
+  const cancel=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(cancel)&&dialog.open)dialog.close();
+ },true);
+}
+installBackdropDismiss(root.document);
+
+root.DKTradePlan={isMobileDevice:mobileDevice,mobilePriceEditor,optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+})(typeof window==='undefined'?globalThis:window);
++plan.extraForNext.toFixed(2)+' for '+(plan.recommended+1):'';
+  qty.setAttribute('aria-invalid',String(!!qtyOverride&&(!/^\d{1,9}$/.test(qtyOverride)||Number(qtyOverride)<=0||plan&&!plan.validOverride)));
+  exposure.textContent=plan?(!plan.validOverride?'Enter a positive whole contract quantity.':'Planned stress loss $'+(Math.ceil(plan.plannedLoss*100-1e-8)/100).toFixed(2)+(plan.overBudget?' · OVER MAX LOSS':plan.quantity===0?' · USD max loss below one contract':'')):'Enter premium, stress % and max loss to size.';
+  exposure.dataset.over=String(!!plan&&(plan.overBudget||!plan.validOverride||plan.quantity===0));
+  // No second quantity, no "allowed QTY", and no extra confirmation.
+  // Daily budget and risk overrun remain visible; stale/locked data is labelled.
+  desk.hidden=!options||!risk?.deskStatus||risk.deskStatus==='confirmed'&&!risk.deskOver;
+  desk.style.cssText='grid-column:1/-1;display:'+(desk.hidden?'none':'block')+';line-height:1.4;font-size:12px;color:#fcd34d';
+  desk.textContent=risk?.deskStatus==='unverified'?'Desk budget unverified · quantity unchanged':risk?.deskStatus==='locked'?'Desk budget locked / under review · quantity unchanged':risk?.deskOver?'Exceeds Swing Desk risk budget · quantity unchanged':'';
+
+  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
+  if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
+  if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
+  for(const k of [...prices,'executionStopPoints',...optionPriceFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionPriceFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stress loss must be >0 and ≤100%':k==='maxLossUsd'?'Enter valid positive max loss USD':'Premium entry must be >0 and ≤99.99');}
+  for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
+  host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
+  sizingSnapshot=sizingKey();
+ }
+ function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
+  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
+  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
+  // A normal account/instrument switch loads only that scope's preference.
+  const scope=maxLossScope();if(scope!==activeMaxLossScope){if(allowMaxLossPreference())field('maxLossUsd').value=rememberedMaxLoss(scope);activeMaxLossScope=scope;}
+  paint();
+ }
+ function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
+  qtyOverride=String(f.tradeQuantity??'').trim();qtyEditing=false;
+  activeMaxLossScope=maxLossScope();
+  // New forms inherit the last explicit USD plan for this account. A saved
+  // draft's explicit value (including a blank) wins; historical edits are isolated.
+  if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
+ }
+ function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
+ function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ host.querySelector('[data-lotto-toggle]').onclick=()=>{const mode=field('lottoMode'),stress=field('stressedStopPct'),previous=field('lottoPreviousStressPct');if(mode.value==='true'){mode.value='';stress.value=previous.value;previous.value='';}else{previous.value=stress.value;mode.value='true';stress.value='100';}mode.dispatchEvent(new Event('change',{bubbles:true}));};
+ // Target listeners must reset the override before the form captures/autosaves.
+ for(const k of optionPriceFields){field(k).addEventListener('input',sizingEdited);field(k).addEventListener('change',sizingEdited);}
+ field('lottoMode').addEventListener('change',sizingEdited);
+ const qtyInput=field('tradeQuantity');
+ // Target listeners run before the parent form captures its draft.
+ qtyInput.addEventListener('focus',()=>{qtyEditing=true;qtyInput.select();});
+ qtyInput.addEventListener('input',()=>{qtyEditing=true;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('change',()=>{qtyEditing=false;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('blur',()=>{qtyEditing=false;paint();});
+ host.querySelector('[data-qty-auto]').onclick=()=>{qtyEditing=false;qtyInput.value='';qtyInput.dispatchEvent(new Event('change',{bubbles:true}));};
+ stop.addEventListener('change',remember);
+ return {sync,load,capture,paint};
+}
+function installRangePriceWheels(host,{getSymbol,allowReference}){
+ const names=['rangeUpper','rangeLower'];
+ return mobilePriceEditor({host,field:n=>host.querySelector('[name="'+n+'"]'),getSymbol,allowReference,names,
+  labels:{rangeUpper:'Relevant range · UB',rangeLower:'Relevant range · LB'},
+  rememberNames:names,memoryField:n=>n,memoryNamespace:'dk-relevant-range-price-wheel-v1-',
+  seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
+}
+
+/* Inline 12-hour reference editor; stored candle times remain HH:MM Eastern. */
+const padTime=n=>String(n).padStart(2,'0');
+function splitReferenceTime(t){
+ if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return ['12','0','0','AM'];
+ const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
+}
+function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
+ let values=['12','0','0','AM'];
+ function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
+ function render(seed){
+  values=splitReferenceTime(seed);wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
+   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+  write();
+ }
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
+ function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+ dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
+ dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
+ dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
+ periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
+ return {reset};
+}
+
+/* All custom modal backdrops use the same cancellation path as Escape.
+   Existing cancel guards and save-on-dismiss price pickers stay authoritative.
+   Require a full outside click, never a swipe that started inside a wheel. */
+function isOutsideDialog(dialog,x,y){const r=dialog.getBoundingClientRect();return x<r.left||x>r.right||y<r.top||y>r.bottom;}
+function installBackdropDismiss(doc){
+ if(!doc||doc.__dkBackdropDismiss)return;doc.__dkBackdropDismiss=true;let start=null,release=null;
+ const backdrop=e=>{const d=e.target;return d?.tagName==='DIALOG'&&d.open&&isOutsideDialog(d,e.clientX,e.clientY)?d:null;};
+ doc.addEventListener('pointerdown',e=>{start=e.isPrimary!==false&&e.button===0?backdrop(e):null;release=null;},true);
+ doc.addEventListener('pointerup',e=>{release=start&&backdrop(e)===start?start:null;},true);
+ doc.addEventListener('pointercancel',()=>{start=null;release=null;},true);
+ doc.addEventListener('click',e=>{const dialog=release;start=null;release=null;if(!dialog||backdrop(e)!==dialog)return;e.preventDefault();e.stopPropagation();
+  const cancel=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(cancel)&&dialog.open)dialog.close();
+ },true);
+}
+installBackdropDismiss(root.document);
+
+root.DKTradePlan={mobilePriceEditor,optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+})(typeof window==='undefined'?globalThis:window);
++(Math.ceil(plan.plannedLoss*100-1e-8)/100).toFixed(2)+' USD'+(plan.overBudget?' · OVER MAX':plan.quantity===0?' · below 1 contract':'')):'—';
+  exposure.dataset.over=String(!!plan&&(plan.overBudget||!plan.validOverride||plan.quantity===0));
+  // No second quantity, no "allowed QTY", and no extra confirmation.
+  // Daily budget and risk overrun remain visible; stale/locked data is labelled.
+  desk.hidden=!options||!risk?.deskStatus||risk.deskStatus==='confirmed'&&!risk.deskOver;
+  desk.style.cssText='grid-column:1/-1;display:'+(desk.hidden?'none':'block')+';line-height:1.4;font-size:12px;color:#fcd34d';
+  desk.textContent=risk?.deskStatus==='unverified'?'Desk budget unverified · quantity unchanged':risk?.deskStatus==='locked'?'Desk budget locked / under review · quantity unchanged':risk?.deskOver?'Exceeds Swing Desk risk budget · quantity unchanged':'';
+
+  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
+  if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
+  if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
+  for(const k of [...prices,'executionStopPoints',...optionPriceFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionPriceFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stress loss must be >0 and ≤100%':k==='maxLossUsd'?'Enter valid positive max loss USD':'Premium entry must be >0 and ≤99.99');}
+  for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
+  host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
+  sizingSnapshot=sizingKey();
+ }
+ function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
+  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
+  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
+  // A normal account/instrument switch loads only that scope's preference.
+  const scope=maxLossScope();if(scope!==activeMaxLossScope){if(allowMaxLossPreference())field('maxLossUsd').value=rememberedMaxLoss(scope);activeMaxLossScope=scope;}
+  paint();
+ }
+ function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
+  qtyOverride=String(f.tradeQuantity??'').trim();qtyEditing=false;
+  activeMaxLossScope=maxLossScope();
+  // New forms inherit the last explicit USD plan for this account. A saved
+  // draft's explicit value (including a blank) wins; historical edits are isolated.
+  if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
+ }
+ function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
+ function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ host.querySelector('[data-lotto-toggle]').onclick=()=>{const mode=field('lottoMode'),stress=field('stressedStopPct'),previous=field('lottoPreviousStressPct');if(mode.value==='true'){mode.value='';stress.value=previous.value;previous.value='';}else{previous.value=stress.value;mode.value='true';stress.value='100';}mode.dispatchEvent(new Event('change',{bubbles:true}));};
+ // Target listeners must reset the override before the form captures/autosaves.
+ for(const k of optionPriceFields){field(k).addEventListener('input',sizingEdited);field(k).addEventListener('change',sizingEdited);}
+ field('lottoMode').addEventListener('change',sizingEdited);
+ const qtyInput=field('tradeQuantity');
+ // Target listeners run before the parent form captures its draft.
+ qtyInput.addEventListener('focus',()=>{qtyEditing=true;qtyInput.select();});
+ qtyInput.addEventListener('input',()=>{qtyEditing=true;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('change',()=>{qtyEditing=false;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('blur',()=>{qtyEditing=false;paint();});
+ host.querySelector('[data-qty-auto]').onclick=()=>{qtyEditing=false;qtyInput.value='';qtyInput.dispatchEvent(new Event('change',{bubbles:true}));};
+ stop.addEventListener('change',remember);
+ return {sync,load,capture,paint};
+}
+function installRangePriceWheels(host,{getSymbol,allowReference}){
+ const names=['rangeUpper','rangeLower'];
+ return mobilePriceEditor({host,field:n=>host.querySelector('[name="'+n+'"]'),getSymbol,allowReference,names,
+  labels:{rangeUpper:'Relevant range · UB',rangeLower:'Relevant range · LB'},
+  rememberNames:names,memoryField:n=>n,memoryNamespace:'dk-relevant-range-price-wheel-v1-',
+  seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
+}
+
+/* Inline 12-hour reference editor; stored candle times remain HH:MM Eastern. */
+const padTime=n=>String(n).padStart(2,'0');
+function splitReferenceTime(t){
+ if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return ['12','0','0','AM'];
+ const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
+}
+function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
+ let values=['12','0','0','AM'];
+ function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
+ function render(seed){
+  values=splitReferenceTime(seed);wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
+   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+  write();
+ }
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
+ function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+ dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
+ dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
+ dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
+ periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
+ return {reset};
+}
+
+/* All custom modal backdrops use the same cancellation path as Escape.
+   Existing cancel guards and save-on-dismiss price pickers stay authoritative.
+   Require a full outside click, never a swipe that started inside a wheel. */
+function isOutsideDialog(dialog,x,y){const r=dialog.getBoundingClientRect();return x<r.left||x>r.right||y<r.top||y>r.bottom;}
+function installBackdropDismiss(doc){
+ if(!doc||doc.__dkBackdropDismiss)return;doc.__dkBackdropDismiss=true;let start=null,release=null;
+ const backdrop=e=>{const d=e.target;return d?.tagName==='DIALOG'&&d.open&&isOutsideDialog(d,e.clientX,e.clientY)?d:null;};
+ doc.addEventListener('pointerdown',e=>{start=e.isPrimary!==false&&e.button===0?backdrop(e):null;release=null;},true);
+ doc.addEventListener('pointerup',e=>{release=start&&backdrop(e)===start?start:null;},true);
+ doc.addEventListener('pointercancel',()=>{start=null;release=null;},true);
+ doc.addEventListener('click',e=>{const dialog=release;start=null;release=null;if(!dialog||backdrop(e)!==dialog)return;e.preventDefault();e.stopPropagation();
+  const cancel=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(cancel)&&dialog.open)dialog.close();
+ },true);
+}
+installBackdropDismiss(root.document);
+
+root.DKTradePlan={mobilePriceEditor,optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+})(typeof window==='undefined'?globalThis:window);
++plan.extraForNext.toFixed(2)+' for '+(plan.recommended+1):'';
+  qty.setAttribute('aria-invalid',String(!!qtyOverride&&(!/^\d{1,9}$/.test(qtyOverride)||Number(qtyOverride)<=0||plan&&!plan.validOverride)));
+  exposure.textContent=plan?(!plan.validOverride?'Enter a positive whole contract quantity.':'Planned stress loss $'+(Math.ceil(plan.plannedLoss*100-1e-8)/100).toFixed(2)+(plan.overBudget?' · OVER MAX LOSS':plan.quantity===0?' · USD max loss below one contract':'')):'Enter premium, stress % and max loss to size.';
+  exposure.dataset.over=String(!!plan&&(plan.overBudget||!plan.validOverride||plan.quantity===0));
+  // No second quantity, no "allowed QTY", and no extra confirmation.
+  // Daily budget and risk overrun remain visible; stale/locked data is labelled.
+  desk.hidden=!options||!risk?.deskStatus||risk.deskStatus==='confirmed'&&!risk.deskOver;
+  desk.style.cssText='grid-column:1/-1;display:'+(desk.hidden?'none':'block')+';line-height:1.4;font-size:12px;color:#fcd34d';
+  desk.textContent=risk?.deskStatus==='unverified'?'Desk budget unverified · quantity unchanged':risk?.deskStatus==='locked'?'Desk budget locked / under review · quantity unchanged':risk?.deskOver?'Exceeds Swing Desk risk budget · quantity unchanged':'';
+
+  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
+  if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
+  if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
+  for(const k of [...prices,'executionStopPoints',...optionPriceFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionPriceFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stress loss must be >0 and ≤100%':k==='maxLossUsd'?'Enter valid positive max loss USD':'Premium entry must be >0 and ≤99.99');}
+  for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
+  host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
+  sizingSnapshot=sizingKey();
+ }
+ function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
+  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
+  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
+  // A normal account/instrument switch loads only that scope's preference.
+  const scope=maxLossScope();if(scope!==activeMaxLossScope){if(allowMaxLossPreference())field('maxLossUsd').value=rememberedMaxLoss(scope);activeMaxLossScope=scope;}
+  paint();
+ }
+ function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
+  qtyOverride=String(f.tradeQuantity??'').trim();qtyEditing=false;
+  activeMaxLossScope=maxLossScope();
+  // New forms inherit the last explicit USD plan for this account. A saved
+  // draft's explicit value (including a blank) wins; historical edits are isolated.
+  if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
+ }
+ function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
+ function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ host.querySelector('[data-lotto-toggle]').onclick=()=>{const mode=field('lottoMode'),stress=field('stressedStopPct'),previous=field('lottoPreviousStressPct');if(mode.value==='true'){mode.value='';stress.value=previous.value;previous.value='';}else{previous.value=stress.value;mode.value='true';stress.value='100';}mode.dispatchEvent(new Event('change',{bubbles:true}));};
+ // Target listeners must reset the override before the form captures/autosaves.
+ for(const k of optionPriceFields){field(k).addEventListener('input',sizingEdited);field(k).addEventListener('change',sizingEdited);}
+ field('lottoMode').addEventListener('change',sizingEdited);
+ const qtyInput=field('tradeQuantity');
+ // Target listeners run before the parent form captures its draft.
+ qtyInput.addEventListener('focus',()=>{qtyEditing=true;qtyInput.select();});
+ qtyInput.addEventListener('input',()=>{qtyEditing=true;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('change',()=>{qtyEditing=false;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('blur',()=>{qtyEditing=false;paint();});
+ host.querySelector('[data-qty-auto]').onclick=()=>{qtyEditing=false;qtyInput.value='';qtyInput.dispatchEvent(new Event('change',{bubbles:true}));};
+ stop.addEventListener('change',remember);
+ return {sync,load,capture,paint};
+}
+function installRangePriceWheels(host,{getSymbol,allowReference}){
+ const names=['rangeUpper','rangeLower'];
+ return mobilePriceEditor({host,field:n=>host.querySelector('[name="'+n+'"]'),getSymbol,allowReference,names,
+  labels:{rangeUpper:'Relevant range · UB',rangeLower:'Relevant range · LB'},
+  rememberNames:names,memoryField:n=>n,memoryNamespace:'dk-relevant-range-price-wheel-v1-',
+  seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
+}
+
+/* Inline 12-hour reference editor; stored candle times remain HH:MM Eastern. */
+const padTime=n=>String(n).padStart(2,'0');
+function splitReferenceTime(t){
+ if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return ['12','0','0','AM'];
+ const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
+}
+function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
+ let values=['12','0','0','AM'];
+ function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
+ function render(seed){
+  values=splitReferenceTime(seed);wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
+   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+  write();
+ }
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
+ function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+ dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
+ dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
+ dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
+ periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
+ return {reset};
+}
+
+/* All custom modal backdrops use the same cancellation path as Escape.
+   Existing cancel guards and save-on-dismiss price pickers stay authoritative.
+   Require a full outside click, never a swipe that started inside a wheel. */
+function isOutsideDialog(dialog,x,y){const r=dialog.getBoundingClientRect();return x<r.left||x>r.right||y<r.top||y>r.bottom;}
+function installBackdropDismiss(doc){
+ if(!doc||doc.__dkBackdropDismiss)return;doc.__dkBackdropDismiss=true;let start=null,release=null;
+ const backdrop=e=>{const d=e.target;return d?.tagName==='DIALOG'&&d.open&&isOutsideDialog(d,e.clientX,e.clientY)?d:null;};
+ doc.addEventListener('pointerdown',e=>{start=e.isPrimary!==false&&e.button===0?backdrop(e):null;release=null;},true);
+ doc.addEventListener('pointerup',e=>{release=start&&backdrop(e)===start?start:null;},true);
+ doc.addEventListener('pointercancel',()=>{start=null;release=null;},true);
+ doc.addEventListener('click',e=>{const dialog=release;start=null;release=null;if(!dialog||backdrop(e)!==dialog)return;e.preventDefault();e.stopPropagation();
+  const cancel=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(cancel)&&dialog.open)dialog.close();
+ },true);
+}
+installBackdropDismiss(root.document);
+
+root.DKTradePlan={mobilePriceEditor,optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+})(typeof window==='undefined'?globalThis:window);
++risk.deskExceededCad.toFixed(2)+' over';desk.append(amount);}
+
+  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
+  if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
+  if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
+  for(const k of [...prices,'executionStopPoints',...optionPriceFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionPriceFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stress loss must be >0 and ≤100%':k==='maxLossUsd'?'Enter valid positive max loss USD':'Premium entry must be >0 and ≤99.99');}
+  for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
+  host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
+  sizingSnapshot=sizingKey();
+ }
+ function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
+  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
+  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
+  // A normal account/instrument switch loads only that scope's preference.
+  const scope=maxLossScope();if(scope!==activeMaxLossScope){if(allowMaxLossPreference())field('maxLossUsd').value=rememberedMaxLoss(scope);activeMaxLossScope=scope;}
+  paint();
+ }
+ function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
+  qtyOverride=String(f.tradeQuantity??'').trim();qtyEditing=false;
+  activeMaxLossScope=maxLossScope();
+  // New forms inherit the last explicit USD plan for this account. A saved
+  // draft's explicit value (including a blank) wins; historical edits are isolated.
+  if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
+ }
+ function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
+ function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ host.querySelector('[data-lotto-toggle]').onclick=()=>{const mode=field('lottoMode'),stress=field('stressedStopPct'),previous=field('lottoPreviousStressPct');if(mode.value==='true'){mode.value='';stress.value=previous.value;previous.value='';}else{previous.value=stress.value;mode.value='true';stress.value='100';}mode.dispatchEvent(new Event('change',{bubbles:true}));};
+ // Target listeners must reset the override before the form captures/autosaves.
+ for(const k of optionPriceFields){field(k).addEventListener('input',sizingEdited);field(k).addEventListener('change',sizingEdited);}
+ field('lottoMode').addEventListener('change',sizingEdited);
+ const qtyInput=field('tradeQuantity');
+ // Target listeners run before the parent form captures its draft.
+ qtyInput.addEventListener('focus',()=>{qtyEditing=true;qtyInput.select();});
+ qtyInput.addEventListener('input',()=>{qtyEditing=true;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('change',()=>{qtyEditing=false;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('blur',()=>{qtyEditing=false;paint();});
+ host.querySelector('[data-qty-auto]').onclick=()=>{qtyEditing=false;qtyInput.value='';qtyInput.dispatchEvent(new Event('change',{bubbles:true}));};
+ stop.addEventListener('change',remember);
+ return {sync,load,capture,paint};
+}
+function installRangePriceWheels(host,{getSymbol,allowReference}){
+ const names=['rangeUpper','rangeLower'];
+ return mobilePriceEditor({host,field:n=>host.querySelector('[name="'+n+'"]'),getSymbol,allowReference,names,
+  labels:{rangeUpper:'Relevant range · UB',rangeLower:'Relevant range · LB'},
+  rememberNames:names,memoryField:n=>n,memoryNamespace:'dk-relevant-range-price-wheel-v1-',
+  seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
+}
+
+/* Inline 12-hour reference editor; stored candle times remain HH:MM Eastern. */
+const padTime=n=>String(n).padStart(2,'0');
+function splitReferenceTime(t){
+ if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return ['12','0','0','AM'];
+ const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
+}
+function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
+ let values=['12','0','0','AM'];
+ function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
+ function render(seed){
+  values=splitReferenceTime(seed);wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
+   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+  write();
+ }
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
+ function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+ dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
+ dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
+ dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
+ periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
+ return {reset};
+}
+
+/* All custom modal backdrops use the same cancellation path as Escape.
+   Existing cancel guards and save-on-dismiss price pickers stay authoritative.
+   Require a full outside click, never a swipe that started inside a wheel. */
+function isOutsideDialog(dialog,x,y){const r=dialog.getBoundingClientRect();return x<r.left||x>r.right||y<r.top||y>r.bottom;}
+function installBackdropDismiss(doc){
+ if(!doc||doc.__dkBackdropDismiss)return;doc.__dkBackdropDismiss=true;let start=null,release=null;
+ const backdrop=e=>{const d=e.target;return d?.tagName==='DIALOG'&&d.open&&isOutsideDialog(d,e.clientX,e.clientY)?d:null;};
+ doc.addEventListener('pointerdown',e=>{start=e.isPrimary!==false&&e.button===0?backdrop(e):null;release=null;},true);
+ doc.addEventListener('pointerup',e=>{release=start&&backdrop(e)===start?start:null;},true);
+ doc.addEventListener('pointercancel',()=>{start=null;release=null;},true);
+ doc.addEventListener('click',e=>{const dialog=release;start=null;release=null;if(!dialog||backdrop(e)!==dialog)return;e.preventDefault();e.stopPropagation();
+  const cancel=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(cancel)&&dialog.open)dialog.close();
+ },true);
+}
+installBackdropDismiss(root.document);
+
+root.DKTradePlan={mobilePriceEditor,optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+})(typeof window==='undefined'?globalThis:window);
++plan.extraForNext.toFixed(2)+' for '+(plan.recommended+1):'';
+  qty.setAttribute('aria-invalid',String(!!qtyOverride&&(!/^\d{1,9}$/.test(qtyOverride)||Number(qtyOverride)<=0||plan&&!plan.validOverride)));
+  exposure.textContent=plan?(!plan.validOverride?'Enter a positive whole contract quantity.':'Planned stress loss $'+(Math.ceil(plan.plannedLoss*100-1e-8)/100).toFixed(2)+(plan.overBudget?' · OVER MAX LOSS':plan.quantity===0?' · USD max loss below one contract':'')):'Enter premium, stress % and max loss to size.';
+  exposure.dataset.over=String(!!plan&&(plan.overBudget||!plan.validOverride||plan.quantity===0));
+  // No second quantity, no "allowed QTY", and no extra confirmation.
+  // Daily budget and risk overrun remain visible; stale/locked data is labelled.
+  desk.hidden=!options||!risk?.deskStatus||risk.deskStatus==='confirmed'&&!risk.deskOver;
+  desk.style.cssText='grid-column:1/-1;display:'+(desk.hidden?'none':'block')+';line-height:1.4;font-size:12px;color:#fcd34d';
+  desk.textContent=risk?.deskStatus==='unverified'?'Desk budget unverified · quantity unchanged':risk?.deskStatus==='locked'?'Desk budget locked / under review · quantity unchanged':risk?.deskOver?'Exceeds Swing Desk risk budget · quantity unchanged':'';
+
+  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
+  if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
+  if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
+  for(const k of [...prices,'executionStopPoints',...optionPriceFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionPriceFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stress loss must be >0 and ≤100%':k==='maxLossUsd'?'Enter valid positive max loss USD':'Premium entry must be >0 and ≤99.99');}
+  for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
+  host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
+  sizingSnapshot=sizingKey();
+ }
+ function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
+  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
+  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
+  // A normal account/instrument switch loads only that scope's preference.
+  const scope=maxLossScope();if(scope!==activeMaxLossScope){if(allowMaxLossPreference())field('maxLossUsd').value=rememberedMaxLoss(scope);activeMaxLossScope=scope;}
+  paint();
+ }
+ function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
+  qtyOverride=String(f.tradeQuantity??'').trim();qtyEditing=false;
+  activeMaxLossScope=maxLossScope();
+  // New forms inherit the last explicit USD plan for this account. A saved
+  // draft's explicit value (including a blank) wins; historical edits are isolated.
+  if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
+ }
+ function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
+ function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ host.querySelector('[data-lotto-toggle]').onclick=()=>{const mode=field('lottoMode'),stress=field('stressedStopPct'),previous=field('lottoPreviousStressPct');if(mode.value==='true'){mode.value='';stress.value=previous.value;previous.value='';}else{previous.value=stress.value;mode.value='true';stress.value='100';}mode.dispatchEvent(new Event('change',{bubbles:true}));};
+ // Target listeners must reset the override before the form captures/autosaves.
+ for(const k of optionPriceFields){field(k).addEventListener('input',sizingEdited);field(k).addEventListener('change',sizingEdited);}
+ field('lottoMode').addEventListener('change',sizingEdited);
+ const qtyInput=field('tradeQuantity');
+ // Target listeners run before the parent form captures its draft.
+ qtyInput.addEventListener('focus',()=>{qtyEditing=true;qtyInput.select();});
+ qtyInput.addEventListener('input',()=>{qtyEditing=true;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('change',()=>{qtyEditing=false;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('blur',()=>{qtyEditing=false;paint();});
+ host.querySelector('[data-qty-auto]').onclick=()=>{qtyEditing=false;qtyInput.value='';qtyInput.dispatchEvent(new Event('change',{bubbles:true}));};
+ stop.addEventListener('change',remember);
+ return {sync,load,capture,paint};
+}
+function installRangePriceWheels(host,{getSymbol,allowReference}){
+ const names=['rangeUpper','rangeLower'];
+ return mobilePriceEditor({host,field:n=>host.querySelector('[name="'+n+'"]'),getSymbol,allowReference,names,
+  labels:{rangeUpper:'Relevant range · UB',rangeLower:'Relevant range · LB'},
+  rememberNames:names,memoryField:n=>n,memoryNamespace:'dk-relevant-range-price-wheel-v1-',
+  seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
+}
+
+/* Inline 12-hour reference editor; stored candle times remain HH:MM Eastern. */
+const padTime=n=>String(n).padStart(2,'0');
+function splitReferenceTime(t){
+ if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return ['12','0','0','AM'];
+ const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
+}
+function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
+ let values=['12','0','0','AM'];
+ function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
+ function render(seed){
+  values=splitReferenceTime(seed);wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
+   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+  write();
+ }
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
+ function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+ dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
+ dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
+ dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
+ periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
+ return {reset};
+}
+
+/* All custom modal backdrops use the same cancellation path as Escape.
+   Existing cancel guards and save-on-dismiss price pickers stay authoritative.
+   Require a full outside click, never a swipe that started inside a wheel. */
+function isOutsideDialog(dialog,x,y){const r=dialog.getBoundingClientRect();return x<r.left||x>r.right||y<r.top||y>r.bottom;}
+function installBackdropDismiss(doc){
+ if(!doc||doc.__dkBackdropDismiss)return;doc.__dkBackdropDismiss=true;let start=null,release=null;
+ const backdrop=e=>{const d=e.target;return d?.tagName==='DIALOG'&&d.open&&isOutsideDialog(d,e.clientX,e.clientY)?d:null;};
+ doc.addEventListener('pointerdown',e=>{start=e.isPrimary!==false&&e.button===0?backdrop(e):null;release=null;},true);
+ doc.addEventListener('pointerup',e=>{release=start&&backdrop(e)===start?start:null;},true);
+ doc.addEventListener('pointercancel',()=>{start=null;release=null;},true);
+ doc.addEventListener('click',e=>{const dialog=release;start=null;release=null;if(!dialog||backdrop(e)!==dialog)return;e.preventDefault();e.stopPropagation();
+  const cancel=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(cancel)&&dialog.open)dialog.close();
+ },true);
+}
+installBackdropDismiss(root.document);
+
+root.DKTradePlan={mobilePriceEditor,optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+})(typeof window==='undefined'?globalThis:window);
++(Math.ceil(plan.plannedLoss*100-1e-8)/100).toFixed(2)+' USD'+(plan.overBudget?' · OVER MAX':plan.quantity===0?' · below 1 contract':'')):'—';
+  exposure.dataset.over=String(!!plan&&(plan.overBudget||!plan.validOverride||plan.quantity===0));
+  // No second quantity, no "allowed QTY", and no extra confirmation.
+  // Daily budget and risk overrun remain visible; stale/locked data is labelled.
+  desk.hidden=!options||!risk?.deskStatus||risk.deskStatus==='confirmed'&&!risk.deskOver;
+  desk.style.cssText='grid-column:1/-1;display:'+(desk.hidden?'none':'block')+';line-height:1.4;font-size:12px;color:#fcd34d';
+  desk.textContent=risk?.deskStatus==='unverified'?'Desk budget unverified · quantity unchanged':risk?.deskStatus==='locked'?'Desk budget locked / under review · quantity unchanged':risk?.deskOver?'Exceeds Swing Desk risk budget · quantity unchanged':'';
+
+  if(g.executionStopPrice!==undefined)parts.push((options?'Underlying invalidation':'Execution stop')+' '+fmt(g.executionStopPrice));
+  if(g.structuralInvalidationDistance!==undefined&&g.structuralInvalidationDistance<=0)parts.push('Invalidation must be beyond entry');
+  if(g.stopInsideStructure)parts.push('Execution stop inside structural invalidation');
+  for(const k of [...prices,'executionStopPoints',...optionPriceFields]){const input=field(k),bad=!validPlanNumber(input.value,planNumberSpec(k));input.setAttribute('aria-invalid',String(bad));if(options&&optionPriceFields.includes(k)&&bad)parts.push(k==='stressedStopPct'?'Stress loss must be >0 and ≤100%':k==='maxLossUsd'?'Enter valid positive max loss USD':'Premium entry must be >0 and ≤99.99');}
+  for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
+  host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
+  sizingSnapshot=sizingKey();
+ }
+ function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
+  if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
+  else if(activeSymbol!==s){if(!hasPrice())stop.value=pref(i,s);activeSymbol=s;setSymbol(s);}
+  // A normal account/instrument switch loads only that scope's preference.
+  const scope=maxLossScope();if(scope!==activeMaxLossScope){if(allowMaxLossPreference())field('maxLossUsd').value=rememberedMaxLoss(scope);activeMaxLossScope=scope;}
+  paint();
+ }
+ function load(f,{usePreference=true}={}){allowDailyReference=usePreference;activeInstrument=currentInstrument();activeSymbol=activeInstrument==='Futures'?'NQ':normalizedTicker(f.tradePlanSymbol)||recent[0]||'SPX';setSymbol(activeSymbol);
+  for(const k of [...prices,...optionFields,'invalidationBasis'])field(k).value=k==='lottoMode'?(f[k]===true||f[k]==='true'?'true':''):(f[k]??'');
+  qtyOverride=String(f.tradeQuantity??'').trim();qtyEditing=false;
+  activeMaxLossScope=maxLossScope();
+  // New forms inherit the last explicit USD plan for this account. A saved
+  // draft's explicit value (including a blank) wins; historical edits are isolated.
+  if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
+ }
+ function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
+ function capture(){const f=read();delete f.direction;if([...prices,...optionFields].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
+ host.querySelector('[data-lotto-toggle]').onclick=()=>{const mode=field('lottoMode'),stress=field('stressedStopPct'),previous=field('lottoPreviousStressPct');if(mode.value==='true'){mode.value='';stress.value=previous.value;previous.value='';}else{previous.value=stress.value;mode.value='true';stress.value='100';}mode.dispatchEvent(new Event('change',{bubbles:true}));};
+ // Target listeners must reset the override before the form captures/autosaves.
+ for(const k of optionPriceFields){field(k).addEventListener('input',sizingEdited);field(k).addEventListener('change',sizingEdited);}
+ field('lottoMode').addEventListener('change',sizingEdited);
+ const qtyInput=field('tradeQuantity');
+ // Target listeners run before the parent form captures its draft.
+ qtyInput.addEventListener('focus',()=>{qtyEditing=true;qtyInput.select();});
+ qtyInput.addEventListener('input',()=>{qtyEditing=true;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('change',()=>{qtyEditing=false;qtyOverride=qtyInput.value.trim();paint();});
+ qtyInput.addEventListener('blur',()=>{qtyEditing=false;paint();});
+ host.querySelector('[data-qty-auto]').onclick=()=>{qtyEditing=false;qtyInput.value='';qtyInput.dispatchEvent(new Event('change',{bubbles:true}));};
+ stop.addEventListener('change',remember);
+ return {sync,load,capture,paint};
+}
+function installRangePriceWheels(host,{getSymbol,allowReference}){
+ const names=['rangeUpper','rangeLower'];
+ return mobilePriceEditor({host,field:n=>host.querySelector('[name="'+n+'"]'),getSymbol,allowReference,names,
+  labels:{rangeUpper:'Relevant range · UB',rangeLower:'Relevant range · LB'},
+  rememberNames:names,memoryField:n=>n,memoryNamespace:'dk-relevant-range-price-wheel-v1-',
+  seedField:n=>n==='rangeUpper'?'rangeLower':'rangeUpper',referenceFirst:true,normalizeSeed:v=>v.replace(/,/g,''),dialogId:'dkRangePriceWheelTitle'});
+}
+
+/* Inline 12-hour reference editor; stored candle times remain HH:MM Eastern. */
+const padTime=n=>String(n).padStart(2,'0');
+function splitReferenceTime(t){
+ if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return ['12','0','0','AM'];
+ const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
+}
+function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
+ const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
+ let values=['12','0','0','AM'];
+ function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
+ function render(seed){
+  values=splitReferenceTime(seed);wheels.replaceChildren();
+  const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
+  cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
+   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+  write();
+ }
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
+ function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
+ dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
+ dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
+ dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
+ periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
+ return {reset};
+}
+
+/* All custom modal backdrops use the same cancellation path as Escape.
+   Existing cancel guards and save-on-dismiss price pickers stay authoritative.
+   Require a full outside click, never a swipe that started inside a wheel. */
+function isOutsideDialog(dialog,x,y){const r=dialog.getBoundingClientRect();return x<r.left||x>r.right||y<r.top||y>r.bottom;}
+function installBackdropDismiss(doc){
+ if(!doc||doc.__dkBackdropDismiss)return;doc.__dkBackdropDismiss=true;let start=null,release=null;
+ const backdrop=e=>{const d=e.target;return d?.tagName==='DIALOG'&&d.open&&isOutsideDialog(d,e.clientX,e.clientY)?d:null;};
+ doc.addEventListener('pointerdown',e=>{start=e.isPrimary!==false&&e.button===0?backdrop(e):null;release=null;},true);
+ doc.addEventListener('pointerup',e=>{release=start&&backdrop(e)===start?start:null;},true);
+ doc.addEventListener('pointercancel',()=>{start=null;release=null;},true);
+ doc.addEventListener('click',e=>{const dialog=release;start=null;release=null;if(!dialog||backdrop(e)!==dialog)return;e.preventDefault();e.stopPropagation();
+  const cancel=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(cancel)&&dialog.open)dialog.close();
+ },true);
+}
+installBackdropDismiss(root.document);
+
+root.DKTradePlan={mobilePriceEditor,optionRisk,supportIndex,geometry,containingBar,install,installRangePriceWheels,installReferenceTime,splitReferenceTime,referenceTime24,isOutsideDialog,installBackdropDismiss,priceWheelParts,priceWheelValue,dailyPriceReference,maxLossMemoryKey,maxLossMemoryReference,wheelSeed,validPlanNumber,planNumberSpec,recentTickerList,chooseRecentTicker};
+})(typeof window==='undefined'?globalThis:window);
++plan.extraForNext.toFixed(2)+' for '+(plan.recommended+1):'';
   qty.setAttribute('aria-invalid',String(!!qtyOverride&&(!/^\d{1,9}$/.test(qtyOverride)||Number(qtyOverride)<=0||plan&&!plan.validOverride)));
   exposure.textContent=plan?(!plan.validOverride?'Enter a positive whole contract quantity.':'Planned stress loss $'+(Math.ceil(plan.plannedLoss*100-1e-8)/100).toFixed(2)+(plan.overBudget?' · OVER MAX LOSS':plan.quantity===0?' · USD max loss below one contract':'')):'Enter premium, stress % and max loss to size.';
   exposure.dataset.over=String(!!plan&&(plan.overBudget||!plan.validOverride||plan.quantity===0));

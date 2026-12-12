@@ -1,5 +1,8 @@
 # Market State — permanent development rules
 
+## Execution UX requirements — 2026-12-12
+- Qty wheel defaults to three whole digits, saves on outside dismissal, no second quantity. Prominent same-row next-contract increment, red calculated stress readout beside stress input, centered CAD Desk overage (advisory only). Mobile actual-fill swipe is deliberate, cancelable, and reset on details edit; no automatic keyboard on modal open. Keep explicit submission and desktop checkbox. Do not conflate provisional exits with verified broker evidence.
+
 ## Verified production release — V29.2.4 — December 12, 2026
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** All approved V29.2.4 quantity changes are released; no remaining pending items in this scope. The internal branch name `v29-2-5-auto-quantity-recalc` is not a released version.
