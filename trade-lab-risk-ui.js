@@ -7,6 +7,7 @@ function create(hooks){
  const owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
  const archived=r=>!!hooks.archived?.(r.id);
+ const inFlight=r=>sending.has(key(r))||returning.has(key(r));
  const current=()=>scope===scopeNow()&&!error&&root.navigator?.onLine!==false?projection:null;
  const lastKnown=()=>scope===scopeNow()?known:null;
  const status=r=>{
@@ -36,7 +37,7 @@ function create(hooks){
   const result=await client.call('receipt',{accountKey:record.riskDeskEntry.accountKey,recordId:record.id});
   if(savedOwner!==owner())throw Error('Cloud account changed');
   const value=result.receipt||{status:'pending',reason:'No receipt yet'};
-  receipts.set(k,value);notify();return value;
+  if(!inFlight(record))receipts.set(k,value);notify();return value;
  }
  async function submit(record,{quiet=false,force=false}={}){
   if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)||sending.has(key(record))||returning.has(key(record)))return;
@@ -109,12 +110,12 @@ function create(hooks){
     if(savedOwner!==owner())return;
     if(sending.has(key(r))||returning.has(key(r)))continue;
     const state=status(r).status;
-    if(archived(r)||hooks.wasArchived?.(r.id)||state!=='pending'||!receipts.has(key(r))){
+    if(archived(r)||hooks.wasArchived?.(r.id)||state!=='pending'||!receipts.has(key(r))||receipts.get(key(r))?.reason?.startsWith('Return not confirmed')){
      // An old tab, a restored journal, or a failed acknowledgement is never
      // permission to restore a returned execution.
      try{await readReceipt(r);}catch{continue;}
     }
-    if(!archived(r)&&!hooks.wasArchived?.(r.id)&&status(r).status==='pending')await submit(r,{quiet:true});
+    if(!archived(r)&&!hooks.wasArchived?.(r.id)&&status(r).status==='pending'&&!receipts.get(key(r))?.reason?.startsWith('Return not confirmed'))await submit(r,{quiet:true});
    }
   }finally{running=false;notify();void refresh(true);}
  }
@@ -128,7 +129,7 @@ function create(hooks){
   setInterval(()=>{void scan();},30000);
   void scan();void refresh(true);
  }
- return {current,lastKnown,pending,status,readReceipt,returnEntry,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
+ return {current,lastKnown,pending,status,readReceipt,returnEntry,inFlight,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
 }
 root.DKRiskBridgeUI={create};
 if(typeof module!=='undefined'&&module.exports)module.exports={create};
