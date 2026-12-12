@@ -1,5 +1,12 @@
 # Market State — architecture and data-safety map
 
+## V29.2.7 — coordinated risk refresh and confirmation layout — December 12, 2026
+
+User authorized production release. Exact tested Market candidate `01e571b52602f30fc924adf4bc25584eeb1c1658`, Actions 49009635039 SUCCESS (24/24 regression, 17/17 linked, 4/4 paired, Chromium desktop/mobile). Desk v3.59 already READY at `9892f48f652090aa78add0c2585c2c2e054caacf` / `dpl_A3bysiPCcwFAUJSX5jA5938yeZpr`; differs from paired tested candidate only in pending documentation. Edge v5 ACTIVE, all 17 files exactly match reviewed Desk candidate. No further Desk or backend deployment necessary. No database/schema changes in this release. Market rollback pin `86cc601e3965bda984a163f887178ccd7e8f2568` / `dpl_Ayi5o3kpKJy8yGvpWwWSjq9sBWMv`. Final live verification checkpoint will be recorded on the release branch to avoid extra deployments.
+
+- Fresh daily cap and remaining risk from same Desk projection; next-session preview outside market hours, immediate lifecycle and mutation refresh, single-flight deduplication, visible-only adaptive polling, revision-aware receipts. Preserve frozen session, advisory sizing and execution protections.
+- Full-width confirmation/error rows, seamless slider, static Stress Loss N%, existing green success and one-second fade. Updated PWA assets. No preview.
+
 ## Pending V29.2.7 — coordinated risk projection
 
 Desk v3.59 risk action supports opt-in planningPreview, riskDateET and current ET freshness date. Market controller in trade-lab-risk-ui.js requests full owner/account-scoped projection, serializes/coalesces reads, refreshes on lifecycle and acknowledged mutations, polls only the visible 0DTE view and rechecks receipts on Desk revision changes. The existing bridge and Desk CAS/immutable execution protections remain authoritative; no schema migration. See PENDING_CHANGES.md for exact paired candidate and release gate.

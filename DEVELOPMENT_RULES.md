@@ -1,5 +1,12 @@
 # Market State — permanent development rules
 
+## V29.2.7 — coordinated risk refresh and confirmation layout — December 12, 2026
+
+User authorized production release. Exact tested Market candidate `01e571b52602f30fc924adf4bc25584eeb1c1658`, Actions 49009635039 SUCCESS (24/24 regression, 17/17 linked, 4/4 paired, Chromium desktop/mobile). Desk v3.59 already READY at `9892f48f652090aa78add0c2585c2c2e054caacf` / `dpl_A3bysiPCcwFAUJSX5jA5938yeZpr`; differs from paired tested candidate only in pending documentation. Edge v5 ACTIVE, all 17 files exactly match reviewed Desk candidate. No further Desk or backend deployment necessary. No database/schema changes in this release. Market rollback pin `86cc601e3965bda984a163f887178ccd7e8f2568` / `dpl_Ayi5o3kpKJy8yGvpWwWSjq9sBWMv`. Final live verification checkpoint will be recorded on the release branch to avoid extra deployments.
+
+- Fresh daily cap and remaining risk from same Desk projection; next-session preview outside market hours, immediate lifecycle and mutation refresh, single-flight deduplication, visible-only adaptive polling, revision-aware receipts. Preserve frozen session, advisory sizing and execution protections.
+- Full-width confirmation/error rows, seamless slider, static Stress Loss N%, existing green success and one-second fade. Updated PWA assets. No preview.
+
 ## Pending V29.2.7 risk freshness rule
 
 Daily maximum and remaining capacity must come from the same fresh Desk projection, with actual session date, owner/account isolation and explicit closed-market preview. Immediately refresh relevant lifecycle and mutation events; coalesce overlapping risk calls, use bounded visible-only polling for remote changes, and avoid repeated unchanged DOM redraws. Never loosen fixed session caps, lockouts, verified executions or advisory-only Market sizing. Confirmation stress summary is read-only “Stress Loss N%”; omit inherited explanation. No previews without explicit request.
