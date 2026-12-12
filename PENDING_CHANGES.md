@@ -1,5 +1,14 @@
 # Market State — pending changes and permanent handoff
 
+## V29.2.1 — Journal archive and tablet Replay
+Direct Archive in historical Journal Notes. Entry/exit dedicated row; Replay, Edit, Archive below. Broker-linked journal-only archive uses a new three-second non-resetting confirmation; original execution, source imports, notes and Desk risk remain intact. Raw broker-only executions remain available as execution history. Shared protection also applies in Order Entry. Replay containers explicitly fit available viewport, and each chart measures its host on resize/rotation/tab restoration; no automatic session fit or price zoom reset. Physical iPad verification still required. Included in authorized cumulative release.
+
+## V29.2.1 combined retrospective entry and archived undo
+Past-entry date/time, five retrospective Market State selectors, optional exit, and clear time live in one popup. Default from current live state, persist on Done/backdrop/Escape; never alter live state or timer. Preserve historical provenance; no No Trade selector. Keep existing actual execution/receipt protection; archived journal may explicitly undo an eligible test/erroneous provisional Desk entry without restoring journal, never automatically release real risk. Archived G may require legacy confirmation first. Release authorized Dec 12, 2026; verify paired CI and SQL before production.
+
+## Pending V29.2.1 — Order Entry and linked-risk recovery (Dec 12, 2026)
+User authorized coordinated release with Desk v3.56. Stay in Order Entry after saving, smooth scroll to top respecting reduced motion, remember live instrument per cloud owner, keep historical draft mode separate. Today’s heading prefers newer saved journal contract (broker evidence still wins), with confirmed execution history untouched. Fresh zero spendable risk gets a red ring and 0%; fresh risk excess gets its own prominent centered row. Hide redundant synchronization copy while preserving genuine uncertainty and review status. Explicit legacy undo recovery on active or archived journal, never automatic resubmit or unverified risk release. Live Trade G remains archived pending explicit erroneous-entry confirmation, Trade A is present in Desk cloud. No production data mutation in tests. Release gates and physical device limits remain.
+
 ## Authoritative completion checkpoint — December 12, 2026 (America/Toronto)
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** The authorized safe-return/execution-protection scope is RELEASED in both applications; no item from that scope remains pending. This checkpoint supersedes every older live/pending/blocked/next-action status below. Retained historical requirements remain valid unless explicitly superseded.

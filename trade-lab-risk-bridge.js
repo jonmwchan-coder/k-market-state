@@ -99,6 +99,18 @@ function resolveLinkedSource(records){
  return {entry,revision,revisionId:revision?.id??null,original};
 }
 
-const api={etParts,confirmationDefaults,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
+// Display-only: use the latest saved journal contract if it was edited
+// after the last confirmed Desk execution. Broker evidence is handled by the
+// caller and remains higher priority. Never mutate actual-fill history.
+function captureHeadingOption(record,fields,details){
+ const source=resolveLinkedSource([record]),e=source.entry.entry;
+ const edited=details&&Number(details.at)>Number(source.revision?.at??record.recordedAt??0);
+ const strike=Number(fields?.plannedEntry),symbol=String(fields?.tradePlanSymbol||'').trim().toUpperCase();
+ if(edited&&fields?.instrument==='0DTE'&&String(fields.plannedEntry??'').trim()&&num(strike,.01,99999.99)&&/^[A-Z][A-Z0-9.-]{0,11}$/.test(symbol)&&['Long','Short'].includes(fields.direction)){
+  return {underlying:symbol==='SPX'?'SPXW':symbol,strike,right:fields.direction==='Long'?'C':'P',expiry:e.expiry};
+ }
+ return {underlying:e.ticker,strike:e.strike,right:e.optionType==='Call'?'C':'P',expiry:e.expiry};
+}
+const api={captureHeadingOption,etParts,confirmationDefaults,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKRiskBridge=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

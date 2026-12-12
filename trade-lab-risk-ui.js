@@ -72,18 +72,34 @@ function create(hooks){
  }
  // A return is an explicit, online, single-attempt action. Never queue a stale
  // financial mutation for later. Archive the journal only after acknowledgement.
- async function returnEntry(record,expected){
-  if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)||!owner()||sending.has(key(record))||returning.has(key(record)))throw Error('Trade is not ready for return');
+ async function returnEntry(record,expected,{fromArchive=false}={}){
+  if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)!==fromArchive||!owner()||sending.has(key(record))||returning.has(key(record)))throw Error('Trade is not ready for return');
   const source=B.resolveLinkedSource([record]),k=key(record),savedOwner=owner();
   if(expected?.status!=='accepted'||expected.returnEligible!==true||!Number.isSafeInteger(expected.ledgerRevision)||(expected.entryRevisionId??null)!==source.revisionId)throw Error('Refresh the current provisional receipt before undo');
   returning.add(k);invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
-   if(savedOwner!==owner()||archived(record))throw Error('Cloud account or archive state changed');
+   if(savedOwner!==owner()||archived(record)!==fromArchive)throw Error('Cloud account or archive state changed');
    const result=await client.call('return',{accountKey:source.entry.accountKey,entry:source.entry,revisionId:source.revisionId,positionId:expected.positionId,ledgerRevision:expected.ledgerRevision,confirmedErroneous:true});
    if(savedOwner!==owner()||result.receipt?.status!=='returned'||result.receipt.positionId!==expected.positionId||(result.receipt.entryRevisionId??null)!==source.revisionId)throw Error('Return not acknowledged; check the current receipt');
    receipts.set(k,result.receipt);return result.receipt;
   }catch(e){receipts.set(k,{status:'pending',reason:'Return not confirmed — '+e.message});throw e;}
+  finally{returning.delete(k);invalidate();void refresh(true);}
+ }
+ // Recovery is a separate explicit acknowledgement; it may also be invoked
+ // on an archived journal without restoring or resubmitting its execution.
+ async function confirmLegacyReturn(record,expected){
+  if(!hooks.enabled()||!isLinkedRecord(record)||!owner()||inFlight(record))throw Error('Trade is not ready for recovery');
+  const source=B.resolveLinkedSource([record]),k=key(record),savedOwner=owner();
+  if(expected?.status!=='review'||!expected.legacyReturnId||!Number.isSafeInteger(expected.ledgerRevision)||(expected.entryRevisionId??null)!==source.revisionId)throw Error('Refresh the exact incomplete undo before confirming');
+  returning.add(k);invalidate();
+  try{
+   await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
+   if(savedOwner!==owner())throw Error('Cloud account changed');
+   const result=await client.call('confirmLegacyReturn',{accountKey:source.entry.accountKey,entry:source.entry,revisionId:source.revisionId,positionId:expected.positionId,returnId:expected.legacyReturnId,ledgerRevision:expected.ledgerRevision,confirmedErroneous:true});
+   if(savedOwner!==owner()||result.receipt?.status!=='returned'||result.receipt.positionId!==expected.positionId||result.receipt.returnId!==expected.legacyReturnId||(result.receipt.entryRevisionId??null)!==source.revisionId)throw Error('Recovery not acknowledged; check the current receipt');
+   receipts.set(k,result.receipt);return result.receipt;
+  }catch(e){receipts.set(k,{...expected,reason:e.message});throw e;}
   finally{returning.delete(k);invalidate();void refresh(true);}
  }
  async function reconcile(imp,{quiet=false,force=false}={}){
@@ -129,7 +145,7 @@ function create(hooks){
   setInterval(()=>{void scan();},30000);
   void scan();void refresh(true);
  }
- return {current,lastKnown,pending,status,readReceipt,returnEntry,inFlight,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
+ return {current,lastKnown,pending,status,readReceipt,returnEntry,confirmLegacyReturn,inFlight,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
 }
 root.DKRiskBridgeUI={create};
 if(typeof module!=='undefined'&&module.exports)module.exports={create};
