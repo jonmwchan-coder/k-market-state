@@ -1,16 +1,27 @@
 # Market State — permanent development rules
 
-## V29.2.5 — 2B defaults and authorized coordinated release (Dec 12, 2026)
-- Explicit Anticipatory 2B selection defaults Entry basis to Anticipatory entry. Confirmed 2B defaults to Qualified retest and keeps existing Leg reversal thesis. Legacy 2B, manually overridden basis on deselect, direction changes, historical loading and immutable records preserved; no automatic inference of verified triggers.
-- User authorized deploying all accumulated UX changes in this release. Exact paired Desk candidate `bd839057b55ad91136b1b90cd9c7195d9103d480`; pending until CI, previews, main integration and actual production alias verification. Provisional exits remain design-only; separate regression-audit branch requires its own approval and is not included.
+## Verified coordinated production release — December 12, 2026
 
-## V29.2.5 additional pending UX — 2026-12-12
-- On 0DTE/account entry and Cloud authentication-ready, fetch risk immediately (no failed pre-auth 10-second wait); retain owner/account scoping, stale/unknown indicators, online checks and advisory-only calculation. Signed-out results must not be spendable. On opening Order Entry, refresh without waiting for periodic poll.
-- Accepted/closed linked record shows disabled Submitted to Swing Desk; returned receipt enables Resubmit. Recheck before submission, no second acceptance. Legacy recovery remains explicit; broker-verified records protected. Archive dialog distinguishes acknowledged returned receipt (Archive returned journal, no second release), active eligible (archive + undo), protected or unavailable (journal-only, Desk unchanged). Recheck returned receipt before archive, preserve full history and scope.
-- UI only. Preserve existing candidate slider, quantity, stress, warning and all paired safeguards. Do not deploy these newly requested changes without explicit authorization. Tests and preview required.
+**IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** Supersedes earlier V29.2.5/v3.57 pending/hold descriptions; all authorized UX changes in this scope are live.
 
-## Execution UX requirements — 2026-12-12
-- Qty wheel defaults to three whole digits, saves on outside dismissal, no second quantity. Prominent same-row next-contract increment, red calculated stress readout beside stress input, centered CAD Desk overage (advisory only). Mobile actual-fill swipe is deliberate, cancelable, and reset on details edit; no automatic keyboard on modal open. Keep explicit submission and desktop checkbox. Do not conflate provisional exits with verified broker evidence.
+| Application | Functional main commit | Production deployment |
+| --- | --- | --- |
+| Market State V29.2.5 | `e0c2b37bb161d23623898a4f8ecc14eea6bcd2dc` (PR #32) | READY `dpl_CkUFeQPRY9yAJgn5cMYPZUgx3Jrv` — https://k-market-state.vercel.app |
+| Swing Risk Desk v3.57 | `5560d7b211d439e0f70ab1428a70d0b2ca471378` (PR #46) | READY `dpl_9Ty9vtmXbgQoTEbgCQa1BxgVD44q` — https://swing-risk-desk-vercel-v11.vercel.app |
+
+- Market: explicit Anticipatory 2B defaults Entry basis to Anticipatory entry; Confirmed 2B defaults to Qualified retest and retains existing Leg reversal thesis. Manual override remains possible. Legacy 2B, deselect/manual override, direction changes, historical loading and immutable records preserved; no automatic inference of verified triggers.
+- Single centered QTY wheel, default three integer digits (larger existing quantities retained), outside dismissal saves; extra-next-contract USD beside quantity; red read-only stress USD; centered CAD overage is advisory only with existing fee/FX/reserve and binding daily/per-trade limit. Locked/unverified stays nonnumeric. Auto reset and sizing-edit rules unchanged. Mobile swipe fills purple while dragging and springs back on release; complete swipe confirms/enables explicit submit; incomplete or canceled swipe does not. Editing execution details resets confirmation; desktop checkbox retained; no forced keyboard.
+- Immediate risk fetch on 0DTE/account/Order Entry entry and Cloud authentication-ready, fresh Desk-reported amount displayed during receipt verification as explicitly unverified, not spendable. Retain owner/account scope, stale/offline/unknown protections and advisory-only calculation. Accepted/closed record shows disabled Submitted to Swing Desk; returned receipt enables Resubmit. Acknowledged returned record allows Archive returned journal, no second risk release. Active eligible record may archive + undo; protected or unavailable record is journal-only, Desk unchanged. Recheck receipts before submitting/archiving; preserve broker verification and legacy recovery restrictions.
+- Desk: capacity donut mint below 60%, yellow 60–100% inclusive, red above 100% or true zero-capacity overrun; financial calculation and open/loss track unchanged. Sticky receipt confirmation dismisses after three seconds with per-owner deduplication; rounded planned-loss display only. Themed linked Undo confirms and rechecks current portfolio/exact position fingerprint before original applyIntradayHistory/save/rollback; cancel or stale selection cannot change accounting.
+- QA: Market Actions 49001230954 (19/19 regression, 12/12 linked-trade, 4/4 paired integration, desktop/mobile Chromium); Desk 49000516503 (33/33 integration, 346/364 broad suite vs 342/360 baseline, same 18 pre-existing failures, zero new; desktop/mobile Chromium). Both domains matched intended merge commits and READY; HTML, service workers and all nine changed JS/CSS assets returned HTTP 200 and byte-for-byte Git matches. Immediate production error/fatal scans returned no entries.
+- No schema/backend or production record mutation; financial math unchanged. Prior backups retained, no new database backup taken for frontend-only release. Physical iPad/Fold and authenticated real trades not tested; verify during normal use. Roll back frontend code without replacing current data.
+
+## Outstanding separate work — not released
+
+- Provisional manual exit / two-way reconciliation remains design-only. Desk owns exit accounting; match provisional exits to broker evidence without duplicates; protect partial exits, losses, lockouts, conflicts, and audit lineage. No permission to weaken verified execution or history protections.
+- Separate Desk regression-audit branch remains unmerged pending separate approval; 18 baseline failures remain. No other authorized pending changes identified within this release scope.
+
+Functional rollback commit for this repository: `f82514ddd922ed69b328c4d479f5994d66e9e558`. Documentation-only follow-up may change deployment SHA without public version change.
 
 ## Verified production release — V29.2.4 — December 12, 2026
 
