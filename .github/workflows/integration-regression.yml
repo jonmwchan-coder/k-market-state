@@ -11,6 +11,7 @@ on:
       - "v29-2-4-advisory-desk-quantity"
       - "v29-2-5-auto-quantity-recalc"
       - "v29-2-5-execution-ux"
+      - "v29-2-6-single-swipe"
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +27,7 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production f82514ddd922ed69b328c4d479f5994d66e9e558
+          git worktree add --detach /tmp/market-production 6b822a542e670dfb9c83f2f28ff948e2be84ad0e
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
           node --input-type=module <<'JS'

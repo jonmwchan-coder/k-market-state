@@ -1,5 +1,12 @@
 # Market State — pending changes and permanent handoff
 
+## Pending V29.2.6 — single-swipe Swing Desk submission (December 12, 2026)
+
+**IMPLEMENTED; HOLD FOR NEXT RELEASE.** Candidate branch `v29-2-6-single-swipe` based on current live main `6b822a542e670dfb9c83f2f28ff948e2be84ad0e` (V29.2.5). No production authorization. CI/preview verification must pass before release; physical iPad/Fold tests remain outstanding.
+
+- Mobile actual-fill confirmation (new, retrospective and returned/corrected entry): one full-width “Slide to Send to Swing Desk” control, no separate Confirm & submit or Cancel button. Full swipe invokes the same validated submission handler once; incomplete/canceled/lost gestures or dismissal submit nothing. On successful local confirmation, dark purple fill stays full, green check thumb stays at right, centered “Actual Execution confirmed” (no second checkmark); auto-close after 650 ms for fast Order Entry. This acknowledges local confirmation, not Desk receipt acceptance; existing receipt status remains authoritative. On validation/save error, remain open and reset the slider; no false success. Explicit accessible keyboard activation retained. Desktop retains original required checkbox and submit button. Both layouts have an X and existing backdrop/Escape dismissal.
+- No changes to risk math, account mapping, bridge/backend, storage, receipts, duplicate protection or other dialogs. PWA HTML title, service-worker cache ID and changed risk-view asset synchronized for V29.2.6. Extend browser smoke to verify one gesture sends once, full green-check state, interrupted gestures, invalid/rejected submission, close/backdrop and desktop flow. Prior design-only provisional exit and separate Desk audit remain out of scope.
+
 ## Verified coordinated production release — December 12, 2026
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** Supersedes earlier V29.2.5/v3.57 pending/hold descriptions; all authorized UX changes in this scope are live.

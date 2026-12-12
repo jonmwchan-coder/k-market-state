@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## Pending V29.2.6 rule — actual-fill confirmation
+
+Supersedes the two-step mobile confirmation in V29.2.5 once released. A deliberate complete swipe is itself the submission action; no second tap. Full dark fill and a single green check on the right with centered confirmation text remain briefly before dismissal. Errors reset without success; no gesture cancellation, closing or outside tap may submit. Desktop retains required checkbox and submit. Preserve all execution validation, idempotency, owner/account and receipt protections; local confirmation is not proof of remote Desk acceptance.
+
 ## Verified coordinated production release — December 12, 2026
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** Supersedes earlier V29.2.5/v3.57 pending/hold descriptions; all authorized UX changes in this scope are live.
