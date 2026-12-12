@@ -1,5 +1,24 @@
 # Market State — architecture and data-safety map
 
+## Current architecture overlay — December 12, 2026
+
+Verified live baseline is **V29.1** (`985ef3dbec50e8a970809933c035c2cc046d0b0a`); **V29.2** is the pending candidate. The older V27.9 map below is retained for historical context; this overlay controls current release, integration and deployment facts. Production target is `prj_R6RXot1LrvTZwkNeoVXOyhbxWtOY` on team `team_pQb5TK6PkjZb7A0kIstp4xHQ`. Full live/candidate/preview/rollback receipts are in PENDING_CHANGES.md.
+
+- Market State remains a static vanilla-JavaScript PWA with Vercel server endpoints, Supabase immutable event/candle sync, Google Drive backups and Groq dictation. Keep the existing project/database/storage identity. The verified production page and final V29.2 preview both serve successfully.
+- `trade-lab-risk-bridge.js`, `trade-lab-risk-ui.js` and `trade-lab-risk-view.js` connect eligible 0DTE accounts to Desk. Stable account IDs/types and explicit owner/portfolio mapping govern routing. Market State owns planning/journaling; Desk owns financial ledger, capacity, executed/provisional positions, exits and lockouts. Futures and swing workflows retain their independent boundaries.
+- The two Supabase projects remain separate: Market State `lcmyjxalriloybgbiwpx`, Desk `qgfahvkcbdqfmjbpxgec`. A narrow authenticated Desk `risk-bridge` Edge Function verifies source evidence and delegates to revision-checked service RPCs; clients cannot submit arbitrary replacement snapshots. Source events/notes/revisions and raw brokerage evidence are preserved.
+- Candidate V29.2 distinguishes local journal archive from an acknowledged erroneous provisional-entry return. `risk_bridge_return` and the strengthened Desk history guard are part of the coordinated backend upgrade; no frontend-only rollout is sufficient. Never return broker-verified exposure or treat restoring journal visibility as a resubmission.
+- Current `vercel.json` intentionally disables automatic Git previews (`**: false`, `main: true`), retaining Drive functions/cron. The two final candidate previews in the release ledger were explicitly created without changing this policy. An old docs-branch-only guard description below is historical.
+- Service-worker/cache and changed asset URLs are synchronized for the V29.2 candidate. Existing user data keys and approved teal icon/V7 splash remain; update does not require clearing storage. A preview has a different origin and cannot stand in for production device-local backup coverage.
+
+### Coordinated backend closure and recovery
+
+The Desk Edge candidate consists of the preserved `index.ts` entrypoint and these **15** exact candidate `lib/` modules: `risk-bridge-handler.mjs`, `linked-bridge.mjs`, `linked-revisions.mjs`, `linked-return.mjs`, `linked-entry.mjs`, `linked-broker.mjs`, `linked-daily-risk.mjs`, `intraday.mjs`, `linked-correction.mjs`, `risk.mjs`, `fees.mjs`, `planner-contract.mjs`, `calendar.mjs`, `ibkr.mjs`, `option-preview.mjs`. Deploy and verify the complete closure; `intraday.mjs` and `linked-daily-risk.mjs` must not be omitted. Existing internal JWT verification is retained (`verify_jwt=false` at the platform layer).
+
+The prior private release schema `release_backup_20261212_v355` records previous Edge source (15 files including its entrypoint) and 13 SQL function definitions/ACLs. Fresh independent backups and available device-local exports are being verified for this release; do not mistake a same-project schema copy for independent backup. Disable bridge during backend upgrade; verify both frontends and mappings before reactivation. Roll back code before considering data restoration and preserve all post-backup trades/journals. See PENDING_CHANGES.md for the exact sequence and pins.
+
+## Retained V27.9 baseline map — version and deployment status superseded above
+
 Baseline: verified production source a13162aa927738e5a5025eb2c96639ed0f05b1b9 (V27.9), audited 2026-12-11. Repo jonmwchan-coder/k-market-state; main auto-deploys to https://k-market-state.vercel.app; Vercel project k-market-state, team bboypkj-2917s-projects. This is a source audit, not a live database schema introspection. No personal data or credential values belong in these public docs.
 
 ## Runtime and file map

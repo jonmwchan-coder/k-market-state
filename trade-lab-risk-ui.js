@@ -2,64 +2,95 @@
 'use strict';
 function create(hooks){
  const B=root.DKRiskBridge,client=B.createClient(()=>root.DKTradeLabCloud.backupToken());
- let projection=null,scope='',request=0,lastAttempt=0,busy=false,error='',running=false;
- const receipts=new Map(),importReceipts=new Map(),sending=new Set(),owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
+ let projection=null,known=null,scope='',request=0,lastAttempt=0,busy=false,error='',running=false;
+ const receipts=new Map(),importReceipts=new Map(),sending=new Set(),returning=new Set();
+ const owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
- const current=()=>scope===scopeNow()?projection:null;
- const pending=account=>hooks.records().some(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===account&&!['accepted','returned','closed'].includes(status(r).status))||(hooks.imports?.()||[]).some(i=>i.riskDeskExport&&i.accountLabel===account&&importReceipts.get(key(i))?.status!=='verified');
+ const archived=r=>!!hooks.archived?.(r.id);
+ const inFlight=r=>sending.has(key(r))||returning.has(key(r));
+ const current=()=>scope===scopeNow()&&!error&&root.navigator?.onLine!==false?projection:null;
+ const lastKnown=()=>scope===scopeNow()?known:null;
  const status=r=>{
+  if(returning.has(key(r)))return {status:'return_pending',reason:'Waiting for Risk Desk acknowledgement'};
   let source;try{source=B.resolveLinkedSource([r]);}catch(e){return {status:'conflict',reason:e.message};}
   const cached=receipts.get(key(r))||{status:'pending'};
   if(['accepted','returned','closed'].includes(cached.status)&&(cached.entryRevisionId??null)!==source.revisionId)return {status:'pending',reason:'Execution correction awaiting acknowledgement'};
   return cached;
  };
+ const pending=account=>hooks.records().some(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===account&&(sending.has(key(r))||returning.has(key(r))||!['accepted','returned','closed'].includes(status(r).status)))||(hooks.imports?.()||[]).some(i=>i.riskDeskExport&&i.accountLabel===account&&(sending.has(key(i))||importReceipts.get(key(i))?.status!=='verified'));
  const notify=()=>hooks.onChange?.();
+ function invalidate(){projection=null;request++;busy=false;lastAttempt=0;notify();}
  async function refresh(force=false){
   if(!hooks.enabled()||hooks.instrument()!=='0DTE'||!hooks.account())return;
   const nextScope=scopeNow();
-  if(scope!==nextScope){scope=nextScope;projection=null;busy=false;error='';lastAttempt=0;request++;}
+  if(scope!==nextScope){scope=nextScope;projection=null;known=null;busy=false;error='';lastAttempt=0;request++;}
+  if(root.navigator?.onLine===false){projection=null;error='Offline — risk capacity unverified';notify();return;}
   if(busy||!force&&Date.now()-lastAttempt<10000)return;
   const id=++request,accountKey=hooks.account();busy=true;lastAttempt=Date.now();notify();
-  try{const r=await client.call('risk',{accountKey});if(id===request&&scopeNow()===nextScope){projection=r;error='';}}
+  try{const r=await client.call('risk',{accountKey});if(id===request&&scopeNow()===nextScope){if(!B.isFreshRisk(r))throw Error('Invalid or expired risk response');projection=r;known=r;error='';}}
   catch(e){if(id===request){projection=null;error=e.code==='NOT_LINKED'?'Link this Options account in Settings.':e.message;}}
   finally{if(id===request){busy=false;notify();}}
  }
+ async function readReceipt(record){
+  if(!hooks.enabled()||!isLinkedRecord(record)||!owner())throw Error('Linked account unavailable');
+  const k=key(record),savedOwner=owner();
+  const result=await client.call('receipt',{accountKey:record.riskDeskEntry.accountKey,recordId:record.id});
+  if(savedOwner!==owner())throw Error('Cloud account changed');
+  const value=result.receipt||{status:'pending',reason:'No receipt yet'};
+  if(!inFlight(record))receipts.set(k,value);notify();return value;
+ }
  async function submit(record,{quiet=false,force=false}={}){
-  if(!hooks.enabled()||!isLinkedRecord(record)||sending.has(key(record)))return;
+  if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)||sending.has(key(record))||returning.has(key(record)))return;
+  if(!force&&hooks.wasArchived?.(record.id))return;
   const k=key(record),savedOwner=owner();
   if(!force&&['accepted','review','returned','closed','conflict'].includes(status(record).status))return;
-  sending.add(k);receipts.set(k,{status:'pending'});notify();
+  sending.add(k);receipts.set(k,{status:'pending'});invalidate();
   try{
    const source=B.resolveLinkedSource([record]),accountKey=source.entry.accountKey;
-   // Always verify immutable source and signature on a pending retry; receipt lookup alone must not acknowledge a different payload.
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
-   if(savedOwner!==owner())throw Error('Cloud account changed');
-   const response=await client.call(source.revision?'correct':'submit',{accountKey,entry:source.entry,revisionId:source.revisionId});
+   if(savedOwner!==owner()||archived(record))throw Error('Cloud account or archive state changed');
+   const response=await client.call(source.revision?'correct':'submit',{accountKey,entry:source.entry,revisionId:source.revisionId,explicitRetry:force});
    if(savedOwner!==owner())throw Error('Cloud account changed');
    receipts.set(k,response.receipt||{status:response.status,reason:response.reason});
    if(!quiet)hooks.onReceipt?.(record,response);
   }catch(e){receipts.set(k,{status:'pending',reason:e.message});if(!quiet)hooks.onError?.(record,e);}
-  finally{sending.delete(k);notify();void refresh(true);}
+  finally{sending.delete(k);invalidate();void refresh(true);}
  }
- async function resubmit(record){
+ async function resubmit(record,expected=null){
   const before=status(record);
-  if(before.status!=='returned'||!before.returnId||sending.has(key(record)))return;
-  const k=key(record),savedOwner=owner();sending.add(k);receipts.set(k,{status:'pending'});notify();
+  if(archived(record)||before.status!=='returned'||!before.returnId||expected&&expected.returnId!==before.returnId||sending.has(key(record))||returning.has(key(record)))return;
+  const k=key(record),savedOwner=owner();sending.add(k);receipts.set(k,{status:'pending'});invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
-   if(savedOwner!==owner())throw Error('Cloud account changed');
+   if(savedOwner!==owner()||archived(record))throw Error('Cloud account or archive state changed');
    const source=B.resolveLinkedSource([record]);
    const out=await client.call('resubmit',{accountKey:source.entry.accountKey,entry:source.entry,revisionId:source.revisionId,returnId:before.returnId});
    if(savedOwner!==owner())throw Error('Cloud account changed');
    receipts.set(k,out.receipt||{status:out.status});hooks.onReceipt?.(record,out);
   }catch(e){receipts.set(k,{...before,reason:e.message});hooks.onError?.(record,e);}
-  finally{sending.delete(k);notify();void refresh(true);}
+  finally{sending.delete(k);invalidate();void refresh(true);}
+ }
+ // A return is an explicit, online, single-attempt action. Never queue a stale
+ // financial mutation for later. Archive the journal only after acknowledgement.
+ async function returnEntry(record,expected){
+  if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)||!owner()||sending.has(key(record))||returning.has(key(record)))throw Error('Trade is not ready for return');
+  const source=B.resolveLinkedSource([record]),k=key(record),savedOwner=owner();
+  if(expected?.status!=='accepted'||expected.returnEligible!==true||!Number.isSafeInteger(expected.ledgerRevision)||(expected.entryRevisionId??null)!==source.revisionId)throw Error('Refresh the current provisional receipt before undo');
+  returning.add(k);invalidate();
+  try{
+   await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
+   if(savedOwner!==owner()||archived(record))throw Error('Cloud account or archive state changed');
+   const result=await client.call('return',{accountKey:source.entry.accountKey,entry:source.entry,revisionId:source.revisionId,positionId:expected.positionId,ledgerRevision:expected.ledgerRevision,confirmedErroneous:true});
+   if(savedOwner!==owner()||result.receipt?.status!=='returned'||result.receipt.positionId!==expected.positionId||(result.receipt.entryRevisionId??null)!==source.revisionId)throw Error('Return not acknowledged; check the current receipt');
+   receipts.set(k,result.receipt);return result.receipt;
+  }catch(e){receipts.set(k,{status:'pending',reason:'Return not confirmed — '+e.message});throw e;}
+  finally{returning.delete(k);invalidate();void refresh(true);}
  }
  async function reconcile(imp,{quiet=false,force=false}={}){
   if(!hooks.enabled()||!imp?.riskDeskExport||sending.has(key(imp)))return;
   const k=key(imp),savedOwner=owner();
   if(!force&&importReceipts.get(k)?.status==='verified')return;
-  sending.add(k);importReceipts.set(k,{status:'pending'});notify();
+  sending.add(k);importReceipts.set(k,{status:'pending'});invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskImport(imp.id);
    if(savedOwner!==owner())throw Error('Cloud account changed');
@@ -67,34 +98,39 @@ function create(hooks){
    if(savedOwner!==owner()||!result?.report)throw Error('Broker acknowledgement not confirmed');
    importReceipts.set(k,result.report);if(!quiet)hooks.onImport?.(imp,result.report);
   }catch(e){importReceipts.set(k,{status:'pending',reason:e.message});if(!quiet)hooks.onError?.(imp,e);}
-  finally{sending.delete(k);notify();void refresh(true);}
+  finally{sending.delete(k);invalidate();void refresh(true);}
  }
  async function scan(){
-  if(running||!hooks.enabled()||document.hidden||!navigator.onLine||!owner())return;
-  running=true;
+  if(running||!hooks.enabled()||root.document?.hidden||root.navigator?.onLine===false||!owner())return;
+  running=true;const savedOwner=owner();
   try{
-   // A persisted record is the outbox. No second trade is created on retries.
-   // Process sequentially; keep older unresolved executions visible as risk.
+   // Broker evidence first. An unresolved import keeps capacity unavailable.
+   for(const imp of (hooks.imports?.()||[]).filter(x=>x.riskDeskExport)){if(savedOwner!==owner())return;if(importReceipts.get(key(imp))?.status!=='verified')await reconcile(imp,{quiet:true});}
    for(const r of hooks.records().filter(isLinkedRecord)){
+    if(savedOwner!==owner())return;
+    if(sending.has(key(r))||returning.has(key(r)))continue;
     const state=status(r).status;
-    if(state==='pending')await submit(r,{quiet:true});
-    else if(['accepted','returned','closed','review'].includes(state)&&r.calendarDate===B.etParts().day){
-     try{const x=await client.call('receipt',{accountKey:r.riskDeskEntry.accountKey,recordId:r.id});if(x.receipt)receipts.set(key(r),x.receipt);}catch{}
+    if(archived(r)||hooks.wasArchived?.(r.id)||state!=='pending'||!receipts.has(key(r))||receipts.get(key(r))?.reason?.startsWith('Return not confirmed')){
+     // An old tab, a restored journal, or a failed acknowledgement is never
+     // permission to restore a returned execution.
+     try{await readReceipt(r);}catch{continue;}
     }
+    if(!archived(r)&&!hooks.wasArchived?.(r.id)&&status(r).status==='pending'&&!receipts.get(key(r))?.reason?.startsWith('Return not confirmed'))await submit(r,{quiet:true});
    }
-   for(const imp of (hooks.imports?.()||[]).filter(x=>x.riskDeskExport))if(importReceipts.get(key(imp))?.status!=='verified')await reconcile(imp,{quiet:true});
   }finally{running=false;notify();void refresh(true);}
  }
  function start(){
   if(!hooks.enabled())return;
-  window.addEventListener('focus',()=>{void refresh(true);void scan();});
-  window.addEventListener('online',()=>{void refresh(true);void scan();});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){void refresh(true);void scan();}});
-  setInterval(()=>{if(!document.hidden){void refresh();notify();}},1000);
+  root.addEventListener('focus',()=>{void scan();void refresh(true);});
+  root.addEventListener('online',()=>{void scan();void refresh(true);});
+  root.addEventListener('offline',()=>{invalidate();error='Offline — risk capacity unverified';notify();});
+  root.document.addEventListener('visibilitychange',()=>{if(!root.document.hidden){void scan();void refresh(true);}});
+  setInterval(()=>{if(!root.document.hidden){void refresh();notify();}},1000);
   setInterval(()=>{void scan();},30000);
-  void scan();
+  void scan();void refresh(true);
  }
- return {current,pending,status,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
+ return {current,lastKnown,pending,status,readReceipt,returnEntry,inFlight,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
 }
 root.DKRiskBridgeUI={create};
+if(typeof module!=='undefined'&&module.exports)module.exports={create};
 })(typeof globalThis!=='undefined'?globalThis:this);

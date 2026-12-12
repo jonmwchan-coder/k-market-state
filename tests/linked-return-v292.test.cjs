@@ -1,0 +1,85 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const B=require('../trade-lab-risk-bridge.js');
+const {create}=require('../trade-lab-risk-ui.js');
+
+const accountKey='IBKR 0DTE',now=()=>Date.now();
+const fields={instrument:'0DTE',account:accountKey,direction:'Short',tradePlanSymbol:'SPX',plannedEntry:'7050.25',plannedPremiumEntry:'1.40',plannedTradeQuantity:1,tradeQuantity:'2',stressedStopPct:'40',lottoMode:'false'};
+function record(){
+ const t=now(),date=B.etParts(t).day;
+ const raw=B.makeConfirmedEntry({recordId:'fixture-return',accountKey,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:'7050.25',price:'1.40',qty:'2',time:B.etParts(t).time},now:t});
+ return {id:raw.recordId,status:'live',calendarDate:date,fields,riskDeskEntry:raw,notes:[]};
+}
+test('confirmation carries newest plan and quantity with two-decimal strike; original activation time retained',()=>{
+ const old=record().riskDeskEntry.entry;
+ const defaults=B.confirmationDefaults({...fields,plannedEntry:'7060',plannedPremiumEntry:'1.8',tradeQuantity:'3',lottoMode:'true'},old,true);
+ assert.equal(defaults.strike,'7060.00');assert.equal(defaults.price,1.8);assert.equal(defaults.qty,3);assert.equal(defaults.lotto,true);assert.equal(defaults.stressPct,100);assert.equal(defaults.time,old.time);
+ const unchanged=B.confirmationDefaults(fields,old,false);assert.equal(unchanged.strike,'7050.25');
+});
+test('explicit confirmation required and strike precision validated',()=>{
+ const r=record(),entry=r.riskDeskEntry.entry;
+ const call=actual=>B.makeConfirmedEntry({recordId:r.id,accountKey,fields,actual,now:now()});
+ assert.throws(()=>call({...entry,confirmed:false}));
+ assert.throws(()=>call({...entry,confirmed:true,strike:7050.251}));
+ assert.equal(call({...entry,confirmed:true}).entry.qty,2);
+});
+function projection(accountName='Cash'){
+ return {version:1,currency:'CAD',sessionDateET:B.etParts().day,generatedAtMs:now(),sourceRevision:9,remainingCad:120,spendableCad:120,perTradeCapCad:60,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:0,reserveMode:'stress',locked:false,unresolvedReceipts:0,syncStatus:'confirmed',contractMultiplier:100,accountName,allocationCad:120,realizedLossCad:0,reservedRiskCad:0,exceededCad:0};
+}
+function fixture(){
+ const r=record(),calls=[];let archived=false,wasArchived=false,owner='owner-a',account=accountKey,receipt={status:'accepted',positionId:'position-fixture',ledgerRevision:9,returnEligible:true,entryRevisionId:null},failReturn=false,holdReturn=null;
+ globalThis.DKRiskBridge={...B,createClient:()=>({call:async(action,data)=>{
+  calls.push({action,data});
+  if(action==='risk')return projection(account);
+  if(action==='receipt')return {receipt:structuredClone(receipt)};
+  if(action==='return'){
+   if(failReturn)throw Error('offline');
+   if(holdReturn)await holdReturn;
+   receipt={...receipt,status:'returned',returnEligible:false,returnId:'return-fixture',ledgerRevision:10};return {status:'returned',receipt:structuredClone(receipt)};
+  }
+  if(action==='resubmit'||action==='submit'||action==='correct')throw Error('unexpected financial mutation');
+  throw Error('unexpected action '+action);
+ }})};
+ globalThis.DKTradeLabCloud={backupToken:async()=>'fixture',syncRiskDeskRecord:async()=>{}};
+ const ui=create({enabled:()=>true,owner:()=>owner,account:()=>account,instrument:()=>'0DTE',records:()=>[r],imports:()=>[],archived:()=>archived,wasArchived:()=>wasArchived});
+ return {r,ui,calls,archive(v){archived=v;if(v)wasArchived=true;},setReceipt(v){receipt=v;},setOwner(v){owner=v;},setAccount(v){account=v;},failReturn(){failReturn=true;},holdReturn(p){holdReturn=p;},get receipt(){return receipt;}};
+}
+test('archive journal only and restore never auto submit or release risk',async()=>{
+ const f=fixture();f.archive(true);await f.ui.scan();f.archive(false);await f.ui.scan();
+ assert.equal(f.calls.filter(c=>['submit','resubmit','correct','return'].includes(c.action)).length,0);
+});
+test('return invalidates available risk while waiting, and only acknowledges exact receipt',async()=>{
+ const f=fixture();await f.ui.refresh(true);assert.ok(f.ui.current());
+ const expected=await f.ui.readReceipt(f.r);let release;f.holdReturn(new Promise(r=>release=r));
+ const result=f.ui.returnEntry(f.r,expected);
+ assert.equal(f.ui.current(),null);assert.ok(f.ui.lastKnown());assert.equal(f.ui.pending(accountKey),true);
+ await assert.rejects(()=>f.ui.returnEntry(f.r,expected));release();const out=await result;
+ assert.equal(out.status,'returned');assert.equal(f.calls.filter(c=>c.action==='return').length,1);
+ assert.equal(f.calls.find(c=>c.action==='return').data.ledgerRevision,9);
+ assert.equal(f.calls.find(c=>c.action==='return').data.confirmedErroneous,true);
+});
+test('verified or closed executions cannot call return, including forged user button attempt',async()=>{
+ const f=fixture();for(const receipt of [{...f.receipt,returnEligible:false},{...f.receipt,status:'closed'}]){
+  await assert.rejects(()=>f.ui.returnEntry(f.r,receipt));
+ }
+ assert.equal(f.calls.some(c=>c.action==='return'),false);
+});
+test('failed return stays unverified and cannot auto restore',async()=>{
+ const f=fixture();const expected=await f.ui.readReceipt(f.r);f.failReturn();
+ await assert.rejects(()=>f.ui.returnEntry(f.r,expected));assert.equal(f.ui.pending(accountKey),true);
+ await f.ui.scan();assert.equal(f.calls.filter(c=>['submit','resubmit','correct'].includes(c.action)).length,0);
+});
+test('last known risk cannot cross account or owner boundary',async()=>{
+ const f=fixture();await f.ui.refresh(true);assert.ok(f.ui.current());assert.ok(f.ui.lastKnown());
+ f.setAccount('Other');assert.equal(f.ui.current(),null);assert.equal(f.ui.lastKnown(),null);
+ await f.ui.refresh(true);f.setOwner('owner-b');assert.equal(f.ui.current(),null);assert.equal(f.ui.lastKnown(),null);
+});
+test('risk sizing preserves strict, stress, fee/FX, stale, lockout and pending boundaries',()=>{
+ const plan={...fields,tradeQuantity:''},base={recommended:5,quantity:5,validOverride:true,perContract:56,plannedLoss:280,extraForNext:1,overBudget:false},r=projection();
+ assert.equal(B.linkedQuantity(base,plan,r).recommended,0); // 56 USD plus fees > 60 CAD
+ const enough={...r,perTradeCapCad:100,spendableCad:100};assert.equal(B.linkedQuantity(base,plan,enough).recommended,1);
+ assert.equal(B.linkedQuantity(base,plan,{...enough,reserveMode:'strict'}).recommended,0);
+ assert.equal(B.linkedQuantity(base,plan,{...enough,locked:true}).recommended,0);
+ assert.equal(B.linkedQuantity(base,plan,enough,now(),true).deskStatus,'unverified');
+ assert.equal(B.linkedQuantity(base,plan,{...enough,generatedAtMs:now()-60000}).deskRecommended,null);
+});

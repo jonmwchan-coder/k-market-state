@@ -1,18 +1,19 @@
 // Actual Chromium/DOM smoke test; no production credentials or network writes.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const profile=await mkdtemp(join(tmpdir(),'risk-bridge-chrome-'));
 const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1'],{stdio:'ignore'});
-const chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1','--remote-debugging-port=9223','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+const chrome=spawn(process.env.CHROME_PATH||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+let chromeErrors='';chrome.stderr.on('data',chunk=>{chromeErrors=(chromeErrors+chunk.toString()).slice(-5000);});
 let ws,seq=0;const jobs=new Map(),exceptions=[];
 try{
  let targets;
- for(let n=0;n<80;n++){try{targets=await (await fetch('http://127.0.0.1:9223/json/list')).json();if(targets.some(t=>t.type==='page'))break;}catch{}await wait(200);}
- assert.ok(targets?.some(t=>t.type==='page'),'Chromium debugging endpoint');
+ for(let n=0;n<200;n++){try{const port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);if(port>0){targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();if(targets.some(t=>t.type==='page'))break;}}catch{}if(chrome.exitCode!==null)break;await wait(200);}
+ assert.ok(targets?.some(t=>t.type==='page'),'Chromium debugging endpoint: '+chromeErrors);
  ws=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);
  await new Promise((ok,bad)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',bad,{once:true});});
  ws.addEventListener('message',e=>{const x=JSON.parse(e.data);if(x.id&&jobs.has(x.id)){const {ok,bad}=jobs.get(x.id);jobs.delete(x.id);x.error?bad(Error(x.error.message)):ok(x.result);}if(x.method==='Runtime.exceptionThrown')exceptions.push(x.params.exceptionDetails?.exception?.description||x.params.exceptionDetails?.text||'Unhandled browser exception');});
@@ -23,7 +24,7 @@ try{
  const until=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await wait(150);}throw Error('DOM readiness check timed out: '+expression);};
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.1")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
@@ -34,6 +35,45 @@ try{
   assert.notEqual(await evaluate('document.getElementById("dkCaptureAccount").value'),'IBKR 0DTE');
  }
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
+ // Exercise the real view with an isolated, in-memory authenticated bridge
+ // substitute. No production network, account records or tokens are used.
+ for(const width of [1280,390]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
+  const result=await evaluate(String.raw`(async()=>{
+   const original=window.DKRiskBridge,fields={instrument:'0DTE',account:'IBKR 0DTE',direction:'Short',tradePlanSymbol:'SPX',plannedEntry:'7050.25',plannedPremiumEntry:'1.40',tradeQuantity:'2',stressedStopPct:'40',lottoMode:'false'};
+   const date=original.etParts().day,raw=original.makeConfirmedEntry({recordId:'browser-fixture',accountKey:fields.account,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:7050.25,price:1.4,qty:2,time:original.etParts().time}});
+   const record={id:raw.recordId,status:'live',calendarDate:date,fields,riskDeskEntry:raw,notes:[]};
+   const box=document.createElement('div');document.body.append(box);
+   let archived=false,returned=0,verified=false,confirmValue=null;
+   const receipt=()=>({status:'accepted',positionId:'fixture',entryRevisionId:null,ledgerRevision:9,returnEligible:!verified});
+   const risk=()=>({version:1,currency:'CAD',sessionDateET:date,generatedAtMs:Date.now(),sourceRevision:9,remainingCad:40,spendableCad:40,perTradeCapCad:60,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:0,reserveMode:'stress',locked:false,unresolvedReceipts:0,syncStatus:'confirmed',contractMultiplier:100,accountName:'Fixture',allocationCad:120,realizedLossCad:20,reservedRiskCad:60,exceededCad:0});
+   const cloud=window.DKTradeLabCloud,oldSync=cloud.syncRiskDeskRecord;
+   const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
+   try{
+    window.DKRiskBridge={...original,createClient:()=>({call:async(action)=>{if(action==='receipt')return {receipt:receipt()};if(action==='risk')return risk();if(action==='return'){returned++;return {receipt:{...receipt(),status:'returned',returnId:'return-fixture',ledgerRevision:10,returnEligible:false}};}throw Error('unexpected call '+action);}})};
+    cloud.syncRiskDeskRecord=async()=>{};
+    const v=window.DKRiskBridgeView.mount({enabled:()=>true,owner:()=>'fixture',account:()=>fields.account,instrument:()=>'0DTE',records:()=>[record],imports:()=>[],archived:()=>archived,wasArchived:()=>archived,archive:()=>{archived=true;return true;},statusBox:box});
+    await v.readReceipt(record);await v.refresh(true);
+    const banner=box.textContent.includes('DAILY RISK LEFT')&&box.textContent.includes('$40.00');
+    v.confirm(fields,a=>{confirmValue=a;return true;});
+    const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');
+    const defaults=f.elements.namedItem('strike').value==='7050.25'&&f.elements.namedItem('qty').value==='2'&&f.elements.namedItem('price').value==='1.4'&&!f.elements.namedItem('lotto')&&rect.width<=innerWidth;
+    const submit=f.querySelector('button[type=submit]');
+    submit.click();const blocked=!confirmValue&&dialog.open;checkbox.checked=true;submit.click();await tick();
+    const confirmed=confirmValue?.confirmed===true&&confirmValue?.lotto===false&&!dialog.open;
+    await v.archiveRecord(record);
+    let d=document.getElementById('dkRiskArchiveDialog');const buttons=()=>[...d.querySelectorAll('button')];
+    const eligible=!buttons()[1].disabled;
+    buttons()[0].click();await tick();const archiveOnly=archived&&returned===0;
+    archived=false;verified=true;await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');
+    const protectedFill=buttons()[1].disabled;buttons()[2].click();await tick();
+    verified=false;await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');await buttons()[1].onclick();await tick();
+    const acknowledged=archived&&returned===1;
+    return {banner,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged};
+   }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
+  })()`);
+  assert.deepEqual(result,{banner:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2 confirmation/archive at '+width);
+ }
  assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
 }finally{ws?.close();chrome.kill();server.kill();await wait(300);await rm(profile,{recursive:true,force:true});}

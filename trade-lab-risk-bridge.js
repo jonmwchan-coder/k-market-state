@@ -9,10 +9,22 @@ function etParts(now=Date.now()){
  const get=k=>p.find(x=>x.type===k)?.value;
  return {day:get('year')+'-'+get('month')+'-'+get('day'),time:get('hour')+':'+get('minute')+':'+get('second')};
 }
+// Defaults are suggestions only; explicit fill confirmation remains mandatory.
+function confirmationDefaults(fields={},existing=null,preferPlan=true){
+ const positive=(v,max,integer=false)=>{const n=Number(v);return String(v??'').trim()&&Number.isFinite(n)&&n>0&&n<=max&&(!integer||Number.isInteger(n))?n:null;};
+ const first=(...xs)=>xs.find(x=>x!==null&&x!==undefined&&x!=='')??'';
+ const strikeValue=v=>{const n=positive(v,99999.99);return n!==null&&Math.abs(n*100-Math.round(n*100))<1e-6?n.toFixed(2):null;};
+ const plannedQty=first(positive(fields.tradeQuantity,99999,true),positive(fields.plannedTradeQuantity,99999,true));
+ const choose=(planned,old)=>preferPlan?first(planned,old):first(old,planned);
+ const lotto=preferPlan&&Object.hasOwn(fields,'lottoMode')?fields.lottoMode===true||fields.lottoMode==='true':existing?existing.lotto===true:fields.lottoMode===true||fields.lottoMode==='true';
+ const stress=lotto?100:choose(positive(fields.stressedStopPct,100),existing?.lotto?null:positive(existing?.stressPct,100));
+ const root=String(fields.tradePlanSymbol||'').trim().toUpperCase(),ticker=root==='SPX'?'SPXW':root;
+ return {ticker:choose(ticker,existing?.ticker),optionType:choose(fields.direction==='Long'?'Call':fields.direction==='Short'?'Put':null,existing?.optionType),strike:choose(strikeValue(fields.plannedEntry),strikeValue(existing?.strike)),price:choose(positive(fields.plannedPremiumEntry,100000),positive(existing?.price,100000)),qty:choose(plannedQty,positive(existing?.qty,99999,true)),time:existing?.time||etParts().time,lotto,stressPct:stress};
+}
 function makeConfirmedEntry({recordId,accountKey,fields,actual,now=Date.now(),sessionDate=null}){
  if(!ID.test(recordId||'')||typeof accountKey!=='string'||!accountKey.trim()||fields?.instrument!=='0DTE'||fields.account!==accountKey||actual?.confirmed!==true)throw Error('Confirm actual 0DTE execution and account.');
  const current=etParts(now),date=sessionDate||current.day,ticker=String(actual.ticker||'').trim().toUpperCase(),optionType=actual.optionType,strike=Number(actual.strike),price=Number(actual.price),qty=Number(actual.qty),lotto=fields.lottoMode===true||fields.lottoMode==='true',stress=lotto?100:Number(fields.stressedStopPct),time=String(actual.time||'').length===5?actual.time+':00':String(actual.time||'');
- if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||!['Call','Put'].includes(optionType)||!num(strike,.001,99999.999)||Math.abs(strike*1000-Math.round(strike*1000))>1e-6||!num(price,.0001,100000)||!num(qty,1,99999,true)||!lotto&&(!String(fields.stressedStopPct??'').trim()||!num(stress,0,100))||!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(time)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>current.day||date===current.day&&time>current.time)throw Error('Enter the actual contract, quantity, premium, ET execution time and stress assumption.');
+ if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||!['Call','Put'].includes(optionType)||!num(strike,.01,99999.99)||Math.abs(strike*100-Math.round(strike*100))>1e-6||!num(price,.0001,100000)||!num(qty,1,99999,true)||!lotto&&(!String(fields.stressedStopPct??'').trim()||!num(stress,0,100))||!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(time)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>current.day||date===current.day&&time>current.time)throw Error('Enter the actual contract, quantity, premium, ET execution time and stress assumption.');
  const optional=(x,min,max)=>{if(x===undefined||x===null||String(x).trim()==='')return null;const n=Number(x);if(!num(n,min,max))throw Error('Invalid optional planning value');return n;};
  return {recordId,accountKey,instrument:'0DTE',status:'live',confirmedActualFill:true,entry:{ticker,optionType,strike,expiry:date,date,time,qty,price,stressPct:stress,lotto,plannedLossPct:null,plannedPremiumUsd:optional(fields.plannedPremiumEntry,.0001,100000),underlyingAtEntry:optional(actual.underlyingAtEntry,.0001,100000000)}};
 }
@@ -87,6 +99,6 @@ function resolveLinkedSource(records){
  return {entry,revision,revisionId:revision?.id??null,original};
 }
 
-const api={etParts,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
+const api={etParts,confirmationDefaults,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKRiskBridge=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
