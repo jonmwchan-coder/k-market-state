@@ -1,5 +1,12 @@
 # Market State — production release history
 
+## V29.2.6 — single-swipe Swing Desk submission — December 12, 2026
+
+**Release authorized; functional candidate verified.** Exact tested code `3ca603fcc09bd254e01b59dd3ca3a1004c529848`; [Actions 49004102723](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49004102723) passed 19/19 regression, 12/12 linked-trade, 4/4 paired integration and desktop/mobile Chromium, zero new failures. This release includes only the confirmation UX. Production readiness and actual domain verification are recorded in the [release checkpoint](https://github.com/jonmwchan-coder/k-market-state/blob/v29-2-6-single-swipe/PENDING_CHANGES.md); no separate preview created or required. Prior live rollback pin `6b822a542e670dfb9c83f2f28ff948e2be84ad0e` / `dpl_FG1t1e8KsdjTzEfiSQGjrYjwFUGf` (V29.2.5). No production records changed, no migration, no new DB backup; preserve existing backups and newer data on rollback. Physical iPad/Fold and real authenticated trade tests remain outstanding.
+
+- Mobile: one full-width “Slide to Send to Swing Desk” control directly submits validated actual fills once. Complete success changes the whole row to green with centered “Actual Execution confirmed” and one adjacent check; hold 700 ms then fade 300 ms and close at one second. X/outside/Escape dismiss immediately. Reduced motion supported. Failed/partial/canceled swipes do not submit or show false success. Desktop retains checkbox and submit. All receipt, duplicate, account and execution protections retained.
+- HTML title, changed risk-view asset and PWA service-worker cache coordinated. No backend, risk calculation, storage or schema changes. Local confirmation is not Desk receipt acceptance.
+
 ## Verified coordinated production release — December 12, 2026
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** Supersedes earlier V29.2.5/v3.57 pending/hold descriptions; all authorized UX changes in this scope are live.

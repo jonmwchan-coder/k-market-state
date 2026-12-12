@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V29.2.6 — actual-fill confirmation UI
+
+`trade-lab-risk-view.js` is the shared actual-fill dialog for new, past and returned/corrected trades. Mobile confirmation calls the same validated form submission handler on completed swipe; success uses a local green row and one-second cancelable fade, not an assertion of remote acceptance. Desktop checkbox and submit retained. No bridge, accounting, data storage or backend changes; all prior receipt checks and recovery protections remain. PWA title/cache/asset references updated. [Release evidence](https://github.com/jonmwchan-coder/k-market-state/blob/v29-2-6-single-swipe/PENDING_CHANGES.md).
+
 ## Verified coordinated production release — December 12, 2026
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** Supersedes earlier V29.2.5/v3.57 pending/hold descriptions; all authorized UX changes in this scope are live.
