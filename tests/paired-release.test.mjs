@@ -146,3 +146,10 @@ for(const scenario of ['live','delayed','over-budget'])test('actual Market clien
   const future=await closedClient.call('risk',{accountKey,planningPreview:true});assert.ok(B.isFreshRisk(future,nextClock));assert.equal(future.riskDateET,'2026-12-14');assert.equal(future.allocationCad,500);assert.equal(future.planningPreview,true);assert.equal(future.spendableCad,0);assert.ok(future.reservedRiskCad>0);assert.equal(writes,3);
  }finally{Date.now=oldNow;globalThis.DKRiskBridge=oldBridge;globalThis.DKTradeLabCloud=oldCloud;}
 });
+
+// New stop planning retains compatibility with the already deployed Desk entry contract.
+test('explicit planned stop and computed stress use distinct Desk entry fields',()=>{
+ const f={...fields,plannedLossPct:'20',stressLossMultiple:'2.5',stressedStopPct:'99',maxLossUsd:'999'};
+ const value=B.makeConfirmedEntry({recordId:'stop-multiple-fixture',accountKey,fields:f,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:7050.25,price:1.4,qty:2,time:'14:59:00'},now:clock});
+ assert.equal(value.entry.plannedLossPct,20);assert.equal(value.entry.stressPct,50);
+});

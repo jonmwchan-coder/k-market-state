@@ -9,6 +9,9 @@ function etParts(now=Date.now()){
  const get=k=>p.find(x=>x.type===k)?.value;
  return {day:get('year')+'-'+get('month')+'-'+get('day'),time:get('hour')+':'+get('minute')+':'+get('second')};
 }
+// Shared calculation with the plan editor; Node fixtures use the same module.
+function planModule(){if(!root.DKTradePlan&&typeof module!=='undefined'&&module.exports)require('./trade-lab-plan.js');return root.DKTradePlan;}
+function stressFor(fields){if(fields.lottoMode===true||fields.lottoMode==='true')return '100';return Object.hasOwn(fields,'plannedLossPct')?planModule().optionStressPercent(fields):String(fields.stressedStopPct??'').trim();}
 // Defaults are suggestions only; explicit fill confirmation remains mandatory.
 function confirmationDefaults(fields={},existing=null,preferPlan=true){
  const positive=(v,max,integer=false)=>{const n=Number(v);return String(v??'').trim()&&Number.isFinite(n)&&n>0&&n<=max&&(!integer||Number.isInteger(n))?n:null;};
@@ -17,7 +20,7 @@ function confirmationDefaults(fields={},existing=null,preferPlan=true){
  const plannedQty=first(positive(fields.tradeQuantity,99999,true),positive(fields.plannedTradeQuantity,99999,true));
  const choose=(planned,old)=>preferPlan?first(planned,old):first(old,planned);
  const lotto=preferPlan&&Object.hasOwn(fields,'lottoMode')?fields.lottoMode===true||fields.lottoMode==='true':existing?existing.lotto===true:fields.lottoMode===true||fields.lottoMode==='true';
- const stress=lotto?100:choose(positive(fields.stressedStopPct,100),existing?.lotto?null:positive(existing?.stressPct,100));
+ const stress=lotto?100:Object.hasOwn(fields,'plannedLossPct')?(positive(stressFor({...fields,lottoMode:lotto}),100)??''):choose(positive(fields.stressedStopPct,100),existing?.lotto?null:positive(existing?.stressPct,100));
  const root=String(fields.tradePlanSymbol||'').trim().toUpperCase(),ticker=root==='SPX'?'SPXW':root;
  return {ticker:choose(ticker,existing?.ticker),optionType:choose(fields.direction==='Long'?'Call':fields.direction==='Short'?'Put':null,existing?.optionType),strike:choose(strikeValue(fields.plannedEntry),strikeValue(existing?.strike)),price:choose(positive(fields.plannedPremiumEntry,100000),positive(existing?.price,100000)),qty:choose(plannedQty,positive(existing?.qty,99999,true)),time:existing?.time||etParts().time,lotto,stressPct:stress};
 }
@@ -33,19 +36,30 @@ function plannedRiskPercent(lossUsd,price,qty){
  if(!num(p,.0001,100000)||!num(q,1,99999,true))throw Error('Confirm actual premium and whole contract quantity to calculate planned risk.');
  return Math.min(100,Math.round(loss/(p*q*100)*100*1e8)/1e8);
 }
+// Explicit new stops are percentages of premium, never the USD sizing ceiling.
+// Legacy plans retain the previous conversion or existing receipt percentage.
+function plannedEntryLossPercent(fields,price,qty,existing=null){
+ if(Object.hasOwn(fields,'plannedLossPct')){
+  const v=String(fields.plannedLossPct??'').trim();
+  if(!v)return null;
+  if(!planModule().validPlanNumber(v,planModule().planNumberSpec('plannedLossPct')))throw Error('Enter a valid Planned Loss % or clear it.');
+  return Number(v);
+ }
+ return Object.hasOwn(fields,'maxLossUsd')?plannedRiskPercent(fields.maxLossUsd,price,qty):existing?.plannedLossPct??null;
+}
 function makeConfirmedEntry({recordId,accountKey,fields,actual,now=Date.now(),sessionDate=null}){
  if(!ID.test(recordId||'')||typeof accountKey!=='string'||!accountKey.trim()||fields?.instrument!=='0DTE'||fields.account!==accountKey||actual?.confirmed!==true)throw Error('Confirm actual 0DTE execution and account.');
- const current=etParts(now),date=sessionDate||current.day,ticker=String(actual.ticker||'').trim().toUpperCase(),optionType=actual.optionType,strike=Number(actual.strike),price=Number(actual.price),qty=Number(actual.qty),lotto=fields.lottoMode===true||fields.lottoMode==='true',stress=lotto?100:Number(fields.stressedStopPct),time=String(actual.time||'').length===5?actual.time+':00':String(actual.time||'');
- if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||!['Call','Put'].includes(optionType)||!num(strike,.01,99999.99)||Math.abs(strike*100-Math.round(strike*100))>1e-6||!num(price,.0001,100000)||!num(qty,1,99999,true)||!lotto&&(!String(fields.stressedStopPct??'').trim()||!num(stress,0,100))||!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(time)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>current.day||date===current.day&&time>current.time)throw Error('Enter the actual contract, quantity, premium, ET execution time and stress assumption.');
+ const current=etParts(now),date=sessionDate||current.day,ticker=String(actual.ticker||'').trim().toUpperCase(),optionType=actual.optionType,strike=Number(actual.strike),price=Number(actual.price),qty=Number(actual.qty),lotto=fields.lottoMode===true||fields.lottoMode==='true',stress=Number(stressFor(fields)),time=String(actual.time||'').length===5?actual.time+':00':String(actual.time||'');
+ if(!/^[A-Z][A-Z0-9.-]{0,11}$/.test(ticker)||!['Call','Put'].includes(optionType)||!num(strike,.01,99999.99)||Math.abs(strike*100-Math.round(strike*100))>1e-6||!num(price,.0001,100000)||!num(qty,1,99999,true)||!lotto&&(!stressFor(fields)||!num(stress,0,100))||!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(time)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>current.day||date===current.day&&time>current.time)throw Error('Enter the actual contract, quantity, premium, ET execution time and stress assumption.');
  const optional=(x,min,max)=>{if(x===undefined||x===null||String(x).trim()==='')return null;const n=Number(x);if(!num(n,min,max))throw Error('Invalid optional planning value');return n;};
- return {recordId,accountKey,instrument:'0DTE',status:'live',confirmedActualFill:true,entry:{ticker,optionType,strike,expiry:date,date,time,qty,price,stressPct:stress,lotto,plannedLossPct:plannedRiskPercent(fields.maxLossUsd,price,qty),plannedPremiumUsd:optional(fields.plannedPremiumEntry,.0001,100000),underlyingAtEntry:optional(actual.underlyingAtEntry,.0001,100000000)}};
+ return {recordId,accountKey,instrument:'0DTE',status:'live',confirmedActualFill:true,entry:{ticker,optionType,strike,expiry:date,date,time,qty,price,stressPct:stress,lotto,plannedLossPct:plannedEntryLossPercent(fields,price,qty),plannedPremiumUsd:optional(fields.plannedPremiumEntry,.0001,100000),underlyingAtEntry:optional(actual.underlyingAtEntry,.0001,100000000)}};
 }
 function makeCorrectedEntry(source,actual,now=Date.now(),fields=null){
  const prior=source?.entry;
  if(!prior?.entry)throw Error('Original confirmed entry unavailable');
  const old=prior.entry;
- const result=makeConfirmedEntry({recordId:prior.recordId,accountKey:prior.accountKey,fields:{instrument:'0DTE',account:prior.accountKey,lottoMode:actual.lotto===true,stressedStopPct:actual.stressPct,plannedPremiumEntry:old.plannedPremiumUsd},actual:{...actual,underlyingAtEntry:old.underlyingAtEntry},now,sessionDate:old.date});
- result.entry.plannedLossPct=fields&&Object.hasOwn(fields,'maxLossUsd')?plannedRiskPercent(fields.maxLossUsd,result.entry.price,result.entry.qty):old.plannedLossPct??null;
+ const result=makeConfirmedEntry({recordId:prior.recordId,accountKey:prior.accountKey,fields:{instrument:'0DTE',account:prior.accountKey,lottoMode:actual.lotto===true,stressedStopPct:actual.stressPct,plannedPremiumEntry:old.plannedPremiumUsd,...(fields&&Object.hasOwn(fields,'plannedLossPct')?{plannedLossPct:fields.plannedLossPct,stressLossMultiple:fields.stressLossMultiple}:{})},actual:{...actual,underlyingAtEntry:old.underlyingAtEntry},now,sessionDate:old.date});
+ result.entry.plannedLossPct=plannedEntryLossPercent(fields||{},result.entry.price,result.entry.qty,old);
  return result;
 }
 function validRiskView(r){
@@ -62,7 +76,7 @@ function linkedQuantity(base,fields,r,now=Date.now(),localPending=false){
  if(!isFreshRisk(r,now)||localPending)return {...base,deskStatus:'unverified',deskRecommended:null};
  if(r.planningPreview&&!r.locked&&!r.unresolvedReceipts&&r.syncStatus==='confirmed')return {...base,deskStatus:'preview',deskRecommended:null};
  const blocked=r.locked||r.unresolvedReceipts>0||r.syncStatus!=='confirmed',allowance=blocked?0:Math.min(r.perTradeCapCad,r.spendableCad);
- const stress=fields.lottoMode===true||fields.lottoMode==='true'?100:Number(fields.stressedStopPct),price=Number(fields.plannedPremiumEntry),round2=n=>Math.round((n+Number.EPSILON)*100)/100;
+ const stress=Number(stressFor(fields)),price=Number(fields.plannedPremiumEntry),round2=n=>Math.round((n+Number.EPSILON)*100)/100;
  const cost=q=>{
   if(q<=0)return 0;
   const buy=round2(q*r.estimatedBuyFeeUsd),sell=round2(q*r.estimatedSellFeeUsd),premium=q*price*100;
@@ -132,6 +146,6 @@ function captureHeadingOption(record,fields,details){
  }
  return {underlying:e.ticker,strike:e.strike,right:e.optionType==='Call'?'C':'P',expiry:e.expiry};
 }
-const api={captureHeadingOption,plannedRiskPercent,etParts,confirmationDefaults,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
+const api={captureHeadingOption,plannedRiskPercent,plannedEntryLossPercent,etParts,confirmationDefaults,makeConfirmedEntry,makeCorrectedEntry,isFreshRisk,linkedQuantity,createClient,resolveLinkedSource,canonicalEntry,amendmentKind};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKRiskBridge=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

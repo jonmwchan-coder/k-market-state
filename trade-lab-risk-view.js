@@ -84,7 +84,13 @@ function mount(h){
   const planSummary=make('small');planSummary.dataset.plannedRiskSummary='true';planSummary.style.cssText='color:#d8c4ff;font-size:12px;font-weight:600;line-height:1.4;min-width:0;overflow-wrap:anywhere';f.append(planSummary);
   function paintPlannedRisk(){
    try{
-    const p=Number(f.elements.namedItem('price').value),q=Number(f.elements.namedItem('qty').value),has=Object.hasOwn(fields,'maxLossUsd'),pct=has?B.plannedRiskPercent(fields.maxLossUsd,p,q):existing?.plannedLossPct??null;
+    const p=Number(f.elements.namedItem('price').value),q=Number(f.elements.namedItem('qty').value),explicit=Object.hasOwn(fields,'plannedLossPct'),has=Object.hasOwn(fields,'maxLossUsd'),pct=B.plannedEntryLossPercent(fields,p,q,existing);
+    if(explicit){
+     if(pct===null){planSummary.textContent='Planned Loss —';return;}
+     const valid=Number.isFinite(p)&&p>0&&p<=100000&&Number.isInteger(q)&&q>0&&q<=99999;
+     planSummary.textContent='Planned Loss '+pct+'%'+(valid?' · $'+(p*q*pct).toFixed(2)+' USD (before fees)':' · Confirm actual premium and whole contract quantity to calculate planned loss.');
+     return;
+    }
     if(pct===null){planSummary.textContent='Planned risk: not set';return;}
     const total=p*q*100,amount=has?Number(fields.maxLossUsd):total*pct/100;
     planSummary.textContent='Planned risk: '+Number(pct.toFixed(2))+'% · $'+amount.toFixed(2)+' USD / $'+total.toFixed(2)+' position premium'+(amount>total?' · capped at 100%':'')+' (before fees)';
