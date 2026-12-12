@@ -34,6 +34,45 @@ try{
   assert.notEqual(await evaluate('document.getElementById("dkCaptureAccount").value'),'IBKR 0DTE');
  }
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
+ // Exercise the real view with an isolated, in-memory authenticated bridge
+ // substitute. No production network, account records or tokens are used.
+ for(const width of [1280,390]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
+  const result=await evaluate(String.raw`(async()=>{
+   const original=window.DKRiskBridge,fields={instrument:'0DTE',account:'IBKR 0DTE',direction:'Short',tradePlanSymbol:'SPX',plannedEntry:'7050.25',plannedPremiumEntry:'1.40',tradeQuantity:'2',stressedStopPct:'40',lottoMode:'false'};
+   const date=original.etParts().day,raw=original.makeConfirmedEntry({recordId:'browser-fixture',accountKey:fields.account,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:7050.25,price:1.4,qty:2,time:original.etParts().time}});
+   const record={id:raw.recordId,status:'live',calendarDate:date,fields,riskDeskEntry:raw,notes:[]};
+   const box=document.createElement('div');document.body.append(box);
+   let archived=false,returned=0,verified=false,confirmValue=null;
+   const receipt=()=>({status:'accepted',positionId:'fixture',entryRevisionId:null,ledgerRevision:9,returnEligible:!verified});
+   const risk=()=>({version:1,currency:'CAD',sessionDateET:date,generatedAtMs:Date.now(),sourceRevision:9,remainingCad:40,spendableCad:40,perTradeCapCad:60,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:0,reserveMode:'stress',locked:false,unresolvedReceipts:0,syncStatus:'confirmed',contractMultiplier:100,accountName:'Fixture',allocationCad:120,realizedLossCad:20,reservedRiskCad:60,exceededCad:0});
+   const cloud=window.DKTradeLabCloud,oldSync=cloud.syncRiskDeskRecord;
+   const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
+   try{
+    window.DKRiskBridge={...original,createClient:()=>({call:async(action)=>{if(action==='receipt')return {receipt:receipt()};if(action==='risk')return risk();if(action==='return'){returned++;return {receipt:{...receipt(),status:'returned',returnId:'return-fixture',ledgerRevision:10,returnEligible:false}};}throw Error('unexpected call '+action);}})};
+    cloud.syncRiskDeskRecord=async()=>{};
+    const v=window.DKRiskBridgeView.mount({enabled:()=>true,owner:()=>'fixture',account:()=>fields.account,instrument:()=>'0DTE',records:()=>[record],imports:()=>[],archived:()=>archived,wasArchived:()=>archived,archive:()=>{archived=true;return true;},statusBox:box});
+    await v.readReceipt(record);await v.refresh(true);
+    const banner=box.textContent.includes('DAILY RISK LEFT')&&box.textContent.includes('$40.00');
+    v.confirm(fields,a=>{confirmValue=a;return true;});
+    const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');
+    const defaults=f.elements.namedItem('strike').value==='7050.25'&&f.elements.namedItem('qty').value==='2'&&f.elements.namedItem('price').value==='1.4'&&!f.elements.namedItem('lotto')&&rect.width<=innerWidth;
+    const submit=f.querySelector('button[type=submit]');
+    submit.click();const blocked=!confirmValue&&dialog.open;checkbox.checked=true;submit.click();await tick();
+    const confirmed=confirmValue?.confirmed===true&&confirmValue?.lotto===false&&!dialog.open;
+    await v.archiveRecord(record);
+    let d=document.getElementById('dkRiskArchiveDialog');const buttons=()=>[...d.querySelectorAll('button')];
+    const eligible=!buttons()[1].disabled;
+    buttons()[0].click();await tick();const archiveOnly=archived&&returned===0;
+    archived=false;verified=true;await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');
+    const protectedFill=buttons()[1].disabled;buttons()[2].click();await tick();
+    verified=false;await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');await buttons()[1].onclick();await tick();
+    const acknowledged=archived&&returned===1;
+    return {banner,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged};
+   }finally{window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
+  })()`);
+  assert.deepEqual(result,{banner:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2 confirmation/archive at '+width);
+ }
  assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
 }finally{ws?.close();chrome.kill();server.kill();await wait(300);await rm(profile,{recursive:true,force:true});}
