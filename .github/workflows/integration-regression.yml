@@ -5,6 +5,7 @@ on:
       - "v29-risk-desk-integration"
       - "v29-1-linked-trade-corrections"
       - "v29-2-safe-return-ui"
+      - "v29-2-1-order-entry-sync-recovery"
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production 985ef3dbec50e8a970809933c035c2cc046d0b0a
+          git worktree add --detach /tmp/market-production 8a0f703a0b3f88c83062cf591e7c2544fca2ea3a
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
           node --input-type=module <<'JS'
@@ -46,9 +47,9 @@ jobs:
           DESK_CANDIDATE: /tmp/desk-paired
         run: |
           git init "$DESK_CANDIDATE"
-          git -C "$DESK_CANDIDATE" fetch --depth=1 https://github.com/jonmwchan-coder/Swing-Risk-Desk.git 524bd3275d85548adeb5f216137e220d69e51c50
+          git -C "$DESK_CANDIDATE" fetch --depth=1 https://github.com/jonmwchan-coder/Swing-Risk-Desk.git 2f5dc3318fb8f1fd00acb1c695e35dbabe17c25a
           git -C "$DESK_CANDIDATE" checkout --detach FETCH_HEAD
-          test "$(git -C "$DESK_CANDIDATE" rev-parse HEAD)" = "524bd3275d85548adeb5f216137e220d69e51c50"
+          test "$(git -C "$DESK_CANDIDATE" rev-parse HEAD)" = "2f5dc3318fb8f1fd00acb1c695e35dbabe17c25a"
           node --test tests/paired-release.test.mjs
 
       - name: Actual Chromium smoke (no production network or credentials)

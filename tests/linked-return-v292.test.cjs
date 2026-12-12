@@ -83,3 +83,20 @@ test('risk sizing preserves strict, stress, fee/FX, stale, lockout and pending b
  assert.equal(B.linkedQuantity(base,plan,enough,now(),true).deskStatus,'unverified');
  assert.equal(B.linkedQuantity(base,plan,{...enough,generatedAtMs:now()-60000}).deskRecommended,null);
 });
+
+test('saved journal strike displays immediately without changing confirmed execution',()=>{
+ const r=record(),before=structuredClone(r.riskDeskEntry),fieldsNew={...r.fields,plannedEntry:'6999'};
+ const edit={at:Date.now()+1,fields:fieldsNew};
+ assert.equal(B.captureHeadingOption(r,fieldsNew,edit).strike,6999);
+ assert.deepEqual(r.riskDeskEntry,before);
+ assert.equal(B.captureHeadingOption(r,fieldsNew,null).strike,before.entry.strike);
+});
+test('legacy recovery is explicit and scoped to a current receipt',async()=>{
+ const f=fixture(),expected={...f.receipt,status:'review',legacyReturnId:'legacy-fixture'};
+ globalThis.DKRiskBridge={...B,createClient:()=>({call:async(action,data)=>{
+  assert.equal(action,'confirmLegacyReturn');assert.equal(data.confirmedErroneous,true);assert.equal(data.returnId,'legacy-fixture');return {receipt:{...expected,status:'returned',returnId:'legacy-fixture'}};
+ }})};
+ const ui=create({enabled:()=>true,owner:()=>'owner',account:()=>accountKey,instrument:()=>'Futures',records:()=>[f.r],imports:()=>[],archived:()=>true});
+ await assert.rejects(()=>ui.confirmLegacyReturn(f.r,{...expected,legacyReturnId:null}));
+ const result=await ui.confirmLegacyReturn(f.r,expected);assert.equal(result.status,'returned');
+});

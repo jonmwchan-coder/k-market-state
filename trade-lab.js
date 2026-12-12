@@ -481,6 +481,9 @@ function gexWallValid(f){if(!f.confluence?.includes('GEX')||!f.gexWallPrice)retu
 function gexWallLabel(f){return f?.confluence?.includes('GEX')&&f.gexWallPrice&&gexWallValid(f)?(f.gexWallSymbol||'SPX')+' '+f.gexWallPrice:null;}
 const accountRiskStatus=el('div',undefined,'dk-wide dk-record');accountRiskStatus.id='dkLinkedRiskStatus';accountRiskStatus.setAttribute('role','status');formIdentity().after(accountRiskStatus);
  if(ACCOUNT_PREVIEW_ONLY){const banner=el('p','V29 ACCOUNT PREVIEW · local test data only. Cloud sync and live Risk Desk connection are disabled. Do not use for actual trading.','dk-record');banner.style.cssText='border-color:#b88636;color:#facc15';document.querySelector('main.app')?.before(banner);}
+ function instrumentMemoryKey(){return K+'-order-instrument-'+(localStorage.getItem('dk-trade-lab-owner-v1')||'local');}
+ function rememberedInstrument(){try{const v=localStorage.getItem(instrumentMemoryKey());return ['Futures','0DTE','Options'].includes(v)?v:'Futures';}catch{return 'Futures';}}
+ function rememberInstrument(mode){if(['Futures','0DTE','Options'].includes(mode))try{localStorage.setItem(instrumentMemoryKey(),mode);}catch{}}
  function accountMemoryKey(mode){return K+'-account-choice-'+(localStorage.getItem('dk-trade-lab-owner-v1')||'local')+'-'+mode;}
  function historicalAccountContext(){return !!(draft.editRecordId||draft.retro?.tradeId);}
  function syncAccountMode({choose=false}={}){
@@ -520,7 +523,7 @@ function refreshAccounts(){
 }
 function defaultAccount(){const mode=draft.fields?.instrument||'Futures';const last=localStorage.getItem(accountMemoryKey(mode))||C.accountKey(localStorage.getItem('dk-capture-account'));return C.chooseTypedAccount(accounts(),mode,'',last)||(mode==='Futures'&&C.compatibleTradingAccount(accounts().find(x=>x.key==='Main'),mode)?'Main':'');}
 $('dkAccountAdd').onclick=()=>{const label=$('dkNewAccount').value.trim(),broker=$('dkNewBroker').value,key=C.accountKey(label),accountType=$('dkNewAccountType').value;if(!label||accounts().some(x=>x.key.toLowerCase()===key.toLowerCase()))return tell('dkAccountStatus','Enter a new, unique account name.');if(!['Futures','Options'].includes(accountType))return tell('dkAccountStatus','Choose Futures or Options.');if(persist({...store,accounts:[...(store.accounts||[]),{id:uid(),key,label,broker,accountType,recordedAt:Date.now()}]})){$('dkNewAccount').value='';$('dkNewAccountType').value='';refreshAccounts();tell('dkAccountStatus','Account added.');}};
-function loadDraft(){clearRangeFeedback();const savedTicker=C.underlyingSymbol(draft.fields?.rangeSymbol),rangePick=$('dkRangeSymbol');if(savedTicker&&!Array.from(rangePick.options).some(o=>o.value===savedTicker)){const o=el('option',savedTicker);o.value=savedTicker;rangePick.append(o);}for(const name of ['thesis','expectedMove','entryBasis','pattern']){const select=Array.from(form.elements).find(e=>e.name===name),saved=draft.fields?.[name];for(const o of [...select.options])if(o.dataset.legacy==='true')o.remove();if(saved&&![...select.options].some(o=>o.value===saved)){const o=el('option',saved+' (legacy)');o.value=saved;o.dataset.legacy='true';select.append(o);}}const labelPick=$('dkTradeLabel'),savedLabel=draft.fields?.label;if(savedLabel&&!Array.from(labelPick.options).some(o=>o.value===savedLabel)){const option=el('option',savedLabel);option.value=savedLabel;labelPick.append(option);}for(const e of form.elements){if(!e.name||RANGE_NAMES.includes(e.name))continue;if(e.name==='spx'&&e.multiple){const saved=C.spxSelections(draft.fields);for(const o of [...e.options])if(o.dataset.legacy==='true')o.remove();for(const v of saved)if(!Array.from(e.options).some(o=>o.value===v)){const o=el('option',v+' (legacy)');o.value=v;o.dataset.legacy='true';e.append(o);}for(const o of e.options)o.selected=saved.includes(o.value);continue;}if(e.type==='checkbox')e.checked=!!draft.fields?.confluence?.includes(e.value);else e.value=draft.fields?.[e.name]||(e.name==='label'?suggestLabel():e.name==='instrument'?'Futures':e.name==='account'?defaultAccount():e.name==='rangeSymbol'?'NQ':'');}syncAccountMode({choose:!draft.fields?.account&&!historicalAccountContext()});planUI.load(draft.fields||{},{usePreference:!draft.cloneSession&&!draft.retro?.enabled&&!draft.editRecordId&&!draft.restoredDraftContext&&(!draft.fields?.decisionDefinitionsVersion||draft.fields.decisionDefinitionsVersion===R.decisionDefinitions.version)});const legacyParts=['effort','effortScope','room','invalidation'].filter(k=>draft.fields?.[k]).map(k=>k+': '+draft.fields[k]);legacyPlan.hidden=!legacyParts.length;legacyPlan.textContent=legacyParts.length?'Original legacy fields preserved: '+legacyParts.join(' · '):'';applyRangeOnLoad();$('dkFreeze').disabled=!!draft.retro?.enabled;showRefs();updateRetroUI();refreshCaptureTitle();syncCaptureButtons();renderCaptureNotes();}
+function loadDraft(){clearRangeFeedback();const savedTicker=C.underlyingSymbol(draft.fields?.rangeSymbol),rangePick=$('dkRangeSymbol');if(savedTicker&&!Array.from(rangePick.options).some(o=>o.value===savedTicker)){const o=el('option',savedTicker);o.value=savedTicker;rangePick.append(o);}for(const name of ['thesis','expectedMove','entryBasis','pattern']){const select=Array.from(form.elements).find(e=>e.name===name),saved=draft.fields?.[name];for(const o of [...select.options])if(o.dataset.legacy==='true')o.remove();if(saved&&![...select.options].some(o=>o.value===saved)){const o=el('option',saved+' (legacy)');o.value=saved;o.dataset.legacy='true';select.append(o);}}const labelPick=$('dkTradeLabel'),savedLabel=draft.fields?.label;if(savedLabel&&!Array.from(labelPick.options).some(o=>o.value===savedLabel)){const option=el('option',savedLabel);option.value=savedLabel;labelPick.append(option);}for(const e of form.elements){if(!e.name||RANGE_NAMES.includes(e.name))continue;if(e.name==='spx'&&e.multiple){const saved=C.spxSelections(draft.fields);for(const o of [...e.options])if(o.dataset.legacy==='true')o.remove();for(const v of saved)if(!Array.from(e.options).some(o=>o.value===v)){const o=el('option',v+' (legacy)');o.value=v;o.dataset.legacy='true';e.append(o);}for(const o of e.options)o.selected=saved.includes(o.value);continue;}if(e.type==='checkbox')e.checked=!!draft.fields?.confluence?.includes(e.value);else e.value=draft.fields?.[e.name]||(e.name==='label'?suggestLabel():e.name==='instrument'?rememberedInstrument():e.name==='account'?defaultAccount():e.name==='rangeSymbol'?'NQ':'');}syncAccountMode({choose:!draft.fields?.account&&!historicalAccountContext()});planUI.load(draft.fields||{},{usePreference:!draft.cloneSession&&!draft.retro?.enabled&&!draft.editRecordId&&!draft.restoredDraftContext&&(!draft.fields?.decisionDefinitionsVersion||draft.fields.decisionDefinitionsVersion===R.decisionDefinitions.version)});const legacyParts=['effort','effortScope','room','invalidation'].filter(k=>draft.fields?.[k]).map(k=>k+': '+draft.fields[k]);legacyPlan.hidden=!legacyParts.length;legacyPlan.textContent=legacyParts.length?'Original legacy fields preserved: '+legacyParts.join(' · '):'';applyRangeOnLoad();$('dkFreeze').disabled=!!draft.retro?.enabled;showRefs();updateRetroUI();refreshCaptureTitle();syncCaptureButtons();renderCaptureNotes();}
 function renderCaptureNotes(){
  const input=$('dkTradeNoteDraft'),legacy=$('dkTradeLegacyNotes'),feed=$('dkTradeNoteFeed');
  input.dataset.dkTradeNoteCapture=draft.handoffId||(draft.handoffId=uid());window.DKTradeLabDictation?.refreshRecovery?.(input);
@@ -777,7 +780,7 @@ function migrateCaptureArchive(){
  const existing=new Set((store.captureDrafts||[]).map(x=>x.id)),legacy=legacyCaptureArchive().filter(x=>x?.id&&x.draft&&!existing.has(x.id)).map(x=>({...x,deviceId:x.deviceId||captureDeviceId,draftId:x.draftId||x.draft.handoffId||'legacy-'+x.id,recordedAt:x.savedAt||Date.now(),reason:'legacy_archive'}));
  if(legacy.length)persist({...store,captureDrafts:[...(store.captureDrafts||[]),...legacy]});
 }
-function returnToOrderEntryTop(){window.scrollTo({top:0,left:0,behavior:'instant'});}
+function returnToOrderEntryTop(){window.scrollTo({top:0,left:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
 function previousFormCheckpoint(){
  draft.fields=readFields();
  if(!saveDraft())return {ok:false};
@@ -897,12 +900,14 @@ function finishSavedCapture(r,receipt){
  clearSavedJournalEdit();const time=savedTimeText(receipt.savedAt);
  lastSavedJournalEdit={recordId:r.id,at:receipt.savedAt,mark:receipt.mark,title:receipt.title,detail:receipt.detail};
  showCaptureReceipt(receipt.title,time+' · '+receipt.detail);renderSavedBanner(receipt);tell('dkJStatus',receipt.title+' · '+time);
- const destination=['dailyJournal','settings','market'].includes(draft.returnAfterSave)?draft.returnAfterSave:'market';draft={};
+ // A saved trade never changes the active tab. Retain the live instrument
+ // preference; a historical edit must not override the last live mode.
+ if(!historicalAccountContext()&&!draft.cloneSession&&!draft.restoreSession)rememberInstrument(form.elements.namedItem('instrument').value);
+ draft={};
  if(!saveDraft()){const warning='Record saved, but draft reset failed. Do not submit again; recover or clear the draft after storage is available.';tell('dkJStatus',warning);showCaptureReceipt(receipt.title,time+' · '+warning,'warning');renderSavedBanner(receipt,'warning',warning);return false;}
  document.activeElement?.blur?.();loadDraft();refreshSnapshot();switchOrderDay(r.calendarDate);refreshRecords();refreshBroker();
  renderSavedBanner(receipt);tell('dkJStatus',receipt.title+' · '+time);
- if(!show(destination)){renderSavedBanner(receipt,'warning','Trade saved; could not leave Order Entry because other journal changes need attention.');window.scrollTo(0,0);return true;}
- window.scrollTo(0,0);return true;
+ returnToOrderEntryTop();return true;
 }
 function finishSavedJournalRevision(r,rev,savedAt=rev.at){
  const fields=rev.fields||r.fields||{},tradeLabel=fields.label||r.fields?.label||'Unknown';
@@ -1123,7 +1128,7 @@ form.addEventListener('submit',e=>e.preventDefault());function captureInput(e){i
   else draftTextBuffer.flush();
   return;
  }
- if(e.target.name==='instrument'){syncAccountMode({choose:true});}else if(e.target.name==='account'){const mode=form.elements.namedItem('instrument').value;if(C.compatibleTradingAccount(accounts().find(a=>a.key===$('dkCaptureAccount').value),mode))localStorage.setItem(accountMemoryKey(mode),$('dkCaptureAccount').value);syncAccountMode();}
+ if(e.target.name==='instrument'){if(!historicalAccountContext()&&!draft.cloneSession&&!draft.restoreSession)rememberInstrument(e.target.value);syncAccountMode({choose:true});}else if(e.target.name==='account'){const mode=form.elements.namedItem('instrument').value;if(C.compatibleTradingAccount(accounts().find(a=>a.key===$('dkCaptureAccount').value),mode))localStorage.setItem(accountMemoryKey(mode),$('dkCaptureAccount').value);syncAccountMode();}
  planUI.sync();const isRange=RANGE_NAMES.includes(e.target.name);if(isRange){clearRangeFeedback();draft.rangeExplicit=true;draft.rangeInherited=false;draft.rangeDay=C.etDate();}if(e.target.name==='label')draft.labelManual=true;if(C.patternManagedFields.includes(e.target.name)&&draft.fields?.patternAutoFields)delete draft.fields.patternAutoFields[e.target.name];draft.fields=readFields();if(isRange){updateRangeSummary();rememberDailyRange(draft.fields,true);}saveDraft();refreshGate();}form.addEventListener('input',captureInput);form.addEventListener('change',captureInput);form.addEventListener('focusout',e=>{if(e.target.tagName==='TEXTAREA')draftTextBuffer.flush();});$('dkTradeLabel').addEventListener('change',()=>{draft.labelManual=true;draft.fields=readFields();saveDraft();});$('dkCaptureAccount').addEventListener('change',()=>{localStorage.setItem('dk-capture-account',$('dkCaptureAccount').value);});
 $('dkFreeze').onclick=()=>{
  if(draft.retro?.enabled)return tell('dkJStatus','Past trades cannot be frozen retrospectively.');
@@ -1199,7 +1204,7 @@ function captureRecordHeading(r,reconciled){
  const f=currentDetails(r),original=r.fields?.label||'Unknown',current=f.label||original,name=reconciled?.label||current;
  const aliases=[];if(current!==name)aliases.push('edited '+current);if(original!==name&&original!==current)aliases.push('originally '+original);else if(original!==name&&original===current)aliases.push('logged '+original);
  const trade=reconciled?.trade||window.DKTradeLabBroker?.activeMatch(r)?.trade||r.brokerMatch?.trade||null;
- let linked=null;try{const e=window.DKRiskBridge?.resolveLinkedSource([r]).entry.entry;if(e)linked={underlying:e.ticker,strike:e.strike,right:e.optionType==='Call'?'C':'P',expiry:e.expiry};}catch{}
+ let linked=null;try{linked=window.DKRiskBridge?.captureHeadingOption(r,f,latestDetails(r));}catch{}
  const option=trade?.option||C.optionFromText(trade?.contract)||linked||C.optionFromText(f.contract)||C.optionForRecord(r);
  return renderCaptureHeading(recordHeadingParts(f,r.status,trade,option,name+(aliases.length?' ('+aliases.join(' · ')+')':'')));
 }
@@ -1722,7 +1727,7 @@ function refreshRecords(){
   box.append(el('strong',identity.title),el('p',[identity.submitted,identity.archived,identity.account].filter(Boolean).join(' · '),'dk-muted'));
   if(Number.isFinite(identity.entry))box.append(el('small','Entry · '+identity.when(identity.entry)+(r.brokerMatch?.trade?.entryAt?' · broker linked':' · user reported'),'dk-muted'));
   if(identity.revision)box.append(el('small','Edited '+identity.when(identity.revision.at)+' · original label retained in history','dk-muted'));
-  box.append(b);return box;}));refreshReplayPick();renderJournalTrades();
+  box.append(b);riskUI?.attachArchivedRecovery?.(box,r);return box;}));refreshReplayPick();renderJournalTrades();
 }
 $('dkDay').onchange=()=>{refreshBroker();};
 $('dkAppend').onclick=()=>{let id=$('dkRecordPick').value,txt=$('dkAddNote').value.trim();if(!id||!txt)return tell('dkJStatus','Select a record and enter a note.');if(window.DKTradeLabDictation?.isBusy($('dkAddNote')))return tell('dkJStatus','Finish dictating before submitting.');const target=visibleRecords().find(r=>r.id===id);if(!target)return tell('dkJStatus','Trade no longer available.');const n=C.makeTradeNarration(txt,Date.now(),uid(),id,'saved_trade_followup',true);const next=store.records.map(r=>r.id===id?{...r,notes:[...(r.notes||[]),n]}:r);if(persist({...store,records:next})){$('dkAddNote').value='';refreshRecords();tell('dkJStatus','Note appended; original notes preserved.');}};

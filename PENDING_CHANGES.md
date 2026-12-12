@@ -1,5 +1,8 @@
 # Market State — pending changes and permanent handoff
 
+## Pending V29.2.1 — Order Entry and linked-risk recovery (Dec 12, 2026)
+User authorized coordinated release with Desk v3.56. Stay in Order Entry after saving, smooth scroll to top respecting reduced motion, remember live instrument per cloud owner, keep historical draft mode separate. Today’s heading prefers newer saved journal contract (broker evidence still wins), with confirmed execution history untouched. Fresh zero spendable risk gets a red ring and 0%; fresh risk excess gets its own prominent centered row. Hide redundant synchronization copy while preserving genuine uncertainty and review status. Explicit legacy undo recovery on active or archived journal, never automatic resubmit or unverified risk release. Live Trade G remains archived pending explicit erroneous-entry confirmation, Trade A is present in Desk cloud. No production data mutation in tests. Release gates and physical device limits remain.
+
 ## Authoritative completion checkpoint — December 12, 2026 (America/Toronto)
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** The authorized safe-return/execution-protection scope is RELEASED in both applications; no item from that scope remains pending. This checkpoint supersedes every older live/pending/blocked/next-action status below. Retained historical requirements remain valid unless explicitly superseded.
