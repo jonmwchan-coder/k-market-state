@@ -1,7 +1,7 @@
 # Market State — pending changes and permanent handoff
 
 ## V29.2.5 additional pending UX — 2026-12-12
-- On 0DTE/account entry and Cloud authentication-ready, fetch risk immediately (no failed pre-auth 10-second wait); retain owner/account scoping, stale/unknown indicators, online checks and advisory-only calculation. Signed-out results must not be spendable. On opening Order Entry, refresh without waiting for periodic poll.
+- On 0DTE/account entry and Cloud authentication-ready, fetch risk immediately (no failed pre-auth 10-second wait); retain owner/account scoping, stale/unknown indicators, online checks and advisory-only calculation. Signed-out results must not be spendable. Display the fresh Desk-reported amount immediately even while local receipt acknowledgements are pending, explicitly amber/unverified; do not present it as spendable or change sizing safeguards. On opening Order Entry, refresh without waiting for periodic poll.
 - Accepted/closed linked record shows disabled Submitted to Swing Desk; returned receipt enables Resubmit. Recheck before submission, no second acceptance. Legacy recovery remains explicit; broker-verified records protected. Archive dialog distinguishes acknowledged returned receipt (Archive returned journal, no second release), active eligible (archive + undo), protected or unavailable (journal-only, Desk unchanged). Recheck returned receipt before archive, preserve full history and scope.
 - UI only. Preserve existing candidate slider, quantity, stress, warning and all paired safeguards. Do not deploy these newly requested changes without explicit authorization. Tests and preview required.
 
