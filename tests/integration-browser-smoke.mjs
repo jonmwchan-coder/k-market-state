@@ -59,7 +59,25 @@ try{
     const banner=box.textContent.includes('DAILY RISK LEFT')&&box.textContent.includes('$40.00');
     exhausted=true;await v.refresh(true);const zero=box.textContent.includes('0%')&&box.textContent.includes('$0.00')&&box.querySelector('[data-risk-exceeded]')?.style.textAlign==='center';exhausted=false;await v.refresh(true);reviewing=true;await v.refresh(true);const blockedRisk=box.textContent.includes('$131.40')&&box.textContent.includes('RISK BLOCKED')&&!!box.querySelector('[data-risk-blocked]')&&!box.textContent.includes('Exhausted');reviewing=false;await v.refresh(true);
     const planHost=document.createElement('div');document.body.append(planHost);
-    const planUI=window.DKTradePlan.install(planHost,{direction:()=> 'Long',instrument:()=> '0DTE',account:()=>fields.account,useLinkedRisk:()=>true,linkedRisk:()=>({...risk(),remainingCad:131.40,spendableCad:131.40,perTradeCapCad:131.40,fxCadPerUsd:1.4257})});planUI.load({tradePlanSymbol:'SPX',plannedEntry:'7875.80',plannedPremiumEntry:'2.30',stressedStopPct:'50',maxLossUsd:'900'},{usePreference:false});const planCorrect=planHost.querySelector('[data-recommended-qty]').textContent==='7'&&planHost.querySelector('[data-option-exposure]').textContent.includes('$805.00')&&planHost.querySelector('[data-extra-qty]').textContent.includes('$20.00')&&planHost.querySelector('[data-desk-quantity]').textContent.includes('QTY: 0')&&planUI.capture().plannedTradeQuantity===0;planHost.remove();
+    let deskBudget={...risk(),remainingCad:131.40,spendableCad:131.40,perTradeCapCad:131.40,fxCadPerUsd:1.4257};
+    const planUI=window.DKTradePlan.install(planHost,{direction:()=> 'Long',instrument:()=> '0DTE',account:()=>fields.account,useLinkedRisk:()=>true,linkedRisk:()=>deskBudget});
+    const initial={tradePlanSymbol:'SPX',plannedEntry:'7875.80',plannedPremiumEntry:'2.30',stressedStopPct:'50',maxLossUsd:'900'};
+    const qty=planHost.querySelector('[name="tradeQuantity"]'),loss=planHost.querySelector('[name="maxLossUsd"]'),deskNote=planHost.querySelector('[data-desk-quantity]');
+    const set=(node,v)=>{node.value=v;node.dispatchEvent(new Event('change',{bubbles:true}));planUI.paint();};
+    planUI.load(initial,{usePreference:false});
+    const planCorrect=planHost.querySelectorAll('[name="tradeQuantity"]').length===1&&!planHost.querySelector('[data-recommended-qty]')&&qty.value==='7'&&planHost.querySelector('[data-option-exposure]').textContent.includes('$805.00')&&planHost.querySelector('[data-extra-qty]').textContent.includes('$20.00')&&deskNote.textContent.includes('Exceeds Swing Desk risk budget')&&planUI.capture().plannedTradeQuantity===7&&planUI.capture().tradeQuantity==='';
+    planUI.load({...initial,plannedPremiumEntry:'2.00',maxLossUsd:'500'},{usePreference:false});
+    const defaultFive=qty.value==='5'&&planUI.capture().plannedTradeQuantity===5&&original.confirmationDefaults({...fields,...planUI.capture()}).qty===5;
+    deskBudget={...deskBudget,remainingCad:0,spendableCad:0};planUI.paint();const zeroUnchanged=qty.value==='5'&&planUI.capture().plannedTradeQuantity===5;
+    deskBudget={...deskBudget,locked:true};planUI.paint();const lockedUnchanged=qty.value==='5';
+    deskBudget=null;planUI.paint();const offlineUnchanged=qty.value==='5';
+    set(qty,'6');const manual=qty.value==='6'&&planUI.capture().tradeQuantity==='6'&&planUI.capture().plannedTradeQuantity===6&&planUI.capture().plannedStressLossUsd===600;
+    set(loss,'400');const manualRetained=qty.value==='6'&&planUI.capture().recommendedQuantity===4;
+    planUI.load(planUI.capture(),{usePreference:false});const manualReload=qty.value==='6';
+    planHost.querySelector('[data-qty-auto]').click();const autoReset=qty.value==='4'&&planUI.capture().tradeQuantity===''&&planUI.capture().plannedTradeQuantity===4;
+    set(loss,'500');const autoRecalc=qty.value==='5';
+    const singleQuantity=defaultFive&&zeroUnchanged&&lockedUnchanged&&offlineUnchanged&&manual&&manualRetained&&manualReload&&autoReset&&autoRecalc;
+    planHost.remove();
     v.confirm(fields,a=>{confirmValue=a;return true;});
     const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');
     const defaults=f.elements.namedItem('strike').value==='7050.25'&&f.elements.namedItem('qty').value==='2'&&f.elements.namedItem('price').value==='1.4'&&!f.elements.namedItem('lotto')&&rect.width<=innerWidth;
@@ -85,10 +103,10 @@ try{
     const converted=rf.querySelector('[data-planned-risk-summary]').textContent.includes('50%')&&rf.querySelector('[data-planned-risk-summary]').textContent.includes('$100.00');
     rf.elements.namedItem('confirmed').checked=true;rf.querySelector('button[type=submit]').click();await tick();
     const submitted=corrected===1&&amendment?.entry.entry.plannedLossPct===50&&amendment?.entry.entry.stressPct===40&&amendment?.returnId==='return-fixture'&&!dialog.open;
-    return {banner,zero,blockedRisk,planCorrect,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
+    return {banner,zero,blockedRisk,planCorrect,singleQuantity,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
    }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
   })()`);
-  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.3 confirmation/archive at '+width);
+  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,singleQuantity:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.3 confirmation/archive at '+width);
  }
  // Combined calendar, direct state choices and backdrop-save use the actual app.
  for(const width of [1280,390]){

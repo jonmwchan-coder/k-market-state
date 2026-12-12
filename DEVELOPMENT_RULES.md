@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## Pending V29.2.4 — single quantity; advisory Swing Desk budget (Dec 12, 2026)
+User explicitly supersedes older cross-app quantity-cap rules: Market State calculates using its own entered USD risk, premium and stress percentage; Desk reports budget/overruns but must never clamp or block Market State's plan, quantity, defaults or recording of actual executions. One editable QTY input displays the calculated value; explicit manual override is preserved within the draft and Auto restores the live calculation. Extra-next-quantity USD remains based on local recommendation. Preserve existing actual-fill confirmation, account/identity/reconciliation/return protections, Desk fee/FX/rounding/risk math and lockout rules within Desk. Desk budget unknown, zero, locked, pending, or exceeded is informational in Market State; no extra confirmation. Actual over-budget entries already accepted by current Desk v3.56 backend, with financial accounting/warnings intact. No backend/schema modification, no real production trade mutation. Existing saved raw tradeQuantity blank retains auto semantics; explicit historical overrides preserved. Base ec00364382a6518e3f3ddaa36a2be07ac9b29183; branch v29-2-4-advisory-desk-quantity; verify CI and preview, hold until authorized deploy.
+
+
 ## Latest verified release — V29.2.3 — December 12, 2026
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This supersedes all older pending/hold descriptions for Max Loss memory, returned-trade resubmission and planned risk conversion. No approved outstanding item in this scope.
 

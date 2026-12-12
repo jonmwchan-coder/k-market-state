@@ -54,13 +54,15 @@ test('broker imports, duplicate/conflicting source IDs, grouping and backup merg
   assert.deepEqual(combined.brokerImports,base.brokerImports);assert.equal(combined.syncConflicts.length,2);
  }finally{globalThis.window=oldWindow;}
 });
-for(const delayed of [false,true])test('actual Market client/UI and exact Desk handler interoperate: '+(delayed?'retrospective actual fill':'live fill'),async()=>{
+for(const scenario of ['live','delayed','over-budget'])test('actual Market client/UI and exact Desk handler interoperate: '+scenario,async()=>{
+ const delayed=scenario==='delayed',overBudget=scenario==='over-budget';
  const oldNow=Date.now,oldBridge=globalThis.DKRiskBridge,oldCloud=globalThis.DKTradeLabCloud;Date.now=now;
  const entryTime=delayed?'14:55:00':'14:59:00';
- const raw=B.makeConfirmedEntry({recordId:'paired-release-fixture',accountKey,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:'7050.25',price:'1.40',qty:'1',time:entryTime},now:clock,sessionDate:day});
- const rec={id:raw.recordId,status:'live',calendarDate:day,fields,riskDeskEntry:raw,notes:[],...(delayed?{retrospective:true,reportedEntryAt:Date.parse(day+'T'+entryTime+'-05:00'),recordedAt:clock,marketAtRecord:null}:{})};
+ const qty=overBudget?5:1,planFields=overBudget?{...fields,tradeQuantity:'',plannedTradeQuantity:5,maxLossUsd:'350'}:fields;
+ const raw=B.makeConfirmedEntry({recordId:'paired-release-fixture',accountKey,fields:planFields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:'7050.25',price:'1.40',qty:String(qty),time:entryTime},now:clock,sessionDate:day});
+ const rec={id:raw.recordId,status:'live',calendarDate:day,fields:planFields,riskDeskEntry:raw,notes:[],...(delayed?{retrospective:true,reportedEntryAt:Date.parse(day+'T'+entryTime+'-05:00'),recordedAt:clock,marketAtRecord:null}:{})};
  const link={enabled:true,marketOwnerId:marketId,deskOwnerId:deskId,marketAccountKey:accountKey,portfolioId:'cash'};
- let state={revision:7,accounts:[structuredClone(account)],positions:[],adjustments:[],archive:[],customClosed:[],conflicts:[]},revision=7,receipt=null,writes=0,archived=false,wasArchived=false,rawEvidence=false,online=true,lossAfterCommit=false;
+ let state={revision:7,accounts:[structuredClone(overBudget?{...account,riskPct:.5,perTradeRiskPct:.25}:account)],positions:[],adjustments:[],archive:[],customClosed:[],conflicts:[]},revision=7,receipt=null,writes=0,archived=false,wasArchived=false,rawEvidence=false,online=true,lossAfterCommit=false;
  const desk='https://desk.test',market='https://market.test',origin='https://k-market-state.vercel.app',token='a.b.c',actions=[];
  const context=()=>({link,state:structuredClone(state),receipt:structuredClone(receipt),revision,mappingVersion:1,unresolvedReceipts:0,sourceReceipts:receipt?[structuredClone(receipt)]:[],importReceipts:[]});
  const reply=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json'}});
@@ -105,10 +107,11 @@ for(const delayed of [false,true])test('actual Market client/UI and exact Desk h
  const ui=create({enabled:()=>true,owner:()=>marketId,account:()=>accountKey,instrument:()=>'0DTE',records:()=>[rec],imports:()=>[],archived:()=>archived,wasArchived:()=>wasArchived});
  try{
   const before=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(before,clock));assert.equal(before.spendableCad,0); // saved source awaits its receipt
-  await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);assert.equal(state.positions[0].plannedLossPct,50);assert.equal(state.positions[0].stressPct,40);
+  await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);assert.equal(state.positions[0].fills[0].qty,qty);assert.equal(state.positions[0].plannedLossPct,50);assert.equal(state.positions[0].stressPct,40);
   const accepted=await ui.readReceipt(rec);assert.equal(accepted.status,'accepted');assert.equal(accepted.returnEligible,true);assert.equal(accepted.ledgerRevision,revision);
   const open=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(open,clock));assert.ok(open.reservedRiskCad>0);assert.equal(open.unresolvedReceipts,0);
   assert.equal(open.reservedRiskCad,calculateAccount(state,'cash',day).reserveCad);
+  if(overBudget){assert.equal(open.spendableCad,0);assert.ok(open.exceededCad>0);assert.equal(state.positions[0].fills[0].qty,5);}
   const noPlan=structuredClone(state);noPlan.positions[0].plannedLossPct=null;assert.equal(calculateAccount(noPlan,'cash',day).reserveCad,open.reservedRiskCad);
   await ui.submit(rec,{force:true});assert.equal(writes,1);
   archived=wasArchived=true;await ui.scan();assert.equal(writes,1);archived=false;await ui.scan();assert.equal(writes,1);
@@ -121,7 +124,8 @@ for(const delayed of [false,true])test('actual Market client/UI and exact Desk h
   assert.equal(state.positions.length,0);assert.equal(state.archive.length,1);
   const returned=await ui.readReceipt(rec);assert.equal(returned.status,'returned');
   const after=await client.call('risk',{accountKey});assert.equal(after.reservedRiskCad,0);assert.equal(after.allocationCad,open.allocationCad);assert.equal(after.realizedLossCad,open.realizedLossCad);
-  assert.ok(Math.abs(after.remainingCad-open.remainingCad-open.reservedRiskCad)<.005);
+  assert.ok(Math.abs(after.remainingCad-Math.max(0,after.allocationCad-after.realizedLossCad))<.005);
+  if(!overBudget)assert.ok(Math.abs(after.remainingCad-open.remainingCad-open.reservedRiskCad)<.005);
   await ui.scan();assert.equal(writes,2);
   await ui.resubmit(rec,returned);assert.equal(writes,3);assert.equal(state.positions.length,1);
   assert.deepEqual(state.positions[0],state.archive[0].record);

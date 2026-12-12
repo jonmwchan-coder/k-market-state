@@ -66,8 +66,10 @@ function linkedQuantity(base,fields,r,now=Date.now(),localPending=false){
  const fits=q=>!blocked&&q<=99999&&cost(q)<=allowance+.005;
  let lo=0,hi=Math.min(base.recommended,99999);
  while(lo<hi){const m=Math.ceil((lo+hi)/2);if(fits(m))lo=m;else hi=m-1;}
- const recommended=lo,override=String(fields.tradeQuantity??'').trim(),quantity=base.validOverride?(override?Number(override):recommended):null;
- return {...base,recommended,quantity,deskRecommended:recommended,deskStatus:blocked?'locked':'confirmed',deskLimited:blocked||recommended<base.recommended||!fits(recommended+1),deskOver:quantity!==null&&quantity>0&&!fits(quantity),plannedLoss:quantity===null?null:quantity*base.perContract,overBudget:quantity!==null&&(quantity>base.recommended||quantity>recommended)};
+ // Desk capacity is advisory. Never replace the USD plan, manual quantity,
+ // planned stress loss, or local over-budget flag with a CAD-derived value.
+ const recommended=lo,quantity=base.quantity;
+ return {...base,deskRecommended:recommended,deskStatus:blocked?'locked':'confirmed',deskLimited:blocked||recommended<base.recommended||!fits(recommended+1),deskOver:quantity!==null&&quantity>0&&!fits(quantity)};
 }
 function createClient(getToken,{fetcher=root.fetch,endpoint=ENDPOINT}={}){
  return {async call(action,data={}){
