@@ -494,6 +494,14 @@ const accountRiskStatus=el('div',undefined,'dk-wide dk-record');accountRiskStatu
  }
 if(window.DKRiskBridgeView)riskUI=window.DKRiskBridgeView.mount({
  enabled:()=>!ACCOUNT_PREVIEW_ONLY,owner:()=>localStorage.getItem('dk-trade-lab-owner-v1'),records:()=>store.records,imports:()=>store.brokerImports||[],
+ newRevisionId:()=>uid(),saveCorrection:(id,note)=>{
+  const r=store.records.find(x=>x.id===id);
+  if(!r||C.isRemoved(id,store.visibility)||window.DKRiskBridge.resolveLinkedSource([r]).revisionId!==note.parentRevisionId)throw Error('Trade changed on this device; reopen the current record.');
+  const next={...r,notes:[...(r.notes||[]),note]};
+  window.DKRiskBridge.resolveLinkedSource([next]);
+  if(!persist({...store,records:store.records.map(x=>x.id===id?next:x)}))return null;
+  refreshRecords();return store.records.find(x=>x.id===id);
+ },
  account:()=>$('dkCaptureAccount').value,instrument:()=>form.elements.namedItem('instrument').value,statusBox:accountRiskStatus,paint:()=>planUI.paint(),
  onReceipt:(r,response)=>showCaptureReceipt(response.status==='accepted'?'Trade received by Risk Desk':'Trade retained - Risk Desk review',response.warnings?.join(' / ')||response.receipt?.reason||'Original journal record preserved.',response.status==='accepted'?'success':'warning'),
  onImport:(imp,report)=>tell('dkBrokerStatus',report.status==='verified'?'Risk Desk reconciliation verified - '+report.matched+' matched, '+report.added+' added, '+report.duplicates+' duplicate executions skipped.':'Risk Desk review required - '+report.pending+' pending. Original export retained.'),
