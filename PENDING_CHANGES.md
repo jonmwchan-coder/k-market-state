@@ -1,5 +1,8 @@
 # Market State — pending changes and permanent handoff
 
+## V29.2.2 release candidate — authorized Dec 12, 2026
+User explicitly authorized deployment, including accumulated planning/risk fixes and delayed-fill support. Candidate branch v29-2-2-plan-risk-clarity; base main 66b91b90dc010a0b1db0ca6dc21c50e9c34f0fbc. Earlier candidate CI 48954704518 passed. Final candidate must pass again before release. Independent USD planning (2.30 premium, 50% stress, 900 USD => 7, $805, +$20 for 8), separate Desk allowed quantity, amber blocked risk, normal confirmed submission of newly recorded past 0DTE trades with chosen ET session/time, broker-linked import duplicate protection, remove extra Market State Order Entry shortcut. No backend/schema migration needed; current Desk v3.56 supports delayed fills, historical sessions and idempotence. No automatic backfill or production trading mutations. Physical iPad QA not available.
+
 ## Latest verified release — December 12, 2026 (America/Toronto)
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This checkpoint supersedes all older live/pending/blocked descriptions for the coordinated undo/Order Entry/Journal/Replay scope. No deployment hold or approved pending item from that scope remains.

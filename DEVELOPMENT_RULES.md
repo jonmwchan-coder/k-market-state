@@ -1,5 +1,8 @@
 # Market State — permanent development rules
 
+## V29.2.2 delayed fills and risk display
+New manually entered retrospective 0DTE executions use the same confirmed-fill, durable journal, retry-safe Desk bridge as live entries. Preserve selected execution ET date/time and use that date as expiry; require actual contract, premium, quantity and confirmation. Already-linked broker imports stay journal-only to avoid double counting; historical exit time is an observation, not a fabricated exit fill. Desk checks prior-date session and duplicates with existing safeguards. No automatic backfill of existing historical records. Separate USD plan sizing from live CAD allowed quantity. Amber review vs genuine red exhausted state. Removed redundant Market State Order Entry shortcut; primary tab remains.
+
 ## Latest verified release — December 12, 2026 (America/Toronto)
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This checkpoint supersedes all older live/pending/blocked descriptions for the coordinated undo/Order Entry/Journal/Replay scope. No deployment hold or approved pending item from that scope remains.

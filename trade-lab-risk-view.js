@@ -15,23 +15,24 @@ function mount(h){
     box.style.color='#facc15';
    }else{
     const blocked=unverified||r.locked||r.unresolvedReceipts||r.syncStatus!=='confirmed';
-    // Only a fresh server-confirmed zero is shown as exhausted. Never confuse
-    // missing or stale capacity with an actual zero balance.
-    const knownZero=fresh&&r.spendableCad===0,remaining=blocked?0:r.spendableCad,percent=r.allocationCad>0?Math.round(Math.min(1,Math.max(0,remaining/r.allocationCad))*100):0;
-    const exhausted=knownZero||fresh&&!unverified&&remaining===0,unknown=unverified&&!knownZero;
+    // The Desk reports remaining financial allocation separately from spendable
+    // capacity. A receipt review or lock must not masquerade as exhausted risk.
+    const unknown=unverified,remaining=unknown?0:r.remainingCad,exhausted=!unknown&&remaining===0;
+    const percent=r.allocationCad>0?Math.round(Math.min(1,Math.max(0,remaining/r.allocationCad))*100):0;
     const row=make('div');row.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-variant-numeric:tabular-nums';
-    const ring=make('div');ring.style.cssText='width:58px;height:58px;flex:0 0 58px;border-radius:50%;display:grid;place-items:center;background:'+(exhausted?'#ef4444':unknown?'#3b3047':'conic-gradient(#bd9af9 '+percent+'%,#3b3047 0)');
+    const ring=make('div');ring.style.cssText='width:58px;height:58px;flex:0 0 58px;border-radius:50%;display:grid;place-items:center;background:'+(exhausted?'#ef4444':unknown?'#3b3047':'conic-gradient('+(blocked?'#fbbf24':'#bd9af9')+' '+percent+'%,#3b3047 0)');
     const inner=make('strong',unknown?'—':percent+'%');inner.style.cssText='width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:#17121f;color:#e9defb;font-size:13px';ring.append(inner);
-    const primary=make('div'),caption=make('small','DAILY RISK LEFT · CAD'),amount=make('strong',unknown?'—':'$'+remaining.toFixed(2));caption.style.cssText='font-size:9px;letter-spacing:.08em;color:#baacc9';amount.style.cssText='display:block;font-size:22px;line-height:1.15;color:'+(blocked||remaining<=0?'#fca5a5':'#d6baff');primary.append(caption,amount);
+    const primary=make('div'),caption=make('small',blocked&&!unknown&&!exhausted?'DESK REPORTED RISK LEFT · CAD':'DAILY RISK LEFT · CAD'),amount=make('strong',unknown?'—':'$'+remaining.toFixed(2));caption.style.cssText='font-size:9px;letter-spacing:.08em;color:#baacc9';amount.style.cssText='display:block;font-size:22px;line-height:1.15;color:'+(exhausted?'#fca5a5':blocked?'#fcd34d':'#d6baff');primary.append(caption,amount);
     const mini=make('div');mini.style.cssText='display:flex;flex:1;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;min-width:0';
     for(const [label,v] of [['Used',r.realizedLossCad+r.reservedRiskCad],['Losses',r.realizedLossCad],['Reserved',r.reservedRiskCad],['Cap',r.allocationCad]]){const cell=make('div'),l=make('small',label),value=make('strong','$'+v.toFixed(2));l.style.cssText='display:block;color:#b8aec7;font-size:10px';value.style.cssText='display:block;color:#e4dcef;font-size:12px';cell.append(l,value);mini.append(cell);}
     row.append(ring,primary,mini);box.append(row);const footer=make('small',r.accountName+' · '+(unknown?'Unverified · last known remaining $'+r.remainingCad.toFixed(2):r.locked?'Locked':blocked?'Review required':remaining<=0?'Exhausted':'Synced')+' · '+r.sessionDateET+' ET');footer.style.cssText='display:block;font-size:10px;color:#baacc9;margin-top:4px';box.append(footer);
     if(r.locked&&fresh){const t=Math.max(0,Math.ceil((Number(r.lockoutUntilMs)-Date.now())/1000));box.append(make('strong','TRADING LOCKED - '+[Math.floor(t/3600),Math.floor(t%3600/60),t%60].map(x=>String(x).padStart(2,'0')).join(':')));}
     if(c.error)box.append(make('small',c.error));
     else if(unknown&&!pending&&!c.loading)box.append(make('small','Risk unavailable — refresh required'));
+    if(!unknown&&blocked&&!exhausted){const warning=make('strong','RISK BLOCKED · $'+r.spendableCad.toFixed(2)+' CAD spendable');warning.dataset.riskBlocked='true';warning.style.cssText='display:block;text-align:center;font-size:14px;color:#fcd34d;margin:7px 0 2px';box.append(warning);}
     if(r.unresolvedReceipts)box.append(make('small','Unresolved entry receipt · review required.'));
     if(fresh&&r.exceededCad>0){const warning=make('strong','RISK EXCEEDED · CAD $'+r.exceededCad.toFixed(2));warning.dataset.riskExceeded='true';warning.setAttribute('role','status');warning.style.cssText='display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:8px 4px;text-align:center;font-size:17px;font-weight:800;color:#fca5a5;border-top:1px solid #78343e;letter-spacing:.025em';box.append(warning);}
-    box.style.color=blocked||r.spendableCad<=0?'#fca5a5':'#86efac';
+    box.style.color=exhausted?'#fca5a5':blocked?'#fcd34d':'#86efac';
    }
    h.paint?.();
   }
@@ -51,8 +52,8 @@ function mount(h){
   void c.check(a.key).then(r=>{note.textContent='Connected - '+r.accountName;input.hidden=true;button.hidden=true;}).catch(e=>{if(e.code!=='NOT_LINKED')note.textContent=e.message;});
  }
  let dialog,actualWheels;
- function confirm(fields,submit,existing=null,preferPlan=true){
-  const defaults=B.confirmationDefaults(fields,existing,preferPlan);
+ function confirm(fields,submit,existing=null,preferPlan=true,pastEntry=null){
+  const defaults=B.confirmationDefaults(fields,existing,preferPlan);if(pastEntry)defaults.time=pastEntry.slice(11);
   if(dialog?.open)return;
   if(!dialog){dialog=make('dialog');dialog.id='dkActualFillDialog';dialog.style.cssText='color:#e9e2f2;background:#191421;border:1px solid #665082;border-radius:14px;width:min(460px,calc(100% - 24px));max-height:88dvh;overflow:auto;padding:14px;box-sizing:border-box';document.body.append(dialog);dialog.addEventListener('close',()=>{actualWheels?.destroy();actualWheels=null;});}
   const f=make('form');f.method='dialog';f.className='dk-actual-fill-form';f.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;align-items:start';
@@ -67,9 +68,10 @@ function mount(h){
   input('ticker','Option root',defaults.ticker);
   const side=make('label','Call / Put'),sel=make('select');side.style.cssText=fieldStyle;sel.name='optionType';sel.required=true;
   for(const v of ['Call','Put']){const o=make('option',v);o.value=v;sel.append(o);}sel.value=defaults.optionType;sel.style.cssText=inputStyle;side.append(sel);f.append(side);
-  input('strike','Strike',defaults.strike,'text');input('price','Actual premium USD',defaults.price,'text');input('qty','Contracts',defaults.qty,'text');input('time','Actual time ET',defaults.time,'time',null,'1');
+  input('strike','Strike',defaults.strike,'text');input('price','Actual premium USD',defaults.price,'text');input('qty','Contracts',defaults.qty,'text');const executionTime=input('time','Actual time ET',defaults.time,'time',null,'1');if(pastEntry){executionTime.readOnly=true;executionTime.title='Adjust the entry time in the calendar';}
   const stressSummary=wide(make('small','Stress loss: '+(defaults.stressPct===''?'Not set':defaults.stressPct+'%')+(defaults.lotto?' · Lotto':'')+' · inherited from trade plan'));stressSummary.style.cssText='color:#b9aecb;font-size:12px';f.append(stressSummary);
-  if(existing)f.append(wide(make('small','Execution session: '+existing.date+' ET · original account retained')));
+  if(pastEntry)f.append(wide(make('small','Execution session: '+pastEntry.slice(0,10)+' ET · actual entry time from calendar. Exit fills are reconciled separately.')));
+  else if(existing)f.append(wide(make('small','Execution session: '+existing.date+' ET · original account retained')));
   const check=wide(make('label')),i=make('input');i.type='checkbox';i.required=true;i.name='confirmed';i.style.cssText='appearance:auto;width:18px;height:18px;min-width:18px;margin:0;accent-color:#a78bfa';check.style.cssText+=';display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid #514264;border-radius:9px;font-size:13px;line-height:1.3;cursor:pointer';check.append(i,make('span','These are the actual executed details.'));f.append(check);
   const err=wide(make('p'));err.style.cssText='color:#fca5a5;margin:0;font-size:12px';err.hidden=true;f.append(err);
   const actions=wide(make('div')),cancel=make('button','Cancel'),save=make('button','Confirm & submit');cancel.type='button';save.type='submit';save.className='dk-primary';actions.style.cssText='display:flex;gap:8px;position:sticky;bottom:0;padding:7px 0 2px;background:#191421';cancel.style.cssText='flex:1;min-height:40px;border:1px solid #65507b;background:#211a2c;color:#e9e2f2;border-radius:9px;font-size:13px';save.style.cssText='flex:2;min-height:40px;border:0;background:#7654c5;color:white;border-radius:9px;font-weight:600;font-size:13px';cancel.onclick=()=>dialog.close();actions.append(cancel,save);f.append(actions);

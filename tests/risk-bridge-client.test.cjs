@@ -15,3 +15,16 @@ assert.equal(B.linkedQuantity(base,fields,risk,now,true).deskStatus,'unverified'
 assert.equal(B.linkedQuantity(P.optionRisk({...fields,tradeQuantity:'2'}),{...fields,tradeQuantity:'2'},risk,now).deskOver,true);
 assert.equal(B.isFreshRisk({...risk,remainingCad:-1},now),false);assert.equal(B.isFreshRisk(risk,Date.parse('2026-12-12T00:00:00-05:00')),false);
 console.log('Market State linked entry and risk sizing tests passed');
+
+const example={...fields,plannedEntry:'7875.80',plannedPremiumEntry:'2.30',stressedStopPct:'50',maxLossUsd:'900'};
+const manual=P.optionRisk(example);
+assert.equal(manual.recommended,7);assert.equal(manual.perContract,115);assert.equal(manual.plannedLoss,805);assert.equal(manual.extraForNext,20);
+const actualBudget={...risk,remainingCad:131.40,spendableCad:131.40,perTradeCapCad:131.40,fxCadPerUsd:1.4257,roundStepCad:0};
+const capped=B.linkedQuantity(manual,example,actualBudget,now);
+assert.equal(capped.deskRecommended,0);assert.equal(capped.quantity,0);assert.equal(manual.recommended,7);
+const reviewing=B.linkedQuantity(manual,example,{...actualBudget,spendableCad:0,unresolvedReceipts:1,syncStatus:'review'},now);
+assert.equal(reviewing.deskRecommended,0);assert.equal(reviewing.deskStatus,'locked');
+assert.equal(B.confirmationDefaults({...example,plannedTradeQuantity:capped.quantity}).qty,'');
+
+const past=B.makeConfirmedEntry({recordId:'delayed-prior-day',accountKey:fields.account,fields,actual:{...actual,time:'14:55:00'},now:clockForPast(),sessionDate:'2026-12-10'});function clockForPast(){return now;}
+assert.equal(past.entry.date,'2026-12-10');assert.equal(past.entry.expiry,'2026-12-10');assert.equal(past.entry.time,'14:55:00');
