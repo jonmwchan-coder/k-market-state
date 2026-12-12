@@ -300,7 +300,7 @@ function syncCaptureButtons(){
  const inst=$('dkForm').elements.namedItem('instrument')?.value,ticker=$('dkForm').elements.namedItem('tradePlanSymbol')?.value,caption=$('dkCaptureCard').querySelector('[data-field=spx] .dk-capture-caption');if(caption)caption.textContent=window.DKTradePlan.supportIndex(inst,ticker);
  for(const [name,{select,buttons,legacy}] of quickCapture){
   const selected=name==='spx'?Array.from(select.selectedOptions,o=>o.value).filter(Boolean):[select.value];
-  for(const [value,button] of buttons)button.setAttribute('aria-pressed',String(selected.includes(value)));
+  for(const [value,button] of buttons){button.setAttribute('aria-pressed',String(selected.includes(value)));if(name==='direction'){const label=inst==='0DTE'?(value==='Long'?'Call':'Put'):value;button.lastElementChild.textContent=label;button.title=label;button.setAttribute('aria-label',label);}}
   if(legacy){const old=selected.filter(v=>v&&!buttons.has(v));legacy.hidden=!old.length;if(old.length)legacy.textContent='Original legacy value: '+old.join(' · ')+'. Select a current option only if you intend to revise this.';}
  }
  const effortSide=quickCapture.get('observedEffortSide')?.select.value||'',tradeDirection=quickCapture.get('direction')?.select.value||'';
