@@ -2,13 +2,14 @@
 'use strict';
 function create(hooks){
  const B=root.DKRiskBridge,client=B.createClient(()=>root.DKTradeLabCloud.backupToken());
- let projection=null,known=null,scope='',request=0,lastAttempt=0,busy=false,error='',running=false;
+ let projection=null,known=null,scope='',request=0,lastAttempt=0,busy=false,error='',running=false,inOptions=false,started=false;
  const receipts=new Map(),importReceipts=new Map(),sending=new Set(),returning=new Set();
  const owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
  const archived=r=>!!hooks.archived?.(r.id);
  const inFlight=r=>sending.has(key(r))||returning.has(key(r));
- const current=()=>scope===scopeNow()&&!error&&root.navigator?.onLine!==false?projection:null;
+ const authenticated=()=>typeof root.DKTradeLabCloud.riskSessionReady!=='function'||root.DKTradeLabCloud.riskSessionReady();
+ const current=()=>scope===scopeNow()&&authenticated()&&!error&&root.navigator?.onLine!==false?projection:null;
  const lastKnown=()=>scope===scopeNow()?known:null;
  const status=r=>{
   if(returning.has(key(r)))return {status:'return_pending',reason:'Waiting for Risk Desk acknowledgement'};
@@ -21,9 +22,11 @@ function create(hooks){
  const notify=()=>hooks.onChange?.();
  function invalidate(){projection=null;request++;busy=false;lastAttempt=0;notify();}
  async function refresh(force=false){
-  if(!hooks.enabled()||hooks.instrument()!=='0DTE'||!hooks.account())return;
+  if(!hooks.enabled()||hooks.instrument()!=='0DTE'||!hooks.account()){inOptions=false;return;}
+  if(!inOptions){inOptions=true;force=true;}
   const nextScope=scopeNow();
   if(scope!==nextScope){scope=nextScope;projection=null;known=null;busy=false;error='';lastAttempt=0;request++;}
+  if(!authenticated()||!owner()){projection=null;error='Checking Cloud sign-in…';lastAttempt=0;notify();return;}
   if(root.navigator?.onLine===false){projection=null;error='Offline — risk capacity unverified';notify();return;}
   if(busy||!force&&Date.now()-lastAttempt<10000)return;
   const id=++request,accountKey=hooks.account();busy=true;lastAttempt=Date.now();notify();
@@ -117,7 +120,7 @@ function create(hooks){
   finally{sending.delete(k);invalidate();void refresh(true);}
  }
  async function scan(){
-  if(running||!hooks.enabled()||root.document?.hidden||root.navigator?.onLine===false||!owner())return;
+  if(running||!hooks.enabled()||root.document?.hidden||root.navigator?.onLine===false||!owner()||!authenticated())return;
   running=true;const savedOwner=owner();
   try{
    // Broker evidence first. An unresolved import keeps capacity unavailable.
@@ -136,7 +139,8 @@ function create(hooks){
   }finally{running=false;notify();void refresh(true);}
  }
  function start(){
-  if(!hooks.enabled())return;
+  if(!hooks.enabled()||started)return;started=true;
+  root.addEventListener('dk:cloud-session',()=>{invalidate();known=null;error='';if(authenticated()){void refresh(true);void scan();}else{error='Sign in to Cloud sync';notify();}});
   root.addEventListener('focus',()=>{void scan();void refresh(true);});
   root.addEventListener('online',()=>{void scan();void refresh(true);});
   root.addEventListener('offline',()=>{invalidate();error='Offline — risk capacity unverified';notify();});

@@ -1,5 +1,10 @@
 # Market State — permanent development rules
 
+## V29.2.5 additional pending UX — 2026-12-12
+- On 0DTE/account entry and Cloud authentication-ready, fetch risk immediately (no failed pre-auth 10-second wait); retain owner/account scoping, stale/unknown indicators, online checks and advisory-only calculation. Signed-out results must not be spendable. On opening Order Entry, refresh without waiting for periodic poll.
+- Accepted/closed linked record shows disabled Submitted to Swing Desk; returned receipt enables Resubmit. Recheck before submission, no second acceptance. Legacy recovery remains explicit; broker-verified records protected. Archive dialog distinguishes acknowledged returned receipt (Archive returned journal, no second release), active eligible (archive + undo), protected or unavailable (journal-only, Desk unchanged). Recheck returned receipt before archive, preserve full history and scope.
+- UI only. Preserve existing candidate slider, quantity, stress, warning and all paired safeguards. Do not deploy these newly requested changes without explicit authorization. Tests and preview required.
+
 ## Execution UX requirements — 2026-12-12
 - Qty wheel defaults to three whole digits, saves on outside dismissal, no second quantity. Prominent same-row next-contract increment, red calculated stress readout beside stress input, centered CAD Desk overage (advisory only). Mobile actual-fill swipe is deliberate, cancelable, and reset on details edit; no automatic keyboard on modal open. Keep explicit submission and desktop checkbox. Do not conflate provisional exits with verified broker evidence.
 
