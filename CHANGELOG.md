@@ -1,5 +1,16 @@
 # Market State — production release history
 
+## Latest verified release — V29.2.3 — December 12, 2026
+**IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This supersedes all older pending/hold descriptions for Max Loss memory, returned-trade resubmission and planned risk conversion. No approved outstanding item in this scope.
+
+Market State V29.2.3: functional main commit `7d342bb874978a5a857618d94f9b45af508bbc2d` (PR #28), production READY `dpl_H9ShhREYv5Pb98bmWKRCPnWSo13B`, https://k-market-state.vercel.app. Exact final candidate `770b4010bcd96d984eb688c7167ed231a22590c4`, preview READY `dpl_YRaxd6MMsxRJduusqRPYo6dv7KzU`; merge tree identical. Production alias/title verified; six changed assets/service worker returned 200 and exact Git content. Immediate error/fatal log scan empty. Docs-only merge may update deployment commit without a public version change.
+
+- Max Loss USD remembers its explicit owner/account-specific value on new forms, submit/clear/reopen and manually recorded past fills; historical edits, clones, imports and restored drafts stay isolated. Explicit blank wins; Stress Risk % unchanged.
+- After durable edits to a returned linked record, retrieve current Desk receipt and offer actual-fill confirmation directly. Not now retains the journal edit. Explicit confirmation restores or creates a revision using the existing safe bridge; no automatic submission on save, archived/broker-protected or stale/conflicting records. Preserve account, original execution session and history.
+- Entered Max Loss USD maps to planned risk percentage = USD / confirmed gross premium (actual price × contracts × 100) × 100, capped at 100%; absent USD is unset, legacy correction without field preserves prior percentage. Existing fee-inclusive Desk scenario estimates, stress reserves, strict caps, account separation and broker protections unchanged. Actual confirmation previews the conversion. No database/schema or Edge changes; Desk remains v3.56 at `376c2d8c54f092a2bd6af866d473e4045cd6e623`, bridge enabled.
+- Final CI 48958220519: 18/18 Market regression, 11/11 linked-return, 3/3 paired, Chromium desktop/mobile passed; zero new failures. No authenticated real trade mutation or physical iPad/Fold test performed.
+- Fresh private exact-match recovery copies in both projects `release_backup_20261212_v2923`: Market 3845 events, 793 candle chunks, 11 Drive runs; Desk seven snapshot/bridge tables (including four receipts). These are in-database recovery copies, not independent offsite exports; previous independent backups retained. Previous rollback pin Market `b9185cd35b77fdf882b95bae70e4a6af4a78c764` / `dpl_8fso8xvaPmJVADmuAERy6QdWQCdJ`. No existing record modified by release; no automatic backfill. Roll back code without overwriting newer trading data; never clear browser storage.
+
 ## Latest verified release — V29.2.2 — December 12, 2026
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** This checkpoint supersedes older pending/hold descriptions of the USD plan, risk-status and past-trade submission fixes. No approved pending changes remain in that scope.
 
