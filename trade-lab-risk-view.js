@@ -30,10 +30,10 @@ function mount(h){
    }
    h.paint?.();
   }
-  for(const button of document.querySelectorAll('[data-risk-retry]')){const r=h.records().find(x=>x.id===button.dataset.riskRetry);if(!r)continue;const v=c.status(r);button.textContent='Submit to Swing Desk';button.hidden=['accepted','closed'].includes(v.status);}
+  for(const button of document.querySelectorAll('[data-risk-retry]')){const r=h.records().find(x=>x.id===button.dataset.riskRetry);if(!r)continue;const v=c.status(r);button.textContent='Submit to Swing Desk';button.hidden=v.status==='closed';button.disabled=v.status==='conflict';}
   for(const node of document.querySelectorAll('[data-risk-record]')){
    const r=h.records().find(x=>x.id===node.dataset.riskRecord);if(!r)continue;
-   const v=c.status(r);node.textContent='Risk Desk: '+v.status+(v.reason?' / '+v.reason:'');node.style.color=['accepted','closed'].includes(v.status)?'#86efac':'#facc15';
+   const v=c.status(r);let info='';try{const e=B.resolveLinkedSource([r]).entry.entry;info=' · '+e.ticker+' '+e.strike+(e.optionType==='Call'?'C':'P')+' · '+e.qty+' @ '+e.price.toFixed(2)+' USD';}catch{}node.textContent='Risk Desk: '+v.status+info+(v.reason?' / '+v.reason:'');node.style.color=['accepted','closed'].includes(v.status)?'#86efac':'#facc15';
   }
  }
  c=root.DKRiskBridgeUI.create({...h,onChange:render});
@@ -46,31 +46,49 @@ function mount(h){
   void c.check(a.key).then(r=>{note.textContent='Connected - '+r.accountName;input.hidden=true;button.hidden=true;}).catch(e=>{if(e.code!=='NOT_LINKED')note.textContent=e.message;});
  }
  let dialog,actualWheels;
- function confirm(fields,submit){
+ function confirm(fields,submit,existing=null){
   if(dialog?.open)return;
   if(!dialog){dialog=make('dialog');dialog.id='dkActualFillDialog';dialog.style.cssText='color:#e9e2f2;background:#191421;border:1px solid #665082;border-radius:14px;width:min(500px,calc(100% - 32px));max-height:85vh;overflow:auto;padding:14px;box-sizing:border-box';document.body.append(dialog);dialog.addEventListener('close',()=>{actualWheels?.destroy();actualWheels=null;});}
   const f=make('form');f.method='dialog';f.className='dk-form';f.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
   const wide=n=>{n.style.gridColumn='1/-1';return n;};
-  f.append(wide(make('h2','Confirm actual 0DTE entry')),wide(make('p','Confirm the actual execution. The original journal is saved before Risk Desk receives the position.')));
+  f.append(wide(make('h2',existing?'Submit to Swing Desk':'Confirm actual 0DTE entry')),wide(make('p',existing?'Original trade and notes stay in Market State. Correct only an erroneous provisional execution; do not use this for a new trade.':'Confirm the actual execution. The original journal is saved before Risk Desk receives the position.')));
   function input(name,label,value,type='text',min,step){
    const l=make('label',label),i=make('input');i.name=name;i.type=type;i.required=true;i.value=value??'';i.style.cssText='width:100%;box-sizing:border-box;background:#15111e;color:#eee5f9;border:1px solid #65507b;border-radius:9px;min-height:44px;padding:7px 10px;font:inherit';
    if(min!=null)i.min=min;if(step!=null)i.step=step;l.append(i);f.append(l);return i;
   }
-  input('ticker','Option root',fields.tradePlanSymbol==='SPX'?'SPXW':fields.tradePlanSymbol||'');
+  input('ticker','Option root',existing?.ticker||(fields.tradePlanSymbol==='SPX'?'SPXW':fields.tradePlanSymbol||''));
   const side=make('label','Call / Put'),sel=make('select');sel.name='optionType';
-  for(const v of ['Call','Put']){const o=make('option',v);o.value=v;sel.append(o);}sel.value=fields.direction==='Short'?'Put':'Call';side.append(sel);f.append(side);
-  input('strike','Strike','','text');input('price','Actual premium USD',fields.plannedPremiumEntry||'','text');input('qty','Contracts',fields.plannedTradeQuantity>0?fields.plannedTradeQuantity:'','text');input('time','Actual time ET',B.etParts().time,'time',null,'1');
+  for(const v of ['Call','Put']){const o=make('option',v);o.value=v;sel.append(o);}sel.value=existing?.optionType||(fields.direction==='Short'?'Put':'Call');sel.style.cssText='width:100%;background:#15111e;color:#eee5f9;border:1px solid #65507b;border-radius:9px;min-height:44px;font:inherit';side.append(sel);f.append(side);
+  input('strike','Strike',existing?.strike??'','text');input('price','Actual premium USD',existing?.price??fields.plannedPremiumEntry??'','text');input('qty','Contracts',existing?.qty??(fields.plannedTradeQuantity>0?fields.plannedTradeQuantity:''),'text');input('time','Actual time ET',existing?.time||B.etParts().time,'time',null,'1');
+  let stress,lotto;
+  if(existing){const date=wide(make('small','Execution session: '+existing.date+' ET · Original account retained'));f.append(date);stress=input('stressPct','Stressed loss %',existing.stressPct,'text');const l=make('label','Lotto (100% loss)'),check=make('input');check.name='lotto';check.type='checkbox';check.checked=existing.lotto===true;let priorStress=String(existing.stressPct);check.onchange=()=>{if(check.checked){priorStress=stress.value;stress.value='100';}else stress.value=priorStress;stress.disabled=check.checked;};stress.disabled=check.checked;l.append(check);f.append(l);lotto=check;}
   const check=make('label'),i=make('input');i.type='checkbox';i.required=true;i.name='confirmed';check.append(i,document.createTextNode(' These are the actual executed details.'));f.append(wide(check));
   const err=wide(make('p'));err.style.color='#fca5a5';f.append(err);
   const actions=wide(make('div')),cancel=make('button','Cancel'),save=make('button','Confirm & submit');cancel.type='button';save.type='submit';save.className='dk-primary';cancel.onclick=()=>dialog.close();actions.append(cancel,save);f.append(actions);
-  f.onsubmit=e=>{e.preventDefault();try{const values=Object.fromEntries(new FormData(f));if(submit({...values,confirmed:i.checked}))dialog.close();}catch(ex){err.textContent=ex.message||String(ex);}};
+  f.onsubmit=e=>{e.preventDefault();try{const values=Object.fromEntries(new FormData(f));if(submit({...values,confirmed:i.checked,...(existing?{stressPct:lotto.checked?100:stress.value,lotto:lotto.checked}:{})}))dialog.close();}catch(ex){err.textContent=ex.message||String(ex);}};
   dialog.replaceChildren(f);dialog.showModal();
-  if(root.DKTradePlan?.mobilePriceEditor)actualWheels=root.DKTradePlan.mobilePriceEditor({host:f,field:name=>f.elements.namedItem(name),getSymbol:()=>fields.tradePlanSymbol||'SPX',allowReference:()=>false,names:['strike','price','qty'],labels:{strike:'Strike',price:'Actual premium USD',qty:'Contracts'},rememberNames:[],seedField:()=>null,forceWheels:()=>true,dialogId:'dkActualFillWheelTitle',specFor:name=>({strike:{width:4,maxInteger:5,decimals:3,precision:3,max:99999.999,noReference:true},price:{width:3,maxInteger:6,decimals:4,precision:4,max:100000,noReference:true},qty:{width:2,maxInteger:5,decimals:0,precision:0,max:99999,noReference:true}}[name])});
+  if(root.DKTradePlan?.mobilePriceEditor)actualWheels=root.DKTradePlan.mobilePriceEditor({host:f,field:name=>f.elements.namedItem(name),getSymbol:()=>fields.tradePlanSymbol||'SPX',allowReference:()=>false,names:existing?['strike','price','qty','stressPct']:['strike','price','qty'],labels:{strike:'Strike',price:'Actual premium USD',qty:'Contracts',stressPct:'Stressed loss %'},rememberNames:[],seedField:()=>null,forceWheels:()=>true,dialogId:'dkActualFillWheelTitle',specFor:name=>({strike:{width:4,maxInteger:5,decimals:3,precision:3,max:99999.999,noReference:true},price:{width:3,maxInteger:6,decimals:4,precision:4,max:100000,noReference:true},qty:{width:2,maxInteger:5,decimals:0,precision:0,max:99999,noReference:true},stressPct:{width:3,maxInteger:3,decimals:2,precision:2,max:100,noReference:true}}[name])});
  }
  function attachRecord(box,actions,r){
   if(!h.enabled()||!r.riskDeskEntry)return;
   const note=make('p','Risk Desk: '+c.status(r).status);note.className='dk-muted';note.dataset.riskRecord=r.id;box.append(note);
-  const retry=make('button','Submit to Swing Desk');retry.type='button';retry.dataset.riskRetry=r.id;retry.onclick=()=>{const v=c.status(r);if(v.status==='returned'){if(root.confirm('Resubmit this original entry? The same position identity and history will be retained.'))void c.resubmit(r);}else void c.submit(r,{force:true});};actions.append(retry);
+  const retry=make('button','Submit to Swing Desk');retry.type='button';retry.dataset.riskRetry=r.id;retry.onclick=()=>{
+   const record=h.records().find(x=>x.id===r.id);if(!record)return;
+   const v=c.status(record);
+   if(!['accepted','returned'].includes(v.status)){void c.submit(record,{force:true});return;}
+   const source=B.resolveLinkedSource([record]);
+   confirm(record.fields,actual=>{
+    const entry=B.makeCorrectedEntry(source,actual);
+    if(B.canonicalEntry(entry)===B.canonicalEntry(source.entry)){
+     if(v.status==='returned')void c.resubmit(record);
+     return true;
+    }
+    const amendment={id:h.newRevisionId(),kind:B.amendmentKind,at:Date.now(),parentRevisionId:source.revisionId,basePositionId:v.positionId,returnId:v.status==='returned'?v.returnId:null,entry,text:'Confirmed correction of provisional linked execution; prior submissions retained.'};
+    const saved=h.saveCorrection(record.id,amendment);
+    if(!saved)throw Error('Correction was not saved; no submission sent.');
+    void c.submit(saved,{force:true});return true;
+   },source.entry.entry);
+  };actions.append(retry);
  }
  return Object.assign(c,{render,linkControl,confirm,attachRecord});
 }
