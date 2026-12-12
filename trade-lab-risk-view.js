@@ -9,14 +9,20 @@ function mount(h){
   box.hidden=mode!=='0DTE';
   if(mode==='0DTE'){
    const r=c.current(),pending=c.pending(h.account());
-   box.replaceChildren(make('strong','Daily risk - Swing Risk Desk'));
+   box.replaceChildren();box.style.cssText='padding:8px 10px;min-width:0';
    if(!h.account()||!B.isFreshRisk(r)||pending){
-    box.append(make('p',pending?'Entry or broker acknowledgement pending. Capacity unverified.':c.loading?'Checking linked daily risk...':c.error||'Risk Desk not connected.'));
+    box.append(make('small',pending?'Entry or broker acknowledgement pending · capacity unverified':c.loading?'Checking linked daily risk...':c.error||'Risk Desk not connected.'));
     box.style.color='#facc15';
    }else{
     const blocked=r.locked||r.unresolvedReceipts||r.syncStatus!=='confirmed';
-    const amount=make('strong','CAD $'+(blocked?0:r.spendableCad).toFixed(2));amount.style.cssText='display:block;font-size:23px;font-variant-numeric:tabular-nums';
-    box.append(amount,make('small',r.accountName+' / '+r.sessionDateET+' ET'),make('p','Allocation $'+r.allocationCad.toFixed(2)+' / Losses $'+r.realizedLossCad.toFixed(2)+' / Reserved $'+r.reservedRiskCad.toFixed(2)));
+    const remaining=blocked?0:r.spendableCad,percent=r.allocationCad>0?Math.round(Math.min(1,Math.max(0,remaining/r.allocationCad))*100):0;
+    const row=make('div');row.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-variant-numeric:tabular-nums';
+    const ring=make('div');ring.style.cssText='width:58px;height:58px;flex:0 0 58px;border-radius:50%;display:grid;place-items:center;background:conic-gradient('+(blocked||remaining<=0?'#fca5a5':'#bd9af9')+' '+percent+'%,#3b3047 0)';
+    const inner=make('strong',percent+'%');inner.style.cssText='width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:#17121f;color:#e9defb;font-size:13px';ring.append(inner);
+    const primary=make('div'),caption=make('small','DAILY RISK LEFT · CAD'),amount=make('strong','$'+remaining.toFixed(2));caption.style.cssText='font-size:9px;letter-spacing:.08em;color:#baacc9';amount.style.cssText='display:block;font-size:22px;line-height:1.15;color:'+(blocked||remaining<=0?'#fca5a5':'#d6baff');primary.append(caption,amount);
+    const mini=make('div');mini.style.cssText='display:flex;flex:1;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;min-width:0';
+    for(const [label,v] of [['Used',r.realizedLossCad+r.reservedRiskCad],['Losses',r.realizedLossCad],['Reserved',r.reservedRiskCad],['Cap',r.allocationCad]]){const cell=make('div'),l=make('small',label),value=make('strong','$'+v.toFixed(2));l.style.cssText='display:block;color:#b8aec7;font-size:10px';value.style.cssText='display:block;color:#e4dcef;font-size:12px';cell.append(l,value);mini.append(cell);}
+    row.append(ring,primary,mini);box.append(row);const footer=make('small',r.accountName+' · '+(blocked?'Risk unavailable':'Synced')+' · '+r.sessionDateET+' ET');footer.style.cssText='display:block;font-size:10px;color:#baacc9;margin-top:4px';box.append(footer);
     if(r.locked){const t=Math.max(0,Math.ceil((Number(r.lockoutUntilMs)-Date.now())/1000));box.append(make('strong','TRADING LOCKED - '+[Math.floor(t/3600),Math.floor(t%3600/60),t%60].map(x=>String(x).padStart(2,'0')).join(':')));}
     if(r.unresolvedReceipts)box.append(make('small','Unresolved entry receipt - review required.'));
     if(r.exceededCad>0)box.append(make('strong','Risk exceeded by CAD $'+r.exceededCad.toFixed(2)));
@@ -24,7 +30,7 @@ function mount(h){
    }
    h.paint?.();
   }
-  for(const button of document.querySelectorAll('[data-risk-retry]')){const r=h.records().find(x=>x.id===button.dataset.riskRetry);if(!r)continue;const v=c.status(r);button.textContent=v.status==='returned'?'Resubmit to Risk Desk':'Risk Desk retry';button.hidden=['accepted','closed'].includes(v.status);}
+  for(const button of document.querySelectorAll('[data-risk-retry]')){const r=h.records().find(x=>x.id===button.dataset.riskRetry);if(!r)continue;const v=c.status(r);button.textContent='Submit to Swing Desk';button.hidden=['accepted','closed'].includes(v.status);}
   for(const node of document.querySelectorAll('[data-risk-record]')){
    const r=h.records().find(x=>x.id===node.dataset.riskRecord);if(!r)continue;
    const v=c.status(r);node.textContent='Risk Desk: '+v.status+(v.reason?' / '+v.reason:'');node.style.color=['accepted','closed'].includes(v.status)?'#86efac':'#facc15';
@@ -63,7 +69,7 @@ function mount(h){
  function attachRecord(box,actions,r){
   if(!h.enabled()||!r.riskDeskEntry)return;
   const note=make('p','Risk Desk: '+c.status(r).status);note.className='dk-muted';note.dataset.riskRecord=r.id;box.append(note);
-  const retry=make('button','Risk Desk retry');retry.type='button';retry.dataset.riskRetry=r.id;retry.onclick=()=>{const v=c.status(r);if(v.status==='returned'){if(root.confirm('Resubmit this original entry? The same position identity and history will be retained.'))void c.resubmit(r);}else void c.submit(r,{force:true});};actions.append(retry);
+  const retry=make('button','Submit to Swing Desk');retry.type='button';retry.dataset.riskRetry=r.id;retry.onclick=()=>{const v=c.status(r);if(v.status==='returned'){if(root.confirm('Resubmit this original entry? The same position identity and history will be retained.'))void c.resubmit(r);}else void c.submit(r,{force:true});};actions.append(retry);
  }
  return Object.assign(c,{render,linkControl,confirm,attachRecord});
 }
