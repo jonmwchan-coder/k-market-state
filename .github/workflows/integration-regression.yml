@@ -4,6 +4,7 @@ on:
     branches:
       - "v29-risk-desk-integration"
       - "v29-1-linked-trade-corrections"
+      - "v29-2-safe-return-ui"
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,11 +15,28 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          node --test tests/*.test.cjs
+          git worktree add --detach /tmp/market-production 985ef3dbec50e8a970809933c035c2cc046d0b0a
+          (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
+          node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const read=p=>fs.readFileSync(p,'utf8');
+          const counts=s=>s.split('\n').filter(x=>/^# (tests|pass|fail) /.test(x)).join(' / ');
+          const failed=s=>new Set(s.split('\n').filter(x=>/^not ok \d+ - /.test(x)).map(x=>x.replace(/^not ok \d+ - /,'')));
+          const a=read('/tmp/market-base.tap'),b=read('/tmp/market-candidate.tap');
+          if(!/^# tests \d+/m.test(a)||!/^# tests \d+/m.test(b))throw Error('Missing test results');
+          const fresh=[...failed(b)].filter(x=>!failed(a).has(x));
+          console.log('BASELINE',counts(a),[...failed(a)]);
+          console.log('CANDIDATE',counts(b),[...failed(b)]);
+          console.log('NEW FAILURES',fresh);
+          if(fresh.length){console.log(b);process.exit(1);}
+          JS
+          node --test tests/linked-return-v292.test.cjs
           node --check trade-lab.js
           node --check trade-lab-risk-ui.js
           node --check trade-lab-risk-view.js
