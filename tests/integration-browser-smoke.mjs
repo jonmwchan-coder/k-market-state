@@ -79,7 +79,7 @@ try{
     qty.focus();qty.value='';qty.dispatchEvent(new Event('input',{bubbles:true}));const typingClear=qty.value===''&&planUI.capture().tradeQuantity===''&&planUI.capture().plannedTradeQuantity===5;
     qty.value='8';qty.dispatchEvent(new Event('input',{bubbles:true}));qty.blur();const typingOverride=qty.value==='8'&&planUI.capture().plannedTradeQuantity===8;
     planHost.querySelector('[data-qty-auto]').click();const resetAgain=qty.value==='5'&&planUI.capture().tradeQuantity==='';
-    const singleQuantity=defaultFive&&zeroUnchanged&&lockedUnchanged&&offlineUnchanged&&manual&&manualRetained&&manualReload&&autoReset&&autoRecalc&&typingClear&&typingOverride&&resetAgain;
+    const singleQuantity={defaultFive,zeroUnchanged,lockedUnchanged,offlineUnchanged,manual,manualRetained,manualReload,autoReset,autoRecalc,typingClear,typingOverride,resetAgain};
     planHost.remove();
     v.confirm(fields,a=>{confirmValue=a;return true;});
     const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');
@@ -109,7 +109,7 @@ try{
     return {banner,zero,blockedRisk,planCorrect,singleQuantity,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
    }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
   })()`);
-  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,singleQuantity:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.3 confirmation/archive at '+width);
+  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,singleQuantity:{defaultFive:true,zeroUnchanged:true,lockedUnchanged:true,offlineUnchanged:true,manual:true,manualRetained:true,manualReload:true,autoReset:true,autoRecalc:true,typingClear:true,typingOverride:true,resetAgain:true},defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.3 confirmation/archive at '+width);
  }
  // Combined calendar, direct state choices and backdrop-save use the actual app.
  for(const width of [1280,390]){
