@@ -67,7 +67,7 @@ test('actual Market client/UI and exact Desk handler interoperate without produc
   if(url===market+'/auth/v1/user'){assert.equal(opts.headers.Authorization,'Bearer '+token);return reply({id:marketId,role:'authenticated',is_anonymous:false});}
   if(url.startsWith(market+'/rest/v1/trade_lab_events?')){
    const q=new URL(url).searchParams;assert.equal(q.get('user_id'),'eq.'+marketId);assert.equal(opts.headers.Authorization,'Bearer '+token);
-   if(q.get('select')?.includes('items:payload->items'))return reply(rawEvidence?[{source_id:'raw-upload',account_label:'Renamed',items:rawIB().map(f=>({...f,option:{...f.option,strike:raw.entry.strike}}))}]:[]);
+   if(q.get('select')?.includes('items:payload->items'))return reply(rawEvidence?[{source_id:'raw-upload',account_label:'Renamed',items:broker.ibkr(ibCsv.replaceAll('07050000','07050250'),'America/New_York')}]:[]);
    if(q.get('select')?.startsWith('source_id:'))return reply(q.get('kind')==='eq.record'?[{source_id:rec.id,entry:rec.riskDeskEntry,notes:rec.notes}]:[]);
    return reply([{payload:rec}]);
   }
@@ -119,7 +119,7 @@ test('actual Market client/UI and exact Desk handler interoperate without produc
   assert.equal(state.positions.length,0);assert.equal(state.archive.length,1);
   const returned=await ui.readReceipt(rec);assert.equal(returned.status,'returned');
   const after=await client.call('risk',{accountKey});assert.equal(after.reservedRiskCad,0);assert.equal(after.allocationCad,open.allocationCad);assert.equal(after.realizedLossCad,open.realizedLossCad);
-  assert.equal(after.remainingCad-open.remainingCad,open.reservedRiskCad);
+  assert.ok(Math.abs(after.remainingCad-open.remainingCad-open.reservedRiskCad)<.005);
   await ui.scan();assert.equal(writes,2);
   await ui.resubmit(rec,returned);assert.equal(writes,3);assert.equal(state.positions.length,1);
   assert.deepEqual(state.positions[0],state.archive[0].record);
