@@ -54,11 +54,11 @@ test('broker imports, duplicate/conflicting source IDs, grouping and backup merg
   assert.deepEqual(combined.brokerImports,base.brokerImports);assert.equal(combined.syncConflicts.length,2);
  }finally{globalThis.window=oldWindow;}
 });
-for(const scenario of ['live','delayed','over-budget'])test('actual Market client/UI and exact Desk handler interoperate: '+scenario,async()=>{
- const delayed=scenario==='delayed',overBudget=scenario==='over-budget';
+for(const scenario of ['live','delayed','over-budget','planned-stop'])test('actual Market client/UI and exact Desk handler interoperate: '+scenario,async()=>{
+ const delayed=scenario==='delayed',overBudget=scenario==='over-budget',plannedStop=scenario==='planned-stop';
  const oldNow=Date.now,oldBridge=globalThis.DKRiskBridge,oldCloud=globalThis.DKTradeLabCloud;Date.now=now;
  const entryTime=delayed?'14:55:00':'14:59:00';
- const qty=overBudget?5:1,planFields=overBudget?{...fields,tradeQuantity:'',plannedTradeQuantity:5,maxLossUsd:'350'}:fields;
+ const qty=overBudget?5:1,planFields=overBudget?{...fields,tradeQuantity:'',plannedTradeQuantity:5,maxLossUsd:'350'}:plannedStop?{...fields,plannedLossPct:'20',stressLossMultiple:'2',stressedStopPct:'99'}:fields;
  const raw=B.makeConfirmedEntry({recordId:'paired-release-fixture',accountKey,fields:planFields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:'7050.25',price:'1.40',qty:String(qty),time:entryTime},now:clock,sessionDate:day});
  const rec={id:raw.recordId,status:'live',calendarDate:day,fields:planFields,riskDeskEntry:raw,notes:[],...(delayed?{retrospective:true,reportedEntryAt:Date.parse(day+'T'+entryTime+'-05:00'),recordedAt:clock,marketAtRecord:null}:{})};
  const link={enabled:true,marketOwnerId:marketId,deskOwnerId:deskId,marketAccountKey:accountKey,portfolioId:'cash'};
@@ -107,7 +107,7 @@ for(const scenario of ['live','delayed','over-budget'])test('actual Market clien
  const ui=create({enabled:()=>true,owner:()=>marketId,account:()=>accountKey,instrument:()=>'0DTE',records:()=>[rec],imports:()=>[],archived:()=>archived,wasArchived:()=>wasArchived});
  try{
   const before=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(before,clock));assert.equal(before.spendableCad,0); // saved source awaits its receipt
-  await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);assert.equal(state.positions[0].fills[0].qty,qty);assert.equal(state.positions[0].plannedLossPct,50);assert.equal(state.positions[0].stressPct,40);
+  await ui.submit(rec);assert.equal(writes,1);assert.equal(state.positions.length,1);assert.equal(state.positions[0].fills[0].date,day);assert.equal(state.positions[0].fills[0].time,entryTime);assert.equal(state.positions[0].fills[0].qty,qty);assert.equal(state.positions[0].plannedLossPct,plannedStop?20:50);assert.equal(state.positions[0].stressPct,40);
   const accepted=await ui.readReceipt(rec);assert.equal(accepted.status,'accepted');assert.equal(accepted.returnEligible,true);assert.equal(accepted.ledgerRevision,revision);
   const liveView=await client.call('risk',{accountKey,planningPreview:true});assert.equal(liveView.planningPreview,false);assert.equal(liveView.riskDateET,day);
   const open=await client.call('risk',{accountKey});assert.ok(B.isFreshRisk(open,clock));assert.ok(open.reservedRiskCad>0);assert.equal(open.unresolvedReceipts,0);
@@ -146,3 +146,4 @@ for(const scenario of ['live','delayed','over-budget'])test('actual Market clien
   const future=await closedClient.call('risk',{accountKey,planningPreview:true});assert.ok(B.isFreshRisk(future,nextClock));assert.equal(future.riskDateET,'2026-12-14');assert.equal(future.allocationCad,500);assert.equal(future.planningPreview,true);assert.equal(future.spendableCad,0);assert.ok(future.reservedRiskCad>0);assert.equal(writes,3);
  }finally{Date.now=oldNow;globalThis.DKRiskBridge=oldBridge;globalThis.DKTradeLabCloud=oldCloud;}
 });
+

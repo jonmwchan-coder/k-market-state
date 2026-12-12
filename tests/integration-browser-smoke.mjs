@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.7")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.8")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
@@ -70,7 +70,7 @@ try{
     const planHost=document.createElement('div');document.body.append(planHost);
     let deskBudget={...risk(),remainingCad:131.40,spendableCad:131.40,perTradeCapCad:131.40,fxCadPerUsd:1.4257};
     const planUI=window.DKTradePlan.install(planHost,{direction:()=> 'Long',instrument:()=> '0DTE',account:()=>fields.account,useLinkedRisk:()=>true,linkedRisk:()=>deskBudget});
-    const initial={tradePlanSymbol:'SPX',plannedEntry:'7875.80',plannedPremiumEntry:'2.30',stressedStopPct:'50',maxLossUsd:'900'};
+    const initial={tradePlanSymbol:'SPX',plannedEntry:'7875.80',plannedPremiumEntry:'2.30',plannedLossPct:'25',stressLossMultiple:'2',stressedStopPct:'50',maxLossUsd:'900'};
     const qty=planHost.querySelector('[name="tradeQuantity"]'),loss=planHost.querySelector('[name="maxLossUsd"]'),deskNote=planHost.querySelector('[data-desk-quantity]');
     const set=(node,v)=>{node.value=v;node.dispatchEvent(new Event('change',{bubbles:true}));planUI.paint();};
     planUI.load(initial,{usePreference:false});
@@ -90,14 +90,28 @@ try{
     qty.focus();qty.value='';qty.dispatchEvent(new Event('input',{bubbles:true}));const typingClear=qty.value===''&&planUI.capture().tradeQuantity===''&&planUI.capture().plannedTradeQuantity===5;
     qty.value='8';qty.dispatchEvent(new Event('input',{bubbles:true}));qty.blur();const typingOverride=qty.value==='8'&&planUI.capture().plannedTradeQuantity===8;
     planHost.querySelector('[data-qty-auto]').click();const resetAgain=qty.value==='5'&&planUI.capture().tradeQuantity==='';
-    set(qty,'8');const stress=planHost.querySelector('[name="stressedStopPct"]');stress.value='75';stress.dispatchEvent(new Event('input',{bubbles:true}));const stressRecalc=qty.value==='3'&&planUI.capture().plannedTradeQuantity===3&&original.confirmationDefaults({...fields,...planUI.capture()}).qty===3;
+    set(qty,'8');const stress=planHost.querySelector('[name="stressedStopPct"]'),planned=planHost.querySelector('[name="plannedLossPct"]'),multiple=planHost.querySelector('[name="stressLossMultiple"]');
+    const separateInputs=stress.readOnly&&!stress.dataset.priceWheel&&planned.readOnly&&!!planned.dataset.priceWheel&&multiple.readOnly&&!!multiple.dataset.priceWheel&&stress.value==='50';
+    multiple.click();const multiWheel=[...document.querySelectorAll('dialog.dk-price-wheel-sheet')].find(d=>d.open);const multiDigit=multiWheel?.querySelector('.dk-price-wheels .dk-price-digit');multiDigit?.dispatchEvent(new WheelEvent('wheel',{deltaY:1,bubbles:true,cancelable:true}));multiWheel?.dispatchEvent(new Event('cancel',{cancelable:true}));const multiplierWheel=multiple.value==='3.00'&&stress.value==='75'&&qty.value==='3';
+    set(multiple,'2');set(planned,'37.5');const stressRecalc=stress.value==='75'&&qty.value==='3'&&planUI.capture().plannedTradeQuantity===3&&original.confirmationDefaults({...fields,...planUI.capture()}).qty===3;
+    const captured=planUI.capture();planUI.load(captured);const savedStop=planned.value==='37.5'&&multiple.value==='2'&&stress.value==='75';
     set(qty,'5');set(planHost.querySelector('[name="plannedPremiumEntry"]'),'2.50');const premiumRecalc=qty.value==='2';
     set(qty,'5');planHost.querySelector('[data-lotto-toggle]').click();const lottoRecalc=qty.value==='2'&&planUI.capture().tradeQuantity==='';
     set(qty,'5');planHost.querySelector('[data-lotto-toggle]').click();const lottoOffRecalc=qty.value==='2'&&planUI.capture().tradeQuantity==='';
     const historicalHost=document.createElement('div');document.body.append(historicalHost);const historical=window.DKTradePlan.install(historicalHost,{direction:()=> 'Long',instrument:()=> '0DTE',autoOnSizingEdit:()=>false});historical.load({...initial,tradeQuantity:'6'});const hl=historicalHost.querySelector('[name="maxLossUsd"]');hl.value='400';hl.dispatchEvent(new Event('change',{bubbles:true}));const historicalRetained=historical.capture().plannedTradeQuantity===6;historicalHost.remove();
     planUI.load({...initial,plannedPremiumEntry:'2.00',maxLossUsd:'500'},{usePreference:false});qty.click();const qtyWheel=[...document.querySelectorAll('dialog.dk-price-wheel-sheet')].find(d=>d.open);const threeDigits=qty.readOnly&&qtyWheel?.querySelectorAll('.dk-price-digit').length===3;const wheelDigit=qtyWheel?.querySelector('.dk-price-wheels .dk-price-digit:last-child');wheelDigit?.dispatchEvent(new WheelEvent('wheel',{deltaY:1,bubbles:true,cancelable:true}));qtyWheel?.dispatchEvent(new Event('cancel',{cancelable:true}));const wheelQty=threeDigits&&qty.value==='6'&&planUI.capture().plannedTradeQuantity===6;
-    const singleQuantity={wheelQty,defaultFive,zeroUnchanged,lockedUnchanged,offlineUnchanged,manual,manualRetained,manualReload,riskEditResets,sameRiskRetains,autoReset,autoRecalc,typingClear,typingOverride,resetAgain,stressRecalc,premiumRecalc,lottoRecalc,lottoOffRecalc,historicalRetained};
+    planUI.load({plannedPremiumEntry:'2.00',stressedStopPct:'50',maxLossUsd:'500'});const legacyPreserved=stress.value==='50'&&planned.value===''&&!Object.hasOwn(planUI.capture(),'plannedLossPct')&&qty.value==='5';
+    set(loss,'400');const legacyBudgetEdit=stress.value==='50'&&qty.value==='4'&&!Object.hasOwn(planUI.capture(),'plannedLossPct');
+    planUI.load({plannedPremiumEntry:'2.00',maxLossUsd:'500'});const defaultMultiple=multiple.value==='2'&&planned.value===''&&stress.value===''&&qty.value==='';
+    planned.click();const stopWheel=[...document.querySelectorAll('dialog.dk-price-wheel-sheet')].find(d=>d.open);stopWheel?.querySelector('[data-wheel-keyboard]')?.click();const stopManual=stopWheel?.querySelector('.dk-price-wheel-manual');if(stopManual){stopManual.value='20';stopManual.dispatchEvent(new Event('input',{bubbles:true}));}
+    stopWheel?.dispatchEvent(new Event('cancel',{cancelable:true}));const stopWheelSaved=planned.value==='20'&&stress.value==='40'&&qty.value==='6';
+    const singleQuantity={legacyPreserved,legacyBudgetEdit,defaultMultiple,stopWheelSaved,separateInputs,multiplierWheel,savedStop,wheelQty,defaultFive,zeroUnchanged,lockedUnchanged,offlineUnchanged,manual,manualRetained,manualReload,riskEditResets,sameRiskRetains,autoReset,autoRecalc,typingClear,typingOverride,resetAgain,stressRecalc,premiumRecalc,lottoRecalc,lottoOffRecalc,historicalRetained};
     planHost.remove();
+    v.confirm({...fields,plannedLossPct:'20',stressLossMultiple:'2.5',maxLossUsd:'900'},()=>{throw Error('Unexpected submit');});
+    const stopDialog=document.getElementById('dkActualFillDialog'),stopForm=stopDialog.querySelector('form'),stopSummary=stopForm.querySelector('[data-planned-risk-summary]');
+    const stopBefore=stopSummary.textContent.includes('Planned Loss 20%')&&stopSummary.textContent.includes('$56.00')&&stopForm.querySelector('[data-actual-fill-stress]').textContent==='Stress Loss 50%';
+    stopForm.elements.namedItem('qty').value='3';stopForm.elements.namedItem('qty').dispatchEvent(new Event('change',{bubbles:true}));
+    const separateConfirmation=stopBefore&&stopSummary.textContent.includes('Planned Loss 20%')&&stopSummary.textContent.includes('$84.00');stopDialog.close();
     v.confirm({...fields,maxLossUsd:'50'},a=>{confirmCount++;confirmValue=a;return true;});
     const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');
     const defaults=document.activeElement===f.querySelector('h2')&&!!f.querySelector('[data-swipe-confirm]')===window.DKTradePlan.isMobileDevice()&&f.elements.namedItem('strike').value==='7050.25'&&f.elements.namedItem('qty').value==='2'&&f.elements.namedItem('price').value==='1.4'&&!f.elements.namedItem('lotto')&&rect.width<=innerWidth;
@@ -162,10 +176,10 @@ try{
     const converted=rf.querySelector('[data-planned-risk-summary]').textContent.includes('50%')&&rf.querySelector('[data-planned-risk-summary]').textContent.includes('$100.00');
     confirmControl(rf);await settled();
     const submitted=corrected===1&&amendment?.entry.entry.plannedLossPct===50&&amendment?.entry.entry.stressPct===40&&amendment?.returnId==='return-fixture'&&!dialog.open;
-    return {banner,immediateReported,zero,blockedRisk,previewShown,planCorrect,singleQuantity,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,acceptedDisabled,returnedEnabled,returnedLabel,returnedArchive,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
+    return {banner,immediateReported,zero,blockedRisk,previewShown,planCorrect,singleQuantity,separateConfirmation,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,acceptedDisabled,returnedEnabled,returnedLabel,returnedArchive,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
    }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;cloud.riskSessionReady=oldReady;box.remove();}
   })()`);
-  assert.deepEqual(result,{banner:true,immediateReported:true,zero:true,blockedRisk:true,previewShown:true,planCorrect:true,singleQuantity:{wheelQty:true,defaultFive:true,zeroUnchanged:true,lockedUnchanged:true,offlineUnchanged:true,manual:true,manualRetained:true,manualReload:true,riskEditResets:true,sameRiskRetains:true,autoReset:true,autoRecalc:true,typingClear:true,typingOverride:true,resetAgain:true,stressRecalc:true,premiumRecalc:true,lottoRecalc:true,lottoOffRecalc:true,historicalRetained:true},defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,acceptedDisabled:true,returnedEnabled:true,returnedLabel:true,returnedArchive:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.7 confirmation/archive at '+width);
+  assert.deepEqual(result,{banner:true,immediateReported:true,zero:true,blockedRisk:true,previewShown:true,planCorrect:true,singleQuantity:{legacyPreserved:true,legacyBudgetEdit:true,defaultMultiple:true,stopWheelSaved:true,separateInputs:true,multiplierWheel:true,savedStop:true,wheelQty:true,defaultFive:true,zeroUnchanged:true,lockedUnchanged:true,offlineUnchanged:true,manual:true,manualRetained:true,manualReload:true,riskEditResets:true,sameRiskRetains:true,autoReset:true,autoRecalc:true,typingClear:true,typingOverride:true,resetAgain:true,stressRecalc:true,premiumRecalc:true,lottoRecalc:true,lottoOffRecalc:true,historicalRetained:true},separateConfirmation:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,acceptedDisabled:true,returnedEnabled:true,returnedLabel:true,returnedArchive:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.7 confirmation/archive at '+width);
  }
  // Combined calendar, direct state choices and backdrop-save use the actual app.
  for(const width of [1280,390]){
@@ -211,7 +225,7 @@ try{
   const calls=[];cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Synthetic offline after local save');};
   const time=C.etInput(Date.now()-180000);
   try{
-   set('instrument','0DTE');set('direction','Long');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('stressedStopPct','50');set('maxLossUsd','500');set('tradeQuantity','1');
+   set('instrument','0DTE');set('direction','Long');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('plannedLossPct','25');set('stressLossMultiple','2');set('maxLossUsd','500');set('tradeQuantity','1');
    const t=document.getElementById('dkRetroTime');t.value=time;t.dispatchEvent(new Event('change',{bubbles:true}));
    const loss=f.elements.namedItem('maxLossUsd');loss.click();
    const wheel=document.getElementById('dkPriceWheelTitle').closest('dialog');
@@ -230,7 +244,7 @@ try{
    const saved=H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1'));
    const records=saved.records.filter(x=>x.riskDeskEntry?.entry?.strike===7875.8);
    const record=records[0],e=record?.riskDeskEntry?.entry;
-   return {mode,defaults,wheelSaved,rememberedAfterSubmit:loss.value==='900',saved:records.length===1&&record.retrospective===true&&record.reportedEntryAt===C.fromET(time)&&record.calendarDate===time.slice(0,10)&&e.date===time.slice(0,10)&&e.expiry===e.date&&e.time===time.slice(11)&&e.qty===7,routed:calls.includes(record?.id)};
+   return {mode,defaults,wheelSaved,rememberedAfterSubmit:loss.value==='900',saved:records.length===1&&record.retrospective===true&&record.reportedEntryAt===C.fromET(time)&&record.calendarDate===time.slice(0,10)&&e.date===time.slice(0,10)&&e.expiry===e.date&&e.time===time.slice(11)&&e.qty===7&&e.plannedLossPct===25&&e.stressPct===50&&record.fields.plannedLossPct==='25'&&record.fields.stressLossMultiple==='2',routed:calls.includes(record?.id)};
   }finally{cloud.syncRiskDeskRecord=old;}
  })()`);
  assert.deepEqual(delayed,{mode:true,defaults:true,wheelSaved:true,rememberedAfterSubmit:true,saved:true,routed:true},'retrospective 0DTE submits actual confirmed fill');

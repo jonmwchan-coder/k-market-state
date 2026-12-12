@@ -15,6 +15,7 @@ on:
       - "v29-2-6-1-confirmation-layout"
       - "v29-2-6-risk-sync"
       - "v29-2-7-coordinated-risk-refresh"
+      - "v29-2-8-planned-stop-multiple"
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +31,7 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production 86cc601e3965bda984a163f887178ccd7e8f2568
+          git worktree add --detach /tmp/market-production e9164a4188716eb2835d8c75b2d8825b1e06b6e1
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
           node --input-type=module <<'JS'
@@ -47,7 +48,11 @@ jobs:
           if(fresh.length){console.log(b);process.exit(1);}
           JS
           node --test tests/linked-return-v292.test.cjs
+          node --test tests/planned-stop-multiple.test.cjs
           node --check trade-lab-plan.js
+          node --check trade-lab-risk-bridge.js
+          node --check trade-lab-core.js
+          node --check trade-lab-review.js
           node --check trade-lab.js
           node --check trade-lab-risk-ui.js
           node --check trade-lab-risk-view.js
