@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.9")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.10")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
 
  // Market State summary: actual controls and rendered colors, not a reconstructed mock.
@@ -34,7 +34,8 @@ try{
    const snap=()=>window.dkMarketStateSnapshot(),btn=(group,index)=>document.querySelectorAll('#stateGrid .state-card')[group].querySelectorAll('.segment')[index],chip=id=>document.querySelector('[data-summary='+id+']'),value=id=>chip(id).querySelector('.summary-value').textContent,tone=(id,t)=>chip(id).classList.contains(t)&&getComputedStyle(chip(id)).color===(t==='trend-bull'?'rgb(187, 247, 208)':'rgb(254, 202, 202)'),neutral=id=>chip(id).classList.contains('neutral')&&!chip(id).classList.contains('trend-bull')&&!chip(id).classList.contains('trend-bear'),reset=document.getElementById('resetBtn'),chop=document.getElementById('noTradeBtn'),pressure=document.getElementById('pressureSlider'),setPressure=v=>{pressure.value=String(v);pressure.dispatchEvent(new Event('input',{bubbles:true}));},originalNow=Date.now;
    let now=originalNow();Date.now=()=>now;
    try{
-    if(document.getElementById('summaryText')||document.querySelectorAll('#stateLine .summary-chip').length!==5||Array.from(document.querySelectorAll('#stateLine .summary-label'),n=>n.textContent).join(',')!=='HTF,Regime,Leg,Lean,Pressure')throw Error('Summary must have exactly five named values without duplicate prose');
+    if(document.getElementById('summaryText')||document.querySelectorAll('#stateLine .summary-chip').length!==5||Array.from(document.querySelectorAll('#stateLine .summary-label'),n=>n.textContent).join(',')!=='65m HTF,Regime,Leg,Lean,Pressure')throw Error('Summary must have exactly five named values without duplicate prose');
+    if(document.querySelector('#stateGrid .state-card .card-title').textContent!=='65m HTF Trend'||document.querySelectorAll('#stateGrid .state-card .card-title')[1].textContent!=='5m Regime')throw Error('HTF/regime timeframe headings mismatch');
     if(!['htf','regime','leg','lean','pressure'].every(id=>value(id)==='Neutral'&&neutral(id)))throw Error('Initial neutral summary mismatch');
     chop.click();setPressure(1);if(snap().editUntil||snap().lockUntil||!tone('pressure','trend-bull')||value('pressure')!=='Bullish'||!chop.classList.contains('active'))throw Error('Live controls started a commit cycle');
     btn(0,0).click();const fixed=snap();if(fixed.editUntil-now!==10000||fixed.lockUntil-fixed.editUntil!==300000)throw Error('Wrong cycle duration');

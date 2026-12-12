@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=28-0" />
   <link rel="apple-touch-icon" href="mountain-v27-9-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v27-9.svg" />
-  <title>Market State — V29.2.9</title>
+  <title>Market State — V29.2.10</title>
   <style>
     :root {
       color-scheme: dark;
@@ -1146,7 +1146,7 @@
     const groups = [
       {
         id: 'htf',
-        title: 'HTF Trend',
+        title: '65m HTF Trend',
         summaryLabel: 'HTF',
         options: ['Bullish', 'Neutral', 'Bearish']
       },
@@ -1469,7 +1469,7 @@
     function renderSummary() {
       const stateLine = document.getElementById('stateLine');
       const entries = [
-        { id: 'htf', label: 'HTF', value: state.htf === 'Bullish' ? 'Up' : state.htf === 'Bearish' ? 'Down' : 'Neutral', tone: state.htf === 'Bullish' ? 'trend-bull' : state.htf === 'Bearish' ? 'trend-bear' : '' },
+        { id: 'htf', label: '65m HTF', value: state.htf === 'Bullish' ? 'Up' : state.htf === 'Bearish' ? 'Down' : 'Neutral', tone: state.htf === 'Bullish' ? 'trend-bull' : state.htf === 'Bearish' ? 'trend-bear' : '' },
         { id: 'regime', label: 'Regime', value: displayValue(groups[1]), tone: regimeTone() },
         { id: 'leg', label: 'Leg', value: displayValue(groups[2]), tone: state.leg === 'Up' ? 'trend-bull' : state.leg === 'Down' ? 'trend-bear' : '' },
         { id: 'lean', label: 'Lean', value: displayValue(groups[3]), tone: state.lean === 'Long' ? 'trend-bull' : state.lean === 'Short' ? 'trend-bear' : '' },
@@ -1530,7 +1530,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-29-2-9-entry-polish').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-29-2-10-state-summary').catch(() => {});
       });
     }
   </script>
