@@ -26,8 +26,46 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.9")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.10")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
+
+ // Market State summary: actual controls and rendered colors, not a reconstructed mock.
+ const marketStateChecks=await evaluate(String.raw`(()=>{
+   const snap=()=>window.dkMarketStateSnapshot(),btn=(group,index)=>document.querySelectorAll('#stateGrid .state-card')[group].querySelectorAll('.segment')[index],chip=id=>document.querySelector('[data-summary='+id+']'),value=id=>chip(id).querySelector('.summary-value').textContent,tone=(id,t)=>chip(id).classList.contains(t)&&getComputedStyle(chip(id)).color===(t==='trend-bull'?'rgb(187, 247, 208)':'rgb(254, 202, 202)'),neutral=id=>chip(id).classList.contains('neutral')&&!chip(id).classList.contains('trend-bull')&&!chip(id).classList.contains('trend-bear'),reset=document.getElementById('resetBtn'),chop=document.getElementById('noTradeBtn'),pressure=document.getElementById('pressureSlider'),setPressure=v=>{pressure.value=String(v);pressure.dispatchEvent(new Event('input',{bubbles:true}));},originalNow=Date.now;
+   let now=originalNow();Date.now=()=>now;
+   try{
+    if(document.getElementById('summaryText')||document.querySelectorAll('#stateLine .summary-chip').length!==5||Array.from(document.querySelectorAll('#stateLine .summary-label'),n=>n.textContent).join(',')!=='65m HTF,Regime,Leg,Lean,Pressure')throw Error('Summary must have exactly five named values without duplicate prose');
+    if(document.querySelector('#stateGrid .state-card .card-title').textContent!=='65m HTF Trend'||document.querySelectorAll('#stateGrid .state-card .card-title')[1].textContent!=='5m Regime')throw Error('HTF/regime timeframe headings mismatch');
+    if(!['htf','regime','leg','lean','pressure'].every(id=>value(id)==='Neutral'&&neutral(id)))throw Error('Initial neutral summary mismatch');
+    chop.click();setPressure(1);if(snap().editUntil||snap().lockUntil||!tone('pressure','trend-bull')||value('pressure')!=='Bullish'||!chop.classList.contains('active'))throw Error('Live controls started a commit cycle');
+    btn(0,0).click();const fixed=snap();if(fixed.editUntil-now!==10000||fixed.lockUntil-fixed.editUntil!==300000)throw Error('Wrong cycle duration');
+    btn(1,0).click();btn(2,0).click();btn(3,2).click();
+    if(value('htf')!=='Up'||value('regime')!=='Trend ↑'||value('leg')!=='Up'||value('lean')!=='Short'||!['htf','regime','leg'].every(id=>tone(id,'trend-bull'))||!tone('lean','trend-bear')||snap().state.htf!=='Bullish')throw Error('Bullish summary or underlying state mismatch');
+    btn(0,2).click();btn(1,0).click();btn(2,2).click();btn(3,0).click();setPressure(-1);chop.click();
+    if(value('htf')!=='Down'||value('regime')!=='Trend ↓'||value('leg')!=='Down'||value('lean')!=='Long'||value('pressure')!=='Bearish'||!['htf','regime','leg','pressure'].every(id=>tone(id,'trend-bear'))||!tone('lean','trend-bull')||snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Bearish summary or non-resetting timer mismatch');
+    btn(0,1).click();btn(1,1).click();btn(2,1).click();btn(3,1).click();setPressure(0);
+    if(value('regime')!=='Transition'||value('leg')!=='Rotational'||!['htf','regime','leg','lean','pressure'].every(neutral))throw Error('Neutral/transition/rotation colors mismatch');
+    btn(1,2).click();if(value('regime')!=='Range'||!neutral('regime'))throw Error('Range summary mismatch');
+    reset.click();if(!['htf','regime','leg','lean','pressure'].every(id=>value(id)==='Neutral')||snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Reset altered cycle or failed to clear summary');
+    btn(0,0).click();now=fixed.editUntil+1;render();if(!reset.disabled||!btn(0,2).disabled||chop.disabled||pressure.disabled||!document.getElementById('lockStatus').textContent.startsWith('LOCKED'))throw Error('Lock control regression');
+    chop.click();setPressure(-1);reset.click();btn(0,2).click();if(value('htf')!=='Up'||!tone('pressure','trend-bear')||!snap().state.noTrade||snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Live controls/reset changed committed lock');
+    now=fixed.lockUntil+1;clearExpiredCycle();render();reset.click();if(snap().editUntil||snap().lockUntil||reset.disabled||chop.disabled)throw Error('Cycle did not clear');
+    return true;
+   }finally{Date.now=originalNow;}
+ })()`);assert.equal(marketStateChecks,true);
+ // Verify full-width layout in desktop, tablet/Fold and narrow phone; longest labels.
+ await evaluate("(()=>{const cards=document.querySelectorAll('#stateGrid .state-card');cards[1].querySelectorAll('.segment')[1].click();cards[2].querySelectorAll('.segment')[1].click();document.getElementById('pressureSlider').value=-1;document.getElementById('pressureSlider').dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('noTradeBtn').click();})()");
+ for(const [width,height] of [[1280,844],[1194,834],[820,844],[670,844],[390,844],[320,844]]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
+  const fit=await evaluate(String.raw`(()=>{
+   const rect=e=>e.getBoundingClientRect(),line=document.getElementById('stateLine'),outer=rect(line),chips=[...line.children],rows=new Map(),r=document.getElementById('resetBtn'),c=document.getElementById('noTradeBtn'),s=document.getElementById('lockStatus'),bar=rect(c.parentElement);
+   for(const chip of chips){const x=rect(chip),key=Math.round(x.top);if(!rows.has(key))rows.set(key,[]);rows.get(key).push(x);}
+   return {single:rows.size===1,rows:rows.size,full:[...rows.values()].every(xs=>Math.abs(Math.min(...xs.map(x=>x.left))-outer.left)<=1&&Math.abs(Math.max(...xs.map(x=>x.right))-outer.right)<=1),fit:chips.every(chip=>{const x=rect(chip),v=rect(chip.querySelector('.summary-value')),l=rect(chip.querySelector('.summary-label'));return v.left>=x.left&&v.right<=x.right&&l.left>=x.left&&l.right<=x.right;}),controls:r.parentElement===c.parentElement&&c.previousElementSibling===r&&Math.abs(rect(c).top+rect(c).height/2-(rect(r).top+rect(r).height/2))<=1&&Math.abs(rect(s).top+rect(s).height/2-(rect(r).top+rect(r).height/2))<=1&&rect(c).left>=rect(r).right&&rect(c).right<=bar.right+1&&rect(s).left>=bar.left-1,controlText:c.textContent==='NO TRADE'};
+  })()`);
+  assert.deepEqual(fit,{single:width>620,rows:width>620?1:2,full:true,fit:true,controls:true,controlText:true},'Market State summary viewport '+width+'x'+height);
+ }
+ // Restore a clean synthetic state before existing Trade Lab/bridge tests.
+ await evaluate("(()=>{const original=Date.now;try{Date.now=()=>window.dkMarketStateSnapshot().lockUntil+1;clearExpiredCycle();render();document.getElementById('resetBtn').click();}finally{Date.now=original;}})()");
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
   const x=await evaluate('(()=>{const f=document.getElementById("dkForm"),s=f.elements.namedItem("instrument");s.value="0DTE";s.dispatchEvent(new Event("change",{bubbles:true}));const a=document.getElementById("dkCaptureAccount");return {value:a.value,options:[...a.options].map(o=>({value:o.value,disabled:o.disabled}))}})()');

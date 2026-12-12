@@ -18,6 +18,7 @@ on:
       - "v29-2-8-planned-stop-multiple"
       - "v29-2-9-linked-archive"
       - "v29-2-10-entry-polish"
+      - "v29-2-10-state-summary"
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production c17aa91deb4244344c10024e7095573aeb2c6ad2
+          git worktree add --detach /tmp/market-production a644aa9598bc8787cd00147a413a3e0f12a49ad9
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
           node --input-type=module <<'JS'

@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=28-0" />
   <link rel="apple-touch-icon" href="mountain-v27-9-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v27-9.svg" />
-  <title>Market State — V29.2.9</title>
+  <title>Market State — V29.2.10</title>
   <style>
     :root {
       color-scheme: dark;
@@ -111,8 +111,8 @@
     .status-row {
       display: flex;
       align-items: center;
-      gap: 9px;
-      flex-wrap: wrap;
+      gap: 8px;
+      flex-wrap: nowrap;
       justify-content: flex-end;
     }
 
@@ -244,8 +244,10 @@
 
     /* Primary caution toggle: CHOP -> NO TRADE -> CHOP. */
     .no-trade-btn {
-      width: 100%;
-      min-height: 46px;
+      flex: 0 0 auto;
+      min-width: 94px;
+      min-height: 44px;
+      white-space: nowrap;
       border: 1px solid rgba(196,181,253,.36);
       border-radius: 14px;
       background: linear-gradient(140deg, #5422a7 0%, #8350e5 100%);
@@ -253,7 +255,7 @@
       padding: 0 16px;
       font-weight: 900;
       font-size: 13px;
-      letter-spacing: .10em;
+      letter-spacing: .04em;
       cursor: pointer;
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
@@ -282,36 +284,47 @@
       outline-offset: 3px;
     }
 
+    /* One compact, full-width summary; values are presentation only. */
     .state-line {
-      margin: 22px 0 0;
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      font-size: clamp(17px, 3vw, 23px);
-      font-weight: 800;
-      letter-spacing: -.025em;
-      line-height: 1.3;
+      margin: 16px 0 0;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 7px;
+      width: 100%;
+      font-size: clamp(14px, 1.8vw, 22px);
+      font-weight: 850;
+      line-height: 1.12;
     }
 
     .summary-chip {
-      display: inline-flex;
+      display: flex;
+      flex-direction: column;
       align-items: center;
-      min-height: 38px;
-      padding: 7px 12px;
-      border-radius: 999px;
-      background: var(--purple-soft);
-      color: #d9ceff;
-      border: 1px solid rgba(167,139,250,.15);
-      white-space: nowrap;
-    }
-
-    .summary-chip.neutral {
+      justify-content: center;
+      gap: 3px;
+      min-width: 0;
+      min-height: 43px;
+      padding: 5px 4px;
+      border-radius: 12px;
       background: #18141f;
       color: var(--muted);
-      border-color: var(--border);
+      border: 1px solid var(--border);
+      text-align: center;
     }
 
+    .summary-label {
+      font-size: .68em;
+      font-weight: 800;
+      letter-spacing: .055em;
+      text-transform: uppercase;
+      line-height: 1;
+    }
+
+    .summary-value {
+      letter-spacing: -.025em;
+      white-space: nowrap;
+      text-transform: uppercase;
+    }
 
     .summary-chip.trend-bull {
       background: var(--trend-green-soft);
@@ -323,19 +336,6 @@
       background: var(--trend-red-soft);
       color: #fecaca;
       border-color: rgba(239,68,68,.22);
-    }
-
-    .arrow {
-      color: #655b73;
-      font-size: .9em;
-      font-weight: 900;
-    }
-
-    .summary-text {
-      margin: 13px 0 0;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.45;
     }
 
     .updated {
@@ -709,12 +709,29 @@
       .topline { align-items: stretch; flex-direction: column; }
       .header-controls { align-items: stretch; width: 100%; }
       .status-row { justify-content: space-between; }
+      .no-trade-btn { flex: 1 1 auto; }
       .grid { grid-template-columns: 1fr; }
       .summary-inner { padding: 18px; }
       .state-card, .pressure-card { padding: 15px; }
       .segment { min-height: 68px; }
       .state-line { gap: 6px; }
-      .summary-chip { min-height: 34px; padding: 6px 10px; }
+      .summary-chip { min-height: 40px; padding: 5px 4px; }
+    }
+
+    @media (max-width: 620px) {
+      .state-line { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .summary-chip { grid-column: span 2; }
+      .summary-chip:nth-child(n+4) { grid-column: span 3; }
+    }
+
+    @media (max-width: 380px) {
+      .status-row { gap: 4px; }
+      .lock-status { min-width: 0; padding: 0 6px; gap: 4px; font-size: 10px; }
+      .reset { padding: 0 10px; font-size: 12px; }
+      .no-trade-btn { min-width: 78px; padding: 0 8px; font-size: 12px; }
+      .state-line { gap: 4px; font-size: 12px; }
+      .summary-chip { padding: 4px 3px; }
+      .summary-label { font-size: 9px; }
     }
 
     @media (orientation: landscape) and (max-height: 700px) {
@@ -723,7 +740,6 @@
       .summary-inner { padding: 14px 18px 13px; }
       .logo { width: 36px; height: 36px; border-radius: 12px; }
       .state-line { margin-top: 13px; }
-      .summary-text { margin-top: 8px; }
       .updated { margin-top: 7px; }
       .state-card { padding: 14px; }
       .segment { min-height: 58px; }
@@ -742,12 +758,11 @@
       h1 { font-size: 23px; }
       .header-controls { gap: 6px; }
       .status-row { gap: 7px; }
-      .lock-status { min-height: 32px; min-width: 106px; font-size: 11px; }
-      .reset { min-height: 32px; padding: 0 14px; font-size: 12px; }
+      .lock-status { min-height: 36px; min-width: 106px; font-size: 11px; }
+      .reset { min-height: 38px; padding: 0 14px; font-size: 12px; }
       .no-trade-btn { min-height: 38px; }
       .state-line { margin-top: 10px; gap: 6px; font-size: 16px; }
-      .summary-chip { min-height: 31px; padding: 4px 11px; }
-      .summary-text { margin-top: 7px; font-size: 12px; line-height: 1.3; }
+      .summary-chip { min-height: 39px; padding: 4px; }
       .updated { display: none; }
       .grid { gap: 10px; }
       .state-card { padding: 13px; }
@@ -1082,13 +1097,12 @@
             <div class="status-row">
               <div class="lock-status ready" id="lockStatus" role="status" aria-live="polite">READY</div>
               <button class="reset" id="resetBtn" type="button">Reset</button>
+              <button class="no-trade-btn" id="noTradeBtn" type="button" aria-pressed="false" aria-label="CHOP. Tap to activate NO TRADE.">CHOP</button>
             </div>
-            <button class="no-trade-btn" id="noTradeBtn" type="button" aria-pressed="false" aria-label="CHOP. Tap to activate NO TRADE.">CHOP</button>
           </div>
         </div>
 
-        <div class="state-line" id="stateLine"></div>
-        <p class="summary-text" id="summaryText"></p>
+        <div class="state-line" id="stateLine" role="group" aria-label="Current market state"></div>
         <div class="updated"><span class="updated-dot"></span><span id="updatedText">Saved on this device</span></div>
       </div>
     </section>
@@ -1132,7 +1146,7 @@
     const groups = [
       {
         id: 'htf',
-        title: 'HTF Trend',
+        title: '65m HTF Trend',
         summaryLabel: 'HTF',
         options: ['Bullish', 'Neutral', 'Bearish']
       },
@@ -1454,30 +1468,26 @@
 
     function renderSummary() {
       const stateLine = document.getElementById('stateLine');
-      stateLine.innerHTML = '';
-
-      groups.forEach((group, index) => {
+      const entries = [
+        { id: 'htf', label: '65m HTF', value: state.htf === 'Bullish' ? 'Up' : state.htf === 'Bearish' ? 'Down' : 'Neutral', tone: state.htf === 'Bullish' ? 'trend-bull' : state.htf === 'Bearish' ? 'trend-bear' : '' },
+        { id: 'regime', label: 'Regime', value: displayValue(groups[1]), tone: regimeTone() },
+        { id: 'leg', label: 'Leg', value: displayValue(groups[2]), tone: state.leg === 'Up' ? 'trend-bull' : state.leg === 'Down' ? 'trend-bear' : '' },
+        { id: 'lean', label: 'Lean', value: displayValue(groups[3]), tone: state.lean === 'Long' ? 'trend-bull' : state.lean === 'Short' ? 'trend-bear' : '' },
+        { id: 'pressure', label: 'Pressure', value: pressureLabel(), tone: state.pressure === 'Bullish' ? 'trend-bull' : state.pressure === 'Bearish' ? 'trend-bear' : '' }
+      ];
+      stateLine.replaceChildren(...entries.map(entry => {
         const chip = document.createElement('span');
-        const tone = group.id === 'regime' ? regimeTone() : '';
-        chip.className = 'summary-chip' + (state[group.id] ? '' : ' neutral') + (tone ? ` ${tone}` : '');
-        chip.textContent = displayValue(group);
-        stateLine.appendChild(chip);
-
-        if (index < groups.length - 1) {
-          const arrow = document.createElement('span');
-          arrow.className = 'arrow';
-          arrow.textContent = '→';
-          arrow.setAttribute('aria-hidden', 'true');
-          stateLine.appendChild(arrow);
-        }
-      });
-
-      const readable = [
-        ...groups.map(group => `${group.summaryLabel}: ${displayValue(group)}`),
-        `Pressure: ${pressureLabel()}`,
-        `Trading filter: ${state.noTrade ? 'NO TRADE' : 'CHOP'}`
-      ].join(' · ');
-      document.getElementById('summaryText').textContent = readable;
+        chip.className = 'summary-chip ' + (entry.tone || 'neutral');
+        chip.dataset.summary = entry.id;
+        const label = document.createElement('span');
+        label.className = 'summary-label';
+        label.textContent = entry.label;
+        const value = document.createElement('span');
+        value.className = 'summary-value';
+        value.textContent = entry.value;
+        chip.append(label, value);
+        return chip;
+      }));
       document.getElementById('updatedText').textContent = lastUpdated
         ? `Updated ${lastUpdated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
         : 'Saved on this device';
@@ -1520,7 +1530,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-29-2-9-entry-polish').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-29-2-10-state-summary').catch(() => {});
       });
     }
   </script>
