@@ -45,26 +45,27 @@ function mount(h){
   card.append(note,input,button);
   void c.check(a.key).then(r=>{note.textContent='Connected - '+r.accountName;input.hidden=true;button.hidden=true;}).catch(e=>{if(e.code!=='NOT_LINKED')note.textContent=e.message;});
  }
- let dialog;
+ let dialog,actualWheels;
  function confirm(fields,submit){
   if(dialog?.open)return;
-  if(!dialog){dialog=make('dialog');dialog.id='dkActualFillDialog';dialog.style.cssText='color:#e9e2f2;background:#191421;border:1px solid #665082;border-radius:14px;width:min(500px,calc(100% - 32px));max-height:85vh;overflow:auto;padding:14px;box-sizing:border-box';document.body.append(dialog);}
+  if(!dialog){dialog=make('dialog');dialog.id='dkActualFillDialog';dialog.style.cssText='color:#e9e2f2;background:#191421;border:1px solid #665082;border-radius:14px;width:min(500px,calc(100% - 32px));max-height:85vh;overflow:auto;padding:14px;box-sizing:border-box';document.body.append(dialog);dialog.addEventListener('close',()=>{actualWheels?.destroy();actualWheels=null;});}
   const f=make('form');f.method='dialog';f.className='dk-form';f.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
   const wide=n=>{n.style.gridColumn='1/-1';return n;};
   f.append(wide(make('h2','Confirm actual 0DTE entry')),wide(make('p','Confirm the actual execution. The original journal is saved before Risk Desk receives the position.')));
   function input(name,label,value,type='text',min,step){
-   const l=make('label',label),i=make('input');i.name=name;i.type=type;i.required=true;i.value=value??'';i.style.cssText='width:100%;box-sizing:border-box';
+   const l=make('label',label),i=make('input');i.name=name;i.type=type;i.required=true;i.value=value??'';i.style.cssText='width:100%;box-sizing:border-box;background:#15111e;color:#eee5f9;border:1px solid #65507b;border-radius:9px;min-height:44px;padding:7px 10px;font:inherit';
    if(min!=null)i.min=min;if(step!=null)i.step=step;l.append(i);f.append(l);return i;
   }
   input('ticker','Option root',fields.tradePlanSymbol==='SPX'?'SPXW':fields.tradePlanSymbol||'');
   const side=make('label','Call / Put'),sel=make('select');sel.name='optionType';
   for(const v of ['Call','Put']){const o=make('option',v);o.value=v;sel.append(o);}sel.value=fields.direction==='Short'?'Put':'Call';side.append(sel);f.append(side);
-  input('strike','Strike','','number','.001','.001');input('price','Actual premium USD',fields.plannedPremiumEntry||'','number','.0001','.0001');input('qty','Contracts',fields.plannedTradeQuantity>0?fields.plannedTradeQuantity:'','number','1','1');input('time','Actual time ET',B.etParts().time,'time',null,'1');
+  input('strike','Strike','','text');input('price','Actual premium USD',fields.plannedPremiumEntry||'','text');input('qty','Contracts',fields.plannedTradeQuantity>0?fields.plannedTradeQuantity:'','text');input('time','Actual time ET',B.etParts().time,'time',null,'1');
   const check=make('label'),i=make('input');i.type='checkbox';i.required=true;i.name='confirmed';check.append(i,document.createTextNode(' These are the actual executed details.'));f.append(wide(check));
   const err=wide(make('p'));err.style.color='#fca5a5';f.append(err);
   const actions=wide(make('div')),cancel=make('button','Cancel'),save=make('button','Confirm & submit');cancel.type='button';save.type='submit';save.className='dk-primary';cancel.onclick=()=>dialog.close();actions.append(cancel,save);f.append(actions);
   f.onsubmit=e=>{e.preventDefault();try{const values=Object.fromEntries(new FormData(f));if(submit({...values,confirmed:i.checked}))dialog.close();}catch(ex){err.textContent=ex.message||String(ex);}};
   dialog.replaceChildren(f);dialog.showModal();
+  if(root.DKTradePlan?.mobilePriceEditor)actualWheels=root.DKTradePlan.mobilePriceEditor({host:f,field:name=>f.elements.namedItem(name),getSymbol:()=>fields.tradePlanSymbol||'SPX',allowReference:()=>false,names:['strike','price','qty'],labels:{strike:'Strike',price:'Actual premium USD',qty:'Contracts'},rememberNames:[],seedField:()=>null,forceWheels:()=>true,dialogId:'dkActualFillWheelTitle',specFor:name=>({strike:{width:4,maxInteger:5,decimals:3,precision:3,max:99999.999,noReference:true},price:{width:3,maxInteger:6,decimals:4,precision:4,max:100000,noReference:true},qty:{width:2,maxInteger:5,decimals:0,precision:0,max:99999,noReference:true}}[name])});
  }
  function attachRecord(box,actions,r){
   if(!h.enabled()||!r.riskDeskEntry)return;
