@@ -36,6 +36,15 @@ jobs:
         run: |
           node --version
           git worktree add --detach /tmp/market-production f603b380da31de4856472311b530003863406405
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const baseline=fs.readFileSync('/tmp/market-production/trade-lab.js','utf8'),candidate=fs.readFileSync('trade-lab.js','utf8');
+          const start=candidate.indexOf('// Restore the original V12/V25.8'),end=candidate.indexOf('// Desktop replay uses a gentle native proximity snap',start);
+          assert.ok(start>=0&&end>start,'Missing targeted mobile snap override');
+          assert.equal(candidate.slice(0,start)+candidate.slice(end),baseline,'Only mobile snap CSS may differ from live Trade Lab code for this release');
+          console.log('Desktop/chart logic exactly matches production outside mobile CSS insertion');
+          JS
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
           node --input-type=module <<'JS'
