@@ -69,7 +69,7 @@ try{
     verified=false;await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');await buttons()[1].onclick();await tick();
     const acknowledged=archived&&returned===1;
     return {banner,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged};
-   }finally{window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
+   }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
   })()`);
   assert.deepEqual(result,{banner:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2 confirmation/archive at '+width);
  }
