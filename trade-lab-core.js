@@ -302,7 +302,9 @@ function patternPreset(pattern,direction){
  if(pattern==='C. Shoulder')return {thesis:'Leg reversal',...(direction==='Short'?{location:'IH'}:direction==='Long'?{location:'IL'}:{})};
  if(pattern==='Bull Flag')return {thesis:'Range rotation'};
  if(pattern==='Bear Flag')return {thesis:'Range rotation'};
- if(pattern==='2B'||pattern==='Confirmed 2B')return {thesis:'Leg reversal'};
+ if(pattern==='Anticipatory 2B')return {entryBasis:'Anticipatory entry'};
+ if(pattern==='Confirmed 2B')return {thesis:'Leg reversal',entryBasis:'Qualified retest'};
+ if(pattern==='2B')return {thesis:'Leg reversal'};
  return {};
 }
 const patternManagedFields=['entryBasis','thesis','effort','effortScope','location','invalidation'];

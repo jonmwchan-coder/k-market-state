@@ -1,5 +1,19 @@
 # Market State — pending changes and permanent handoff
 
+## V29.2.5 — 2B defaults and authorized coordinated release (Dec 12, 2026)
+- Explicit Anticipatory 2B selection defaults Entry basis to Anticipatory entry. Confirmed 2B defaults to Qualified retest and keeps existing Leg reversal thesis. Legacy 2B, manually overridden basis on deselect, direction changes, historical loading and immutable records preserved; no automatic inference of verified triggers.
+- User authorized deploying all accumulated UX changes in this release. Exact paired Desk candidate `bd839057b55ad91136b1b90cd9c7195d9103d480`; pending until CI, previews, main integration and actual production alias verification. Provisional exits remain design-only; separate regression-audit branch requires its own approval and is not included.
+
+## V29.2.5 additional pending UX — 2026-12-12
+- On 0DTE/account entry and Cloud authentication-ready, fetch risk immediately (no failed pre-auth 10-second wait); retain owner/account scoping, stale/unknown indicators, online checks and advisory-only calculation. Signed-out results must not be spendable. Display the fresh Desk-reported amount immediately even while local receipt acknowledgements are pending, explicitly amber/unverified; do not present it as spendable or change sizing safeguards. On opening Order Entry, refresh without waiting for periodic poll.
+- Accepted/closed linked record shows disabled Submitted to Swing Desk; returned receipt enables Resubmit. Recheck before submission, no second acceptance. Legacy recovery remains explicit; broker-verified records protected. Archive dialog distinguishes acknowledged returned receipt (Archive returned journal, no second release), active eligible (archive + undo), protected or unavailable (journal-only, Desk unchanged). Recheck returned receipt before archive, preserve full history and scope.
+- UI only. Preserve existing candidate slider, quantity, stress, warning and all paired safeguards. Do not deploy these newly requested changes without explicit authorization. Tests and preview required.
+
+## Pending V29.2.5 — execution UX (2026-12-12)
+- Branch `v29-2-5-execution-ux` from verified production `f82514ddd922ed69b328c4d479f5994d66e9e558` (V29.2.4). Single centered quantity, three-digit default integer wheel (existing larger values retained), save on outside dismiss, calculated extra USD alongside; Auto reset and sizing-edit rules unchanged. Red read-only stress USD output alongside stress input; centered Desk advisory overrun in CAD using existing fee/FX/reserve calculation and binding daily/per-trade limit. Locked/unverified status remains nonnumeric. Mobile swipe-to-confirm actual execution with purple progress and spring-back on every release, with explicit submit and reset if details change; desktop checkbox retained, modal focuses heading instead of ticker.
+- Manual exits and two-way reconciliation are DESIGN ONLY; no permission to relax execution, history or risk guards. Desk owns exit accounting; proposed provisional manual exit must be matched to broker evidence without duplicates; partial exits, losses, lockouts, conflicts, and audit lineage remain protected. No data/schema changes.
+- Candidate code committed; CI, preview and physical-device QA pending. Hold production. Swing Desk regression audit remains separate and unmerged.
+
 ## Verified production release — V29.2.4 — December 12, 2026
 
 **IMPLEMENTED, COMMITTED, VERIFIED AND DEPLOYED.** All approved V29.2.4 quantity changes are released; no remaining pending items in this scope. The internal branch name `v29-2-5-auto-quantity-recalc` is not a released version.

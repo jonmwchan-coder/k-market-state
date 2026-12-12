@@ -17,32 +17,40 @@ function mount(h){
     const blocked=unverified||r.locked||r.unresolvedReceipts||r.syncStatus!=='confirmed';
     // The Desk reports remaining financial allocation separately from spendable
     // capacity. A receipt review or lock must not masquerade as exhausted risk.
-    const unknown=unverified,remaining=unknown?0:r.remainingCad,exhausted=!unknown&&remaining===0;
+    const unknown=unverified,reportedOnly=fresh&&pending,remaining=unknown?0:r.remainingCad,exhausted=!unknown&&remaining===0;
     const percent=r.allocationCad>0?Math.round(Math.min(1,Math.max(0,remaining/r.allocationCad))*100):0;
     const row=make('div');row.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-variant-numeric:tabular-nums';
     const ring=make('div');ring.style.cssText='width:58px;height:58px;flex:0 0 58px;border-radius:50%;display:grid;place-items:center;background:'+(exhausted?'#ef4444':unknown?'#3b3047':'conic-gradient('+(blocked?'#fbbf24':'#bd9af9')+' '+percent+'%,#3b3047 0)');
     const inner=make('strong',unknown?'—':percent+'%');inner.style.cssText='width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:#17121f;color:#e9defb;font-size:13px';ring.append(inner);
-    const primary=make('div'),caption=make('small',blocked&&!unknown&&!exhausted?'DESK REPORTED RISK LEFT · CAD':'DAILY RISK LEFT · CAD'),amount=make('strong',unknown?'—':'$'+remaining.toFixed(2));caption.style.cssText='font-size:9px;letter-spacing:.08em;color:#baacc9';amount.style.cssText='display:block;font-size:22px;line-height:1.15;color:'+(exhausted?'#fca5a5':blocked?'#fcd34d':'#d6baff');primary.append(caption,amount);
+    const primary=make('div'),caption=make('small',reportedOnly||blocked&&!unknown&&!exhausted?'DESK REPORTED RISK LEFT · CAD':'DAILY RISK LEFT · CAD'),amount=make('strong',reportedOnly?'$'+r.remainingCad.toFixed(2):unknown?'—':'$'+remaining.toFixed(2));caption.style.cssText='font-size:9px;letter-spacing:.08em;color:#baacc9';amount.style.cssText='display:block;font-size:22px;line-height:1.15;color:'+(exhausted?'#fca5a5':blocked?'#fcd34d':'#d6baff');primary.append(caption,amount);
     const mini=make('div');mini.style.cssText='display:flex;flex:1;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;min-width:0';
     for(const [label,v] of [['Used',r.realizedLossCad+r.reservedRiskCad],['Losses',r.realizedLossCad],['Reserved',r.reservedRiskCad],['Cap',r.allocationCad]]){const cell=make('div'),l=make('small',label),value=make('strong','$'+v.toFixed(2));l.style.cssText='display:block;color:#b8aec7;font-size:10px';value.style.cssText='display:block;color:#e4dcef;font-size:12px';cell.append(l,value);mini.append(cell);}
-    row.append(ring,primary,mini);box.append(row);const footer=make('small',r.accountName+' · '+(unknown?'Unverified · last known remaining $'+r.remainingCad.toFixed(2):r.locked?'Locked':blocked?'Review required':remaining<=0?'Exhausted':'Synced')+' · '+r.sessionDateET+' ET');footer.style.cssText='display:block;font-size:10px;color:#baacc9;margin-top:4px';box.append(footer);
+    row.append(ring,primary,mini);box.append(row);const footer=make('small',r.accountName+' · '+(reportedOnly?'Unverified · local acknowledgement pending':unknown?'Unverified · last known remaining $'+r.remainingCad.toFixed(2):r.locked?'Locked':blocked?'Review required':remaining<=0?'Exhausted':'Synced')+' · '+r.sessionDateET+' ET');footer.style.cssText='display:block;font-size:10px;color:#baacc9;margin-top:4px';box.append(footer);
     if(r.locked&&fresh){const t=Math.max(0,Math.ceil((Number(r.lockoutUntilMs)-Date.now())/1000));box.append(make('strong','DESK LOCKOUT (ADVISORY) - '+[Math.floor(t/3600),Math.floor(t%3600/60),t%60].map(x=>String(x).padStart(2,'0')).join(':')));}
     if(c.error)box.append(make('small',c.error));
     else if(unknown&&!pending&&!c.loading)box.append(make('small','Risk unavailable — refresh required'));
     if(!unknown&&blocked&&!exhausted){const warning=make('strong','RISK BLOCKED · DESK ONLY · $'+r.spendableCad.toFixed(2)+' CAD spendable');warning.dataset.riskBlocked='true';warning.style.cssText='display:block;text-align:center;font-size:14px;color:#fcd34d;margin:7px 0 2px';box.append(warning);}
+    if(reportedOnly){const warning=make('strong','UNVERIFIED · local acknowledgement pending');warning.dataset.riskAwaitingReceipt='true';warning.style.cssText='display:block;text-align:center;color:#fcd34d;font-size:12px;margin-top:5px';box.append(warning);}
     if(r.unresolvedReceipts)box.append(make('small','Unresolved entry receipt · review required.'));
     if(fresh&&r.exceededCad>0){const warning=make('strong','RISK EXCEEDED · CAD $'+r.exceededCad.toFixed(2));warning.dataset.riskExceeded='true';warning.setAttribute('role','status');warning.style.cssText='display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:8px 4px;text-align:center;font-size:17px;font-weight:800;color:#fca5a5;border-top:1px solid #78343e;letter-spacing:.025em';box.append(warning);}
     box.style.color=exhausted?'#fca5a5':blocked?'#fcd34d':'#86efac';
    }
    h.paint?.();
   }
-  for(const button of document.querySelectorAll('[data-risk-retry]')){const r=h.records().find(x=>x.id===button.dataset.riskRetry);if(!r)continue;const v=c.status(r);button.textContent='Submit to Swing Desk';button.hidden=v.status==='closed'||(v.status==='accepted'&&v.ledgerRevision!=null&&v.returnEligible!==true);button.disabled=['conflict','return_pending'].includes(v.status)||c.inFlight(r)||!!h.archived?.(r.id);}
+  for(const button of document.querySelectorAll('[data-risk-retry]')){const r=h.records().find(x=>x.id===button.dataset.riskRetry);if(r)paintRetry(button,r);}
   for(const node of document.querySelectorAll('[data-risk-record]')){
    const r=h.records().find(x=>x.id===node.dataset.riskRecord);if(!r)continue;
    const v=c.status(r);let info='';try{const e=B.resolveLinkedSource([r]).entry.entry;info=' · '+e.ticker+' '+e.strike+(e.optionType==='Call'?'C':'P')+' · '+e.qty+' @ '+e.price.toFixed(2)+' USD';}catch{}node.textContent='Risk Desk: '+v.status+info+(v.reason?' / '+v.reason:'');node.style.color=['accepted','closed'].includes(v.status)?'#86efac':'#facc15';
   }
  }
  c=root.DKRiskBridgeUI.create({...h,onChange:render});
+ function paintRetry(button,r){
+  const v=c.status(r),active=['accepted','closed'].includes(v.status),protectedFill=!!h.executionProtected?.(r);
+  button.hidden=false;button.textContent=active?'Submitted to Swing Desk':v.status==='returned'?'Resubmit to Swing Desk':v.status==='review'&&v.legacyReturnId?'Resolve Desk undo':'Submit to Swing Desk';
+  button.disabled=active||protectedFill||['conflict','return_pending'].includes(v.status)||v.status==='review'&&!v.legacyReturnId||c.inFlight(r)||!!h.archived?.(r.id)||button.dataset.checking==='true';
+  button.title=active?'Already submitted. No duplicate submission.':protectedFill?'Broker-linked execution is preserved.':'';
+  button.style.opacity=button.disabled?'.48':'';
+ }
  function linkControl(card,a){
   if(!h.enabled()||a.accountType!=='Options')return;
   const note=make('small','Risk Desk: enter the pairing code from your selected 0DTE portfolio.'),input=make('input'),button=make('button','Connect Risk Desk');
@@ -60,7 +68,7 @@ function mount(h){
   const wide=n=>{n.style.gridColumn='1/-1';return n;};
   const fieldStyle='display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:#cfc4df';
   const inputStyle='display:block;width:100%;box-sizing:border-box;background:#15111e;color:#eee5f9;border:1px solid #65507b;border-radius:8px;min-height:38px;padding:6px 9px;font-size:14px';
-  const title=wide(make('h2',afterSave?'Changes saved · Resubmit to Swing Desk?':existing?'Submit to Swing Desk':'Confirm actual 0DTE entry')),description=wide(make('p',afterSave?'This trade was returned by Desk. Confirm the updated actual execution to resubmit it, or choose Not now to keep only the saved journal changes.':existing?'Correct an erroneous provisional execution only. Original account, session and journal retained.':'Confirm actual execution before reserving risk.'));title.style.cssText='margin:0;font-size:17px';description.style.cssText='margin:0;color:#b9aecb;font-size:12px;line-height:1.4';f.append(title,description);
+  const title=wide(make('h2',afterSave?'Changes saved · Resubmit to Swing Desk?':existing?'Submit to Swing Desk':'Confirm actual 0DTE entry')),description=wide(make('p',afterSave?'This trade was returned by Desk. Confirm the updated actual execution to resubmit it, or choose Not now to keep only the saved journal changes.':existing?'Correct an erroneous provisional execution only. Original account, session and journal retained.':'Confirm actual execution before reserving risk.'));title.style.cssText='margin:0;font-size:17px';title.tabIndex=-1;title.setAttribute('autofocus','');description.style.cssText='margin:0;color:#b9aecb;font-size:12px;line-height:1.4';f.append(title,description);
   function input(name,label,value,type='text',min,step){
    const l=make('label',label),i=make('input');l.style.cssText=fieldStyle;i.name=name;i.type=type;i.required=true;i.value=value??'';i.style.cssText=inputStyle;
    if(min!=null)i.min=min;if(step!=null)i.step=step;l.append(i);f.append(l);return i;
@@ -84,9 +92,22 @@ function mount(h){
   else if(existing)f.append(wide(make('small','Execution session: '+existing.date+' ET · original account retained')));
   const check=wide(make('label')),i=make('input');i.type='checkbox';i.required=true;i.name='confirmed';i.style.cssText='appearance:auto;width:18px;height:18px;min-width:18px;margin:0;accent-color:#a78bfa';check.style.cssText+=';display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid #514264;border-radius:9px;font-size:13px;line-height:1.3;cursor:pointer';check.append(i,make('span','These are the actual executed details.'));f.append(check);
   const err=wide(make('p'));err.style.cssText='color:#fca5a5;margin:0;font-size:12px';err.hidden=true;f.append(err);
-  const actions=wide(make('div')),cancel=make('button',afterSave?'Not now':'Cancel'),save=make('button',afterSave?'Confirm & resubmit':'Confirm & submit');cancel.type='button';save.type='submit';save.className='dk-primary';actions.style.cssText='display:flex;gap:8px;position:sticky;bottom:0;padding:7px 0 2px;background:#191421';cancel.style.cssText='flex:1;min-height:40px;border:1px solid #65507b;background:#211a2c;color:#e9e2f2;border-radius:9px;font-size:13px';save.style.cssText='flex:2;min-height:40px;border:0;background:#7654c5;color:white;border-radius:9px;font-weight:600;font-size:13px';cancel.onclick=()=>dialog.close();actions.append(cancel,save);f.append(actions);
+  const actions=wide(make('div')),cancel=make('button',afterSave?'Not now':'Cancel'),save=make('button',afterSave?'Confirm & resubmit':'Confirm & submit');cancel.type='button';save.type='submit';save.className='dk-primary';actions.style.cssText='display:flex;gap:8px;position:sticky;bottom:0;padding:7px 0 2px;background:#191421';cancel.style.cssText='flex:1;min-height:40px;border:1px solid #65507b;background:#211a2c;color:#e9e2f2;border-radius:9px;font-size:13px';save.style.cssText='flex:2;min-height:40px;border:0;background:#7654c5;color:white;border-radius:9px;font-weight:600;font-size:13px';cancel.dataset.confirmCancel='true';cancel.onclick=()=>dialog.close();actions.append(cancel,save);f.append(actions);
+  if(root.DKTradePlan?.isMobileDevice?.()){
+   i.hidden=true;i.required=false;check.hidden=true;check.style.display='none';
+   const slide=wide(make('div')),fill=make('div'),label=make('span','Slide → to confirm actual execution'),thumb=make('button','→');slide.dataset.swipeConfirm='true';slide.setAttribute('role','group');slide.setAttribute('aria-label','These are the actual executed details. Slide right to confirm.');slide.style.cssText='position:relative;display:flex;align-items:center;justify-content:center;min-height:52px;border:1px solid #7654c5;border-radius:12px;background:#251c35;overflow:hidden;touch-action:none;padding:4px 45px;text-align:center;box-sizing:border-box;color:#eee5f9;font-size:12px;font-weight:600';fill.dataset.swipeFill='true';fill.style.cssText='position:absolute;inset:0 auto 0 0;width:0;background:#6d449b;pointer-events:none;border-radius:11px';label.style.cssText='position:relative;z-index:1;pointer-events:none';thumb.type='button';thumb.dataset.swipeThumb='true';thumb.setAttribute('aria-label','Slide right to confirm actual executed details; keyboard: End or Enter');thumb.style.cssText='position:absolute;left:4px;top:4px;bottom:4px;width:44px;border:0;border-radius:9px;background:#7654c5;color:white;font-size:24px;touch-action:none;cursor:grab';thumb.style.zIndex='2';slide.append(fill,label,thumb);check.after(slide);
+   let drag=null;const travel=()=>Math.max(1,slide.clientWidth-thumb.offsetWidth-8);
+   const paint=(fraction=0,animate=false)=>{const offset=Math.round(travel()*fraction);thumb.style.transition=animate?'transform 180ms ease-out':'none';fill.style.transition=animate?'width 180ms ease-out':'none';thumb.style.transform='translateX('+offset+'px)';fill.style.width=fraction>0?(offset+thumb.offsetWidth+4)+'px':'0px';};
+   const setConfirmed=ok=>{i.checked=ok;save.disabled=!ok;label.textContent=ok?'✓ Actual execution confirmed':'Slide → to confirm actual execution';thumb.textContent=ok?'✓':'→';thumb.setAttribute('aria-pressed',String(ok));paint(0,true);};setConfirmed(false);
+   thumb.addEventListener('pointerdown',e=>{if(e.button!==0||i.checked||drag)return;drag={id:e.pointerId,x:e.clientX};try{thumb.setPointerCapture(e.pointerId);}catch{}paint(0);e.preventDefault();});
+   thumb.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)paint(Math.max(0,Math.min(1,(e.clientX-drag.x)/travel())));});
+   thumb.addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;const ok=e.clientX-drag.x>=travel()*.9;drag=null;setConfirmed(ok);});
+   for(const event of ['pointercancel','lostpointercapture'])thumb.addEventListener(event,()=>{if(drag){drag=null;setConfirmed(false);}});
+   thumb.addEventListener('keydown',e=>{if(['End','Enter',' ','ArrowRight'].includes(e.key)){e.preventDefault();setConfirmed(true);}else if(e.key==='Escape'||e.key==='ArrowLeft'){e.preventDefault();setConfirmed(false);}});
+   f.addEventListener('input',e=>{if(e.target!==i){drag=null;setConfirmed(false);}});f.addEventListener('change',e=>{if(e.target!==i){drag=null;setConfirmed(false);}});
+  }
   f.onsubmit=e=>{e.preventDefault();if(!i.checked)return;try{const values=Object.fromEntries(new FormData(f));if(submit({...values,confirmed:true,stressPct:defaults.stressPct,lotto:defaults.lotto}))dialog.close();}catch(ex){err.hidden=false;err.textContent=ex.message||String(ex);}};
-  dialog.replaceChildren(f);dialog.showModal();
+  dialog.replaceChildren(f);dialog.showModal();title.focus({preventScroll:true});
   if(root.DKTradePlan?.mobilePriceEditor)actualWheels=root.DKTradePlan.mobilePriceEditor({host:f,field:name=>f.elements.namedItem(name),getSymbol:()=>fields.tradePlanSymbol||'SPX',allowReference:()=>false,names:['strike','price','qty'],labels:{strike:'Strike',price:'Actual premium USD',qty:'Contracts',stressPct:'Stressed loss %'},rememberNames:[],seedField:()=>null,forceWheels:()=>true,dialogId:'dkActualFillWheelTitle',specFor:name=>({strike:{width:4,maxInteger:5,decimals:2,precision:2,max:99999.99,noReference:true},price:{width:3,maxInteger:6,decimals:4,precision:4,max:100000,noReference:true},qty:{width:2,maxInteger:5,decimals:0,precision:0,max:99999,noReference:true},stressPct:{width:3,maxInteger:3,decimals:2,precision:2,max:100,noReference:true}}[name])});
   return true;
  }
@@ -149,32 +170,49 @@ function mount(h){
   if(!h.enabled()||!r.riskDeskEntry)return;
   const note=make('p','Risk Desk: '+c.status(r).status);note.className='dk-muted';note.dataset.riskRecord=r.id;box.append(note);
   const retry=make('button','Submit to Swing Desk');retry.type='button';retry.dataset.riskRetry=r.id;retry.onclick=async()=>{
-   const record=h.records().find(x=>x.id===r.id);if(!record)return;
+   const record=h.records().find(x=>x.id===r.id);if(!record||retry.disabled||retry.dataset.checking==='true')return;
+   retry.dataset.checking='true';paintRetry(retry,record);
    try{
     let v=await c.readReceipt(record);
     if(h.archived?.(record.id)||c.inFlight(record))return;
     if(h.executionProtected?.(record)){h.onError?.(record,Error('Broker-linked execution must be reconciled, not resubmitted.'));return;}
     if(v.status==='review'&&v.legacyReturnId){const recovered=await recoverLegacy(record,v);if(!recovered)return;v=recovered;}
-    if(v.status==='closed'||v.status==='accepted'&&v.returnEligible!==true){h.onError?.(record,Error('Broker-verified or ineligible execution cannot be corrected here.'));return;}
+    if(['accepted','closed'].includes(v.status))return;
     if(v.status==='review'){h.onError?.(record,Error(v.reason||'Ledger review required; no risk released'));return;}
     if(!['accepted','returned'].includes(v.status)){void c.submit(record,{force:true});return;}
     const latest=h.records().find(x=>x.id===r.id);
     if(latest)openExecutionConfirmation(latest,v);
-   }catch(e){h.onError?.(record,e);}
-  };actions.append(retry);
+   }catch(e){h.onError?.(record,e);}finally{delete retry.dataset.checking;paintRetry(retry,record);}
+  };actions.append(retry);paintRetry(retry,r);
  }
  async function archiveRecord(record){
   if(!h.enabled()||!record.riskDeskEntry)return false;
   if(c.inFlight(record)||h.archived?.(record.id))return true;
   if(document.getElementById('dkRiskArchiveDialog'))return true;
   const d=make('dialog');d.id='dkRiskArchiveDialog';d.style.cssText='width:min(420px,calc(100% - 24px));box-sizing:border-box;background:#191421;color:#e9e2f2;border:1px solid #665082;border-radius:14px;padding:14px';
-  const title=make('h3','Archive linked trade?'),note=make('p','Archive journal only preserves every Desk execution and reservation. Undo is only for an erroneous provisional entry, never an actual fill.'),status=make('small','Checking current Risk Desk receipt…'),actions=make('div'),local=make('button','Archive journal only · keep Desk risk'),undo=make('button','Archive & undo Desk submission'),cancel=make('button','Cancel');
-  actions.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:12px';for(const b of [local,undo,cancel]){b.type='button';actions.append(b);}undo.disabled=true;d.append(title,note,status,actions);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
-  let busy=false,expected=null;d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+  const title=make('h3','Archive linked trade?'),note=make('p','Checking whether this trade still has a Desk reservation.'),status=make('small','Checking current Risk Desk receipt…'),actions=make('div'),local=make('button','Archive journal only'),undo=make('button','Archive & undo Desk submission'),cancel=make('button','Cancel');
+  actions.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:12px';for(const b of [local,undo,cancel]){b.type='button';actions.append(b);}local.disabled=undo.disabled=true;d.append(title,note,status,actions);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
+  let busy=false,expected=null,returnedReceipt=null;d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+  const setBusy=value=>{busy=value;local.disabled=value;cancel.disabled=value;undo.disabled=value||!expected;};
+  function paintReceipt(v){
+   const current=c.status(record),revision=B.resolveLinkedSource([record]).revisionId;
+   const exact=(v.entryRevisionId??null)===revision&&current.status===v.status&&!!v.positionId;
+   returnedReceipt=exact&&v.status==='returned'&&v.returnId?v:null;
+   expected=exact&&!h.executionProtected?.(record)&&Number.isSafeInteger(v.ledgerRevision)&&(v.status==='accepted'&&v.returnEligible===true||v.status==='review'&&v.legacyReturnId)?v:null;
+   undo.hidden=!!returnedReceipt;undo.textContent=expected?.legacyReturnId?'Archive & finish Desk undo':'Archive & undo Desk submission';
+   local.textContent=returnedReceipt?'Archive returned journal':v.status==='accepted'||v.status==='closed'?'Archive journal only · preserve Desk accounting':'Archive journal only · Desk unchanged';
+   local.classList.toggle('dk-primary',!!returnedReceipt);undo.classList.toggle('dk-primary',!!expected);
+   title.textContent=returnedReceipt?'Archive returned trade?':'Archive linked trade?';
+   note.textContent=returnedReceipt?'Swing Desk has already acknowledged the Undo. This submission no longer reserves risk. Archive the remaining journal record; nothing else is released.':'Archive journal only leaves Desk accounting unchanged. Undo is only for an erroneous provisional entry, never an actual execution.';
+   status.textContent=returnedReceipt?'✓ Desk undo confirmed · no additional risk to release':expected?(expected.legacyReturnId?'An incomplete Desk undo needs explicit acknowledgement.':'For a test or erroneous entry, undo the Desk submission and archive the journal. History is retained.'):'Desk return unavailable: '+v.status;
+   status.style.color=returnedReceipt?'#86efac':'';
+   setBusy(false);
+  }
+  function unavailable(e){expected=returnedReceipt=null;undo.hidden=false;undo.classList.remove('dk-primary');local.classList.remove('dk-primary');local.textContent='Archive journal only · Desk unchanged';note.textContent='Current Desk risk is unknown. Archiving does not release or change Desk risk.';status.textContent='Risk Desk unavailable — '+(e?.message||'try again later');status.style.color='#facc15';setBusy(false);}
   cancel.onclick=()=>{if(!busy)d.close();};
-  local.onclick=()=>{if(!busy&&!c.inFlight(record)&&h.archive?.(record.id))d.close();};
-  undo.onclick=async()=>{if(busy||!expected)return;busy=true;local.disabled=undo.disabled=cancel.disabled=true;status.textContent='Waiting for Risk Desk acknowledgement…';try{await c.returnEntry(record,expected);if(!h.archive?.(record.id))throw Error('Return acknowledged; journal archive not saved. Archive journal only to finish.');d.close();}catch(e){status.textContent=e.message||String(e);local.disabled=cancel.disabled=false;expected=null;}finally{busy=false;}};
-  d.showModal();try{const v=await c.readReceipt(record);if(!d.open)return;expected=v.status==='accepted'&&v.returnEligible===true&&Number.isSafeInteger(v.ledgerRevision)?v:null;undo.disabled=!expected;undo.classList.toggle('dk-primary',!!expected);status.textContent=expected?'For test or erroneous entries: Archive & undo Desk submission removes it from active Desk trades, preserving history. For an actual execution: archive journal only.':'Desk execution and risk preserved. Return unavailable: '+v.status;}catch(e){if(d.open)status.textContent='Risk Desk unavailable — archive journal only or cancel. No risk released.';}
+  local.onclick=async()=>{if(busy||c.inFlight(record))return;if(returnedReceipt){const previous=returnedReceipt;setBusy(true);try{const latest=await c.readReceipt(record);if(!d.open)return;paintReceipt(latest);if(!returnedReceipt||returnedReceipt.returnId!==previous.returnId||returnedReceipt.positionId!==previous.positionId){status.textContent='Desk receipt changed. Review the current status before archiving.';return;}}catch(e){if(d.open)unavailable(e);return;}}if(h.archive?.(record.id))d.close();};
+  undo.onclick=async()=>{if(busy||!expected)return;const receipt=expected;setBusy(true);status.textContent='Waiting for Risk Desk acknowledgement…';try{const out=receipt.legacyReturnId?await c.confirmLegacyReturn(record,receipt):await c.returnEntry(record,receipt);if(!h.archive?.(record.id)){paintReceipt(out);status.textContent='Desk undo confirmed; journal archive was not saved. Archive returned journal to finish.';return;}d.close();}catch(e){if(d.open){unavailable(e);try{const latest=await c.readReceipt(record);if(d.open)paintReceipt(latest);}catch{}}}finally{busy=false;}};
+  d.showModal();try{const v=await c.readReceipt(record);if(d.open)paintReceipt(v);}catch(e){if(d.open)unavailable(e);}
   return true;
  }
  return Object.assign(c,{render,linkControl,confirm,promptReturnedAfterSave,attachRecord,attachArchivedRecovery,archiveRecord});

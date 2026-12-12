@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.4")'),true);
+ assert.equal(await evaluate('document.title.includes("V29.2.5")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
@@ -35,12 +35,14 @@ try{
   assert.equal(x.value,'IBKR 0DTE');assert.ok(x.options.some(o=>o.value!==x.value&&o.disabled),'incompatible accounts disabled');
   await evaluate('(()=>{const s=document.getElementById("dkForm").elements.namedItem("instrument");s.value="Futures";s.dispatchEvent(new Event("change",{bubbles:true}));})()');
   assert.notEqual(await evaluate('document.getElementById("dkCaptureAccount").value'),'IBKR 0DTE');
+  const setup=await evaluate(String.raw`(()=>{const f=document.getElementById('dkForm'),basis=f.elements.namedItem('entryBasis'),pattern=f.elements.namedItem('pattern'),button=v=>document.querySelector('[data-pattern="'+v+'"]'),basisButton=v=>document.querySelector('[data-field=entryBasis] button[aria-label="'+v+'"]');if(pattern.value==='Anticipatory 2B')button('Anticipatory 2B').click();button('Anticipatory 2B').click();const anticipatory=basis.value==='Anticipatory entry'&&basisButton('Anticipatory entry').getAttribute('aria-pressed')==='true';button('Confirmed 2B').click();const confirmed=basis.value==='Qualified retest'&&basisButton('Qualified retest').getAttribute('aria-pressed')==='true';button('Confirmed 2B').click();const cleared=basis.value==='';return {anticipatory,confirmed,cleared};})()`);assert.deepEqual(setup,{anticipatory:true,confirmed:true,cleared:true},'2B setup buttons at '+width);
  }
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
  // Exercise the real view with an isolated, in-memory authenticated bridge
  // substitute. No production network, account records or tokens are used.
  for(const width of [1280,390]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
+  await send('Emulation.setTouchEmulationEnabled',{enabled:width===390,maxTouchPoints:1});
   const result=await evaluate(String.raw`(async()=>{
    const original=window.DKRiskBridge,fields={instrument:'0DTE',account:'IBKR 0DTE',direction:'Short',tradePlanSymbol:'SPX',plannedEntry:'7050.25',plannedPremiumEntry:'1.40',tradeQuantity:'2',stressedStopPct:'40',lottoMode:'false'};
    const date=original.etParts().day,raw=original.makeConfirmedEntry({recordId:'browser-fixture',accountKey:fields.account,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:7050.25,price:1.4,qty:2,time:original.etParts().time}});
@@ -49,14 +51,15 @@ try{
    let archived=false,returned=0,verified=false,confirmValue=null,receiptStatus='accepted',corrected=0,amendment=null,details={...fields,maxLossUsd:'50'},detailConflict=false,sourceProtected=false;
    const receipt=()=>({status:receiptStatus,positionId:'fixture',entryRevisionId:null,ledgerRevision:9,returnEligible:!verified,...(receiptStatus==='returned'?{returnId:'return-fixture'}:{})});
    let exhausted=false,reviewing=false;const risk=()=>({version:1,currency:'CAD',sessionDateET:date,generatedAtMs:Date.now(),sourceRevision:9,remainingCad:exhausted?0:reviewing?131.40:40,spendableCad:exhausted||reviewing?0:40,perTradeCapCad:60,fxCadPerUsd:1.4,estimatedBuyFeeUsd:1,estimatedSellFeeUsd:1,roundStepCad:0,reserveMode:'stress',locked:false,unresolvedReceipts:reviewing?1:0,syncStatus:reviewing?'review':'confirmed',contractMultiplier:100,accountName:'Fixture',allocationCad:reviewing?200:120,realizedLossCad:20,reservedRiskCad:60,exceededCad:exhausted?25:0});
-   const cloud=window.DKTradeLabCloud,oldSync=cloud.syncRiskDeskRecord;
+   const cloud=window.DKTradeLabCloud,oldSync=cloud.syncRiskDeskRecord,oldReady=cloud.riskSessionReady;
    const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
+   const confirmControl=form=>{const thumb=form.querySelector('[data-swipe-thumb]');if(!thumb){form.elements.namedItem('confirmed').checked=true;return;}const track=thumb.parentElement,fill=track.querySelector('[data-swipe-fill]'),x=thumb.getBoundingClientRect().left+10,send=(type,dx)=>thumb.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:9,pointerType:'touch',isPrimary:true,button:0,clientX:x+dx}));send('pointerdown',0);send('pointermove',track.clientWidth/3);if(parseFloat(fill.style.width)<=0)throw Error('Missing purple progress');send('pointerup',5);if(form.elements.namedItem('confirmed').checked||fill.style.width!=='0px'||thumb.style.transform!=='translateX(0px)')throw Error('Short swipe did not reset');send('pointerdown',0);send('pointermove',track.clientWidth);send('pointercancel',track.clientWidth);if(form.elements.namedItem('confirmed').checked||fill.style.width!=='0px')throw Error('Cancelled swipe confirmed');send('pointerdown',0);send('pointermove',track.clientWidth);send('pointerup',track.clientWidth);if(!form.elements.namedItem('confirmed').checked||fill.style.width!=='0px'||thumb.style.transform!=='translateX(0px)')throw Error('Full swipe did not confirm and reset');};
    try{
     window.DKRiskBridge={...original,createClient:()=>({call:async(action)=>{if(action==='receipt')return {receipt:receipt()};if(action==='risk')return risk();if(action==='return'){returned++;return {receipt:{...receipt(),status:'returned',returnId:'return-fixture',ledgerRevision:10,returnEligible:false}};}if(action==='correct'){corrected++;return {status:'accepted',receipt:{...receipt(),status:'accepted',entryRevisionId:amendment.id}};}throw Error('unexpected call '+action);}})};
-    cloud.syncRiskDeskRecord=async()=>{};
+    cloud.syncRiskDeskRecord=async()=>{};cloud.riskSessionReady=()=>true;
     const v=window.DKRiskBridgeView.mount({enabled:()=>true,owner:()=>'fixture',account:()=>fields.account,instrument:()=>'0DTE',records:()=>[record],imports:()=>[],archived:()=>archived,wasArchived:()=>archived,archive:()=>{archived=true;return true;},currentDetails:()=>details,detailConflict:()=>detailConflict,executionProtected:()=>sourceProtected,newRevisionId:()=> 'edited-fixture',saveCorrection:(id,n)=>{amendment=n;record.notes.push(n);return record;},statusBox:box});
     await v.readReceipt(record);await v.refresh(true);
-    const banner=box.textContent.includes('DAILY RISK LEFT')&&box.textContent.includes('$40.00');
+    const banner=box.textContent.includes('DAILY RISK LEFT')&&box.textContent.includes('$40.00');receiptStatus='pending';await v.readReceipt(record);await v.refresh(true);const immediateReported=box.textContent.includes('DESK REPORTED RISK LEFT')&&box.textContent.includes('$40.00')&&!!box.querySelector('[data-risk-awaiting-receipt]')&&v.pending(fields.account);receiptStatus='accepted';await v.readReceipt(record);
     exhausted=true;await v.refresh(true);const zero=box.textContent.includes('0%')&&box.textContent.includes('$0.00')&&box.querySelector('[data-risk-exceeded]')?.style.textAlign==='center';exhausted=false;await v.refresh(true);reviewing=true;await v.refresh(true);const blockedRisk=box.textContent.includes('$131.40')&&box.textContent.includes('RISK BLOCKED')&&!!box.querySelector('[data-risk-blocked]')&&!box.textContent.includes('Exhausted');reviewing=false;await v.refresh(true);
     const planHost=document.createElement('div');document.body.append(planHost);
     let deskBudget={...risk(),remainingCad:131.40,spendableCad:131.40,perTradeCapCad:131.40,fxCadPerUsd:1.4257};
@@ -65,7 +68,7 @@ try{
     const qty=planHost.querySelector('[name="tradeQuantity"]'),loss=planHost.querySelector('[name="maxLossUsd"]'),deskNote=planHost.querySelector('[data-desk-quantity]');
     const set=(node,v)=>{node.value=v;node.dispatchEvent(new Event('change',{bubbles:true}));planUI.paint();};
     planUI.load(initial,{usePreference:false});
-    const planCorrect=planHost.querySelectorAll('[name="tradeQuantity"]').length===1&&!planHost.querySelector('[data-recommended-qty]')&&qty.value==='7'&&planHost.querySelector('[data-option-exposure]').textContent.includes('$805.00')&&planHost.querySelector('[data-extra-qty]').textContent.includes('$20.00')&&deskNote.textContent.includes('Exceeds Swing Desk risk budget')&&planUI.capture().plannedTradeQuantity===7&&planUI.capture().tradeQuantity==='';
+    const planCorrect=planHost.querySelectorAll('[name="tradeQuantity"]').length===1&&!planHost.querySelector('[data-recommended-qty]')&&qty.value==='7'&&planHost.querySelector('[data-option-exposure]').textContent.includes('$805.00')&&planHost.querySelector('[data-extra-qty]').textContent.includes('$20.00')&&deskNote.textContent.includes('Exceeds Swing Desk risk budget')&&deskNote.textContent.includes('CAD $')&&!deskNote.textContent.includes('quantity unchanged')&&planHost.querySelector('[data-option-exposure]').tagName==='OUTPUT'&&qty.parentElement.contains(planHost.querySelector('[data-extra-qty]'))&&planUI.capture().plannedTradeQuantity===7&&planUI.capture().tradeQuantity==='';
     planUI.load({...initial,plannedPremiumEntry:'2.00',maxLossUsd:'500'},{usePreference:false});
     const defaultFive=qty.value==='5'&&planUI.capture().plannedTradeQuantity===5&&original.confirmationDefaults({...fields,...planUI.capture()}).qty===5;
     deskBudget={...deskBudget,remainingCad:0,spendableCad:0};planUI.paint();const zeroUnchanged=qty.value==='5'&&planUI.capture().plannedTradeQuantity===5;
@@ -86,13 +89,14 @@ try{
     set(qty,'5');planHost.querySelector('[data-lotto-toggle]').click();const lottoRecalc=qty.value==='2'&&planUI.capture().tradeQuantity==='';
     set(qty,'5');planHost.querySelector('[data-lotto-toggle]').click();const lottoOffRecalc=qty.value==='2'&&planUI.capture().tradeQuantity==='';
     const historicalHost=document.createElement('div');document.body.append(historicalHost);const historical=window.DKTradePlan.install(historicalHost,{direction:()=> 'Long',instrument:()=> '0DTE',autoOnSizingEdit:()=>false});historical.load({...initial,tradeQuantity:'6'});const hl=historicalHost.querySelector('[name="maxLossUsd"]');hl.value='400';hl.dispatchEvent(new Event('change',{bubbles:true}));const historicalRetained=historical.capture().plannedTradeQuantity===6;historicalHost.remove();
-    const singleQuantity={defaultFive,zeroUnchanged,lockedUnchanged,offlineUnchanged,manual,manualRetained,manualReload,riskEditResets,sameRiskRetains,autoReset,autoRecalc,typingClear,typingOverride,resetAgain,stressRecalc,premiumRecalc,lottoRecalc,lottoOffRecalc,historicalRetained};
+    planUI.load({...initial,plannedPremiumEntry:'2.00',maxLossUsd:'500'},{usePreference:false});qty.click();const qtyWheel=[...document.querySelectorAll('dialog.dk-price-wheel-sheet')].find(d=>d.open);const threeDigits=qty.readOnly&&qtyWheel?.querySelectorAll('.dk-price-digit').length===3;const wheelDigit=qtyWheel?.querySelector('.dk-price-wheels .dk-price-digit:last-child');wheelDigit?.dispatchEvent(new WheelEvent('wheel',{deltaY:1,bubbles:true,cancelable:true}));qtyWheel?.dispatchEvent(new Event('cancel',{cancelable:true}));const wheelQty=threeDigits&&qty.value==='6'&&planUI.capture().plannedTradeQuantity===6;
+    const singleQuantity={wheelQty,defaultFive,zeroUnchanged,lockedUnchanged,offlineUnchanged,manual,manualRetained,manualReload,riskEditResets,sameRiskRetains,autoReset,autoRecalc,typingClear,typingOverride,resetAgain,stressRecalc,premiumRecalc,lottoRecalc,lottoOffRecalc,historicalRetained};
     planHost.remove();
     v.confirm(fields,a=>{confirmValue=a;return true;});
     const dialog=document.getElementById('dkActualFillDialog'),f=dialog.querySelector('form'),rect=dialog.getBoundingClientRect(),checkbox=f.elements.namedItem('confirmed');
-    const defaults=f.elements.namedItem('strike').value==='7050.25'&&f.elements.namedItem('qty').value==='2'&&f.elements.namedItem('price').value==='1.4'&&!f.elements.namedItem('lotto')&&rect.width<=innerWidth;
+    const defaults=document.activeElement===f.querySelector('h2')&&!!f.querySelector('[data-swipe-confirm]')===window.DKTradePlan.isMobileDevice()&&f.elements.namedItem('strike').value==='7050.25'&&f.elements.namedItem('qty').value==='2'&&f.elements.namedItem('price').value==='1.4'&&!f.elements.namedItem('lotto')&&rect.width<=innerWidth;
     const submit=f.querySelector('button[type=submit]');
-    submit.click();const blocked=!confirmValue&&dialog.open;checkbox.checked=true;submit.click();await tick();
+    submit.click();const blocked=!confirmValue&&dialog.open;confirmControl(f);submit.click();await tick();
     const confirmed=confirmValue?.confirmed===true&&confirmValue?.lotto===false&&!dialog.open;
     await v.archiveRecord(record);
     let d=document.getElementById('dkRiskArchiveDialog');const buttons=()=>[...d.querySelectorAll('button')];
@@ -102,21 +106,22 @@ try{
     const protectedFill=buttons()[1].disabled;buttons()[2].click();await tick();
     verified=false;await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');await buttons()[1].onclick();await tick();
     const acknowledged=archived&&returned===1;
-    archived=false;receiptStatus='accepted';await v.promptReturnedAfterSave(record.id);const activeNoPrompt=!dialog.open;
+    archived=false;receiptStatus='accepted';await v.readReceipt(record);const retryCard=document.createElement('div'),retryActions=document.createElement('div');retryCard.append(retryActions);document.body.append(retryCard);v.attachRecord(retryCard,retryActions,record);const retry=retryActions.querySelector('[data-risk-retry]');const acceptedDisabled=retry.disabled&&retry.textContent==='Submitted to Swing Desk';
+    receiptStatus='returned';await v.readReceipt(record);const returnedEnabled=!retry.disabled&&retry.textContent==='Resubmit to Swing Desk';retryCard.remove();await v.archiveRecord(record);d=document.getElementById('dkRiskArchiveDialog');const returnedLabel=buttons()[0].textContent==='Archive returned journal'&&buttons()[1].disabled&&buttons()[1].hidden&&d.textContent.includes('no additional risk');buttons()[0].click();await tick();const returnedArchive=archived&&returned===1&&!document.getElementById('dkRiskArchiveDialog');archived=false;receiptStatus='accepted';await v.promptReturnedAfterSave(record.id);const activeNoPrompt=!dialog.open;
     receiptStatus='returned';sourceProtected=true;await v.promptReturnedAfterSave(record.id);const protectedNoPrompt=!dialog.open;sourceProtected=false;
     detailConflict=true;await v.promptReturnedAfterSave(record.id);const conflictNoPrompt=!dialog.open;detailConflict=false;
     await v.promptReturnedAfterSave(record.id,()=>false);const staleNoPrompt=!dialog.open;
     await v.promptReturnedAfterSave(record.id);const prompted=dialog.open&&dialog.textContent.includes('Changes saved · Resubmit to Swing Desk?');
-    dialog.querySelector('button[type=button]').click();await tick();const cancelSafe=!dialog.open&&corrected===0&&!amendment;
+    dialog.querySelector('[data-confirm-cancel]').click();await tick();const cancelSafe=!dialog.open&&corrected===0&&!amendment;
     await v.promptReturnedAfterSave(record.id);
     const rf=dialog.querySelector('form');rf.elements.namedItem('price').value='1.00';rf.elements.namedItem('qty').value='1';rf.elements.namedItem('price').dispatchEvent(new Event('change',{bubbles:true}));
     const converted=rf.querySelector('[data-planned-risk-summary]').textContent.includes('50%')&&rf.querySelector('[data-planned-risk-summary]').textContent.includes('$100.00');
-    rf.elements.namedItem('confirmed').checked=true;rf.querySelector('button[type=submit]').click();await tick();
+    confirmControl(rf);rf.querySelector('button[type=submit]').click();await tick();
     const submitted=corrected===1&&amendment?.entry.entry.plannedLossPct===50&&amendment?.entry.entry.stressPct===40&&amendment?.returnId==='return-fixture'&&!dialog.open;
-    return {banner,zero,blockedRisk,planCorrect,singleQuantity,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
-   }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;box.remove();}
+    return {banner,immediateReported,zero,blockedRisk,planCorrect,singleQuantity,defaults,blocked,confirmed,eligible,archiveOnly,protectedFill,acknowledged,acceptedDisabled,returnedEnabled,returnedLabel,returnedArchive,activeNoPrompt,protectedNoPrompt,conflictNoPrompt,staleNoPrompt,prompted,cancelSafe,converted,submitted};
+   }finally{const fixtureDialog=document.getElementById('dkActualFillDialog');if(fixtureDialog?.open)fixtureDialog.close();await tick();fixtureDialog?.remove();window.DKRiskBridge=original;cloud.syncRiskDeskRecord=oldSync;cloud.riskSessionReady=oldReady;box.remove();}
   })()`);
-  assert.deepEqual(result,{banner:true,zero:true,blockedRisk:true,planCorrect:true,singleQuantity:{defaultFive:true,zeroUnchanged:true,lockedUnchanged:true,offlineUnchanged:true,manual:true,manualRetained:true,manualReload:true,riskEditResets:true,sameRiskRetains:true,autoReset:true,autoRecalc:true,typingClear:true,typingOverride:true,resetAgain:true,stressRecalc:true,premiumRecalc:true,lottoRecalc:true,lottoOffRecalc:true,historicalRetained:true},defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.4 confirmation/archive at '+width);
+  assert.deepEqual(result,{banner:true,immediateReported:true,zero:true,blockedRisk:true,planCorrect:true,singleQuantity:{wheelQty:true,defaultFive:true,zeroUnchanged:true,lockedUnchanged:true,offlineUnchanged:true,manual:true,manualRetained:true,manualReload:true,riskEditResets:true,sameRiskRetains:true,autoReset:true,autoRecalc:true,typingClear:true,typingOverride:true,resetAgain:true,stressRecalc:true,premiumRecalc:true,lottoRecalc:true,lottoOffRecalc:true,historicalRetained:true},defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true,acceptedDisabled:true,returnedEnabled:true,returnedLabel:true,returnedArchive:true,activeNoPrompt:true,protectedNoPrompt:true,conflictNoPrompt:true,staleNoPrompt:true,prompted:true,cancelSafe:true,converted:true,submitted:true},'actual V29.2.5 confirmation/archive at '+width);
  }
  // Combined calendar, direct state choices and backdrop-save use the actual app.
  for(const width of [1280,390]){
@@ -176,7 +181,7 @@ try{
    document.getElementById('dkSubmit').click();
    const d=document.getElementById('dkActualFillDialog'),actual=d.querySelector('form');
    const defaults=actual.elements.namedItem('time').value===time.slice(11)&&actual.elements.namedItem('time').readOnly&&d.textContent.includes(time.slice(0,10))&&actual.elements.namedItem('qty').value==='7';
-   actual.elements.namedItem('confirmed').checked=true;actual.querySelector('button[type=submit]').click();
+   const slideThumb=actual.querySelector('[data-swipe-thumb]');if(slideThumb)slideThumb.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));else actual.elements.namedItem('confirmed').checked=true;actual.querySelector('button[type=submit]').click();
    await new Promise(r=>setTimeout(r,150));
    const saved=H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1'));
    const records=saved.records.filter(x=>x.riskDeskEntry?.entry?.strike===7875.8);

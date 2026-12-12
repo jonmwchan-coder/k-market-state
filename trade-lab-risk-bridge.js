@@ -69,7 +69,7 @@ function linkedQuantity(base,fields,r,now=Date.now(),localPending=false){
  // Desk capacity is advisory. Never replace the USD plan, manual quantity,
  // planned stress loss, or local over-budget flag with a CAD-derived value.
  const recommended=lo,quantity=base.quantity;
- return {...base,deskRecommended:recommended,deskStatus:blocked?'locked':'confirmed',deskLimited:blocked||recommended<base.recommended||!fits(recommended+1),deskOver:quantity!==null&&quantity>0&&!fits(quantity)};
+ return {...base,deskRecommended:recommended,deskStatus:blocked?'locked':'confirmed',deskLimited:blocked||recommended<base.recommended||!fits(recommended+1),deskOver:quantity!==null&&quantity>0&&!fits(quantity),deskExceededCad:blocked||quantity===null?null:Math.max(0,Math.ceil((cost(quantity)-allowance)*100-1e-8)/100),deskLimitKind:r.perTradeCapCad<r.spendableCad?'per-trade':'daily'};
 }
 function createClient(getToken,{fetcher=root.fetch,endpoint=ENDPOINT}={}){
  return {async call(action,data={}){

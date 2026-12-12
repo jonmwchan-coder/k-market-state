@@ -31,3 +31,18 @@ assert(clone.fields.maxLossUsd==='120'&&clone.fields.tradeQuantity==='2'&&clone.
 const restored=C.restoreDraftTemplate({id:'fixture-archive',draft:{fields:clone.fields},savedAt:1},{},'fixture-restore',null,2);
 assert(restored.fields.tradeQuantity==='2'&&restored.fields.lottoPreviousStressPct==='25','restore');
 console.log(count+' Order Entry assertions passed');
+
+// Presets apply only when a user selects a setup; historical legacy 2B is unchanged.
+for(const direction of ['Long','Short']){
+ const a=C.patternSelectionChange({direction,entryBasis:'Developing PA'},'Anticipatory 2B');
+ assert(a.values.entryBasis==='Anticipatory entry'&&a.autoFields.entryBasis==='Anticipatory entry','anticipatory 2B entry basis');
+ const selected={direction,pattern:'Anticipatory 2B',...a.values,patternAutoFields:a.autoFields};
+ const b=C.patternSelectionChange(selected,'Confirmed 2B');
+ assert(b.values.entryBasis==='Qualified retest'&&b.values.thesis==='Leg reversal','confirmed 2B entry basis and existing thesis');
+ const confirmed={...selected,pattern:'Confirmed 2B',...b.values,patternAutoFields:b.autoFields};
+ assert(C.patternSelectionChange(confirmed,'').values.entryBasis==='','deselect clears untouched automatic basis');
+ assert(!Object.hasOwn(C.patternSelectionChange({...confirmed,entryBasis:'Developing PA'},'').values,'entryBasis'),'deselect preserves manually overridden basis');
+ assert(!Object.hasOwn(C.patternDirectionChange(confirmed,direction==='Long'?'Short':'Long').values,'entryBasis'),'direction change preserves 2B basis');
+ assert(!Object.hasOwn(C.patternPreset('2B',direction),'entryBasis'),'historical legacy 2B preserved');
+}
+console.log('2B setup preset assertions passed');
