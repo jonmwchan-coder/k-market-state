@@ -1,20 +1,38 @@
 # Market State — production release history
 
-## Current verified production — V29.1
+## V29.2 — RELEASED December 12, 2026 (America/Toronto)
+
+**Current verified functional release:** main `fe5b804757a2fceafefb826dace4a3d31d5d81b4` (PR #22), READY production `dpl_5HAw4xhSJPJSrNTAKEDqV3j1RH8b`. https://k-market-state.vercel.app independently resolves to that deployment and returns HTTP 200/title **Market State — V29.2**. Coordinated Desk release: **v3.55**, main `efd6d4001f89a153ca2e93ca9165c40c0a0ae656`, `dpl_GjU7noqgKLgSLbWYusQFDCYEwu2i`.
+
+Released explicit erroneous-entry return versus visibility-only journal archive, preserved source identity/notes/revisions, acknowledgement before reservation release, restore without implicit resubmit, compact linked UI and Max Loss USD outside-dismissal behavior. Existing risk formulas and unrelated trading workflows are unchanged.
+
+Rollback: Market V29.1 `985ef3dbec50e8a970809933c035c2cc046d0b0a` / `dpl_D7MP92GxmzKLeLnAb1bayGwidoEq`; Desk v3.54 `20bffb424cc2702085067fff82a0b93654ba02d3` / `dpl_FZ4y2Tvq6sKof7wHBbyZVqyfxHUM`. Team `team_pQb5TK6PkjZb7A0kIstp4xHQ`, Market project **`prj_R6RXot1LrvTZwkNeoVXOyhbxWtOY`**.
+
+### Coordinated backend, safety and QA
+
+Applied migration `risk_bridge_v355_safe_return_execution_protection`; Desk Edge `risk-bridge` ACTIVE v3, all 16 deployed files byte-identical to reviewed candidate, SQL function source hashes matching and return RPC service-role-only. Bridge restored to original enabled state after verification. Protected Desk rows/revisions unchanged; all prior Market events/candles preserved, with one additive app-open baseline event. No fake production trades or destructive migration.
+
+Independent private cloud archives passed read-back/SHA-256 verification; browser full-backup downloads completed for both Desk tabs/current Market and a verified Market checkpoint. Browser download bytes were not host-read/checksummed because their path was not exposed. Prior deployment, Edge and SQL recovery assets remain preserved. Roll back code first and reconcile later trading activity before any data restore.
+
+Final CI: Desk candidate `81c69ae`, run 48949559536; Market `435e26ba`, run 48949578688, both successful including regression/integration and desktop/mobile Chromium. Desk integration 33/33, paired 2/2, Market 15/15; Desk general 341/359 versus previous 318/336, same 18 pre-existing failures, zero new failures. Full-constraint SQL fixtures PASS with transaction rollback/no residual schema. Physical iPad/Galaxy Fold PWA testing remains unperformed. Final signed-in production browser smoke confirmed both release titles, Desk Cloud saved/dashboard, Market Cloud synced with preserved journal/candle/draft counts and retained checkpoint, read-only Settings/Order Entry navigation, and empty browser console error logs in both apps. No draft/trade fields changed and no return was tested on a real record. Post-release production assets: Market 19/19 and Desk 23/23 URLs returned HTTP 200 and matched the exact released Git blob hashes; all referenced scripts are covered by their matching service-worker precache. Both HTML and service workers require revalidation. Production runtime scans from 2026-12-12 07:59 UTC returned zero error clusters and zero error/fatal logs for both projects. These are immediate post-release observations, not a guarantee about future activity. PENDING_CHANGES.md holds detailed boundaries.
+
+These IDs identify the functional release. Later docs-only commits/deployments do not require a public version bump or imply another functional release.
+
+## Previous production receipt — V29.1
 
 Verified December 12, 2026 (America/Toronto): https://k-market-state.vercel.app returns HTTP 200 with title **Market State — V29.1**; its alias points to READY production deployment `dpl_D7MP92GxmzKLeLnAb1bayGwidoEq`, Git `985ef3dbec50e8a970809933c035c2cc046d0b0a` on `main` (merged PR #21). This supersedes the V27.9 initialization status below.
 
 V29.1 includes linked execution corrections and compact 0DTE Order Entry. Market State retains its source trade/journal identity and appends amendments; Desk owns provisional execution corrections and risk. Earlier V28.x/V29 integration and Order Entry work incorporated in this production ancestry is not still pending merely because an old checkpoint says so.
 
-**Pending, not deployed at this checkpoint:** V29.2 on `v29-2-safe-return-ui`, candidate `e82b109603838f305e19b13d119d108082d3c115`; final preview `dpl_FaPSzQ2xPBdV7YjRyPd1mkK2mfhV` is READY and returns V29.2. Coordinated partner: Desk v3.55. See PENDING_CHANGES.md for fresh backup/QA and release progress. A successful preview is not a production release.
+**Historical pre-release verification, now released above:** V29.2 on `v29-2-safe-return-ui`, candidate `e82b109603838f305e19b13d119d108082d3c115`; final preview `dpl_FaPSzQ2xPBdV7YjRyPd1mkK2mfhV` is READY and returns V29.2. Coordinated partner: Desk v3.55. Its pre-release state is superseded by the V29.2 production receipt above.
 
-Vercel target: team `team_pQb5TK6PkjZb7A0kIstp4xHQ`, project `prj_R6RXot1LrvTZwkNeoVXOyhbxWtOY` (including `bx`). Previous production remains the rollback pin until completion is recorded.
+Vercel target: team `team_pQb5TK6PkjZb7A0kIstp4xHQ`, project `prj_R6RXot1LrvTZwkNeoVXOyhbxWtOY` (including `bx`). This previous production remains the retained rollback pin.
 
 ## Historical production audit and earlier candidate notes
 
 Baseline audit: 2026-12-11 (America/Toronto). Canonical repo: jonmwchan-coder/k-market-state. Production branch: main. Production URL: https://k-market-state.vercel.app.
 
-## Current production (verified)
+## Historical V27.9 production (verified at the initialization audit)
 - Version: **V27.9** (index.html title; manifest and service-worker generation 27-9).
 - Commit: a13162aa927738e5a5025eb2c96639ed0f05b1b9.
 - Vercel team: bboypkj-2917s-projects; project: k-market-state (prj_R6RXot1LrvTZwkNeoVXOyhbxWtOY).
