@@ -72,14 +72,14 @@ function create(hooks){
  }
  // A return is an explicit, online, single-attempt action. Never queue a stale
  // financial mutation for later. Archive the journal only after acknowledgement.
- async function returnEntry(record,expected){
-  if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)||!owner()||sending.has(key(record))||returning.has(key(record)))throw Error('Trade is not ready for return');
+ async function returnEntry(record,expected,{fromArchive=false}={}){
+  if(!hooks.enabled()||!isLinkedRecord(record)||archived(record)!==fromArchive||!owner()||sending.has(key(record))||returning.has(key(record)))throw Error('Trade is not ready for return');
   const source=B.resolveLinkedSource([record]),k=key(record),savedOwner=owner();
   if(expected?.status!=='accepted'||expected.returnEligible!==true||!Number.isSafeInteger(expected.ledgerRevision)||(expected.entryRevisionId??null)!==source.revisionId)throw Error('Refresh the current provisional receipt before undo');
   returning.add(k);invalidate();
   try{
    await root.DKTradeLabCloud.syncRiskDeskRecord(record.id);
-   if(savedOwner!==owner()||archived(record))throw Error('Cloud account or archive state changed');
+   if(savedOwner!==owner()||archived(record)!==fromArchive)throw Error('Cloud account or archive state changed');
    const result=await client.call('return',{accountKey:source.entry.accountKey,entry:source.entry,revisionId:source.revisionId,positionId:expected.positionId,ledgerRevision:expected.ledgerRevision,confirmedErroneous:true});
    if(savedOwner!==owner()||result.receipt?.status!=='returned'||result.receipt.positionId!==expected.positionId||(result.receipt.entryRevisionId??null)!==source.revisionId)throw Error('Return not acknowledged; check the current receipt');
    receipts.set(k,result.receipt);return result.receipt;

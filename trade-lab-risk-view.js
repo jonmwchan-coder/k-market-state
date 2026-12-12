@@ -84,8 +84,16 @@ function mount(h){
  }
  function attachArchivedRecovery(box,r){
   if(!h.enabled()||!r.riskDeskEntry)return;
-  const note=make('small',''),button=make('button','Review incomplete Desk undo');button.type='button';button.dataset.legacyArchived=r.id;
-  button.onclick=async()=>{button.disabled=true;try{const v=await c.readReceipt(r);if(v.status==='returned'){note.textContent='Desk return already confirmed.';return;}if(!v.legacyReturnId){note.textContent=v.status==='review'?'Ledger review required; no risk released.':'No incomplete undo found.';return;}const out=await recoverLegacy(r,v);if(out){note.textContent='Desk return confirmed · journal stays archived';h.onReceipt?.(r,{status:'returned',receipt:out});}}catch(e){note.textContent=e.message;}finally{button.disabled=false;}};
+  const note=make('small',''),button=make('button','Review / undo Desk submission');button.type='button';button.dataset.legacyArchived=r.id;
+  button.onclick=async()=>{button.disabled=true;try{
+   const v=await c.readReceipt(r);if(v.status==='returned'){note.textContent='Desk return already confirmed.';return;}
+   let out;if(v.legacyReturnId)out=await recoverLegacy(r,v);
+   else if(v.status==='accepted'&&v.returnEligible===true){
+    if(root.confirm('Undo this archived test or erroneous provisional entry in Swing Desk? Confirm only if no actual fill occurred. Original history is retained.'))out=await c.returnEntry(r,v,{fromArchive:true});
+   }else{note.textContent=v.status==='accepted'?'Desk entry remains active. Resolve outstanding receipt/import review first, or reconcile actual executions.':'Ledger review required; no risk released.';return;}
+   if(out){note.textContent='Desk return confirmed · journal stays archived';h.onReceipt?.(r,{status:'returned',receipt:out});}
+  }catch(e){note.textContent=e.message;}finally{button.disabled=false;}};
+
   box.append(button,note);
  }
  function attachRecord(box,actions,r){
@@ -120,13 +128,13 @@ function mount(h){
   if(c.inFlight(record)||h.archived?.(record.id))return true;
   if(document.getElementById('dkRiskArchiveDialog'))return true;
   const d=make('dialog');d.id='dkRiskArchiveDialog';d.style.cssText='width:min(420px,calc(100% - 24px));box-sizing:border-box;background:#191421;color:#e9e2f2;border:1px solid #665082;border-radius:14px;padding:14px';
-  const title=make('h3','Archive linked trade?'),note=make('p','Archive journal only preserves every Desk execution and reservation. Undo is only for an erroneous provisional entry, never an actual fill.'),status=make('small','Checking current Risk Desk receipt…'),actions=make('div'),local=make('button','Archive journal only'),undo=make('button','Archive & undo submission'),cancel=make('button','Cancel');
+  const title=make('h3','Archive linked trade?'),note=make('p','Archive journal only preserves every Desk execution and reservation. Undo is only for an erroneous provisional entry, never an actual fill.'),status=make('small','Checking current Risk Desk receipt…'),actions=make('div'),local=make('button','Archive journal only · keep Desk risk'),undo=make('button','Archive & undo Desk submission'),cancel=make('button','Cancel');
   actions.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:12px';for(const b of [local,undo,cancel]){b.type='button';actions.append(b);}undo.disabled=true;d.append(title,note,status,actions);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
   let busy=false,expected=null;d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   cancel.onclick=()=>{if(!busy)d.close();};
   local.onclick=()=>{if(!busy&&!c.inFlight(record)&&h.archive?.(record.id))d.close();};
   undo.onclick=async()=>{if(busy||!expected)return;busy=true;local.disabled=undo.disabled=cancel.disabled=true;status.textContent='Waiting for Risk Desk acknowledgement…';try{await c.returnEntry(record,expected);if(!h.archive?.(record.id))throw Error('Return acknowledged; journal archive not saved. Archive journal only to finish.');d.close();}catch(e){status.textContent=e.message||String(e);local.disabled=cancel.disabled=false;expected=null;}finally{busy=false;}};
-  d.showModal();try{const v=await c.readReceipt(record);if(!d.open)return;expected=v.status==='accepted'&&v.returnEligible===true&&Number.isSafeInteger(v.ledgerRevision)?v:null;undo.disabled=!expected;status.textContent=expected?'Confirm only if this was never an actual execution.':'Financial record preserved. Return unavailable: '+v.status;}catch(e){if(d.open)status.textContent='Risk Desk unavailable — archive journal only or cancel. No risk released.';}
+  d.showModal();try{const v=await c.readReceipt(record);if(!d.open)return;expected=v.status==='accepted'&&v.returnEligible===true&&Number.isSafeInteger(v.ledgerRevision)?v:null;undo.disabled=!expected;undo.classList.toggle('dk-primary',!!expected);status.textContent=expected?'For test or erroneous entries: Archive & undo Desk submission removes it from active Desk trades, preserving history. For an actual execution: archive journal only.':'Desk execution and risk preserved. Return unavailable: '+v.status;}catch(e){if(d.open)status.textContent='Risk Desk unavailable — archive journal only or cancel. No risk released.';}
   return true;
  }
  return Object.assign(c,{render,linkControl,confirm,attachRecord,attachArchivedRecovery,archiveRecord});

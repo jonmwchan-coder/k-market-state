@@ -75,6 +75,19 @@ try{
   })()`);
   assert.deepEqual(result,{banner:true,zero:true,defaults:true,blocked:true,confirmed:true,eligible:true,archiveOnly:true,protectedFill:true,acknowledged:true},'actual V29.2.1 confirmation/archive at '+width);
  }
+ // Combined calendar, direct state choices and backdrop-save use the actual app.
+ for(const width of [1280,390]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
+  const result=await evaluate(`(()=>{const button=document.querySelector('[data-dk-tab="journal"]');button.click();document.getElementById('dkEntryClock').click();const d=document.getElementById('dkPastTimeDialog');const choice=d.querySelector('[data-state-field="htf"][data-state-value="Bullish"]');choice.click();const selected=choice.getAttribute('aria-pressed')==='true';const noFilter=!d.querySelector('[data-state-field="noTrade"]');const r=d.getBoundingClientRect();return {open:d.open,selected,noFilter,width:r.width<=innerWidth};})()`);
+  assert.deepEqual(result,{open:true,selected:true,noFilter:true,width:true});
+  await evaluate(`(()=>{const d=document.getElementById('dkPastTimeDialog');d.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:-1,clientY:-1}));d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:-1,clientY:-1}));})()`);
+  await until('!document.getElementById("dkPastTimeDialog").open');
+  assert.equal(await evaluate('document.getElementById("dkCaptureContext").hidden && document.getElementById("dkRetroCancelTime").hidden && document.getElementById("dkCaptureTitle").hidden'),true);
+  await evaluate('document.getElementById("dkEntryClock").click()');
+  assert.equal(await evaluate('document.querySelector(\'[data-state-field="htf"][data-state-value="Bullish"]\').getAttribute("aria-pressed")==="true"'),true);
+  await evaluate('document.getElementById("dkPastClearEntry").click()');
+  await until('!document.getElementById("dkPastTimeDialog").open');
+ }
  assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
 }finally{ws?.close();chrome.kill();server.kill();await wait(300);await rm(profile,{recursive:true,force:true});}

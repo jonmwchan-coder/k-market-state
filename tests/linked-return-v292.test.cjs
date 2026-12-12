@@ -100,3 +100,10 @@ test('legacy recovery is explicit and scoped to a current receipt',async()=>{
  await assert.rejects(()=>ui.confirmLegacyReturn(f.r,{...expected,legacyReturnId:null}));
  const result=await ui.confirmLegacyReturn(f.r,expected);assert.equal(result.status,'returned');
 });
+
+test('an archived test can be explicitly returned without restoring journal or auto submitting',async()=>{
+ const f=fixture();f.archive(true);const expected=await f.ui.readReceipt(f.r);
+ await assert.rejects(()=>f.ui.returnEntry(f.r,expected));
+ const out=await f.ui.returnEntry(f.r,expected,{fromArchive:true});
+ assert.equal(out.status,'returned');await f.ui.scan();assert.equal(f.calls.filter(c=>c.action==='return').length,1);assert.equal(f.calls.filter(c=>['submit','resubmit','correct'].includes(c.action)).length,0);
+});

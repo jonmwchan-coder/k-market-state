@@ -1,5 +1,8 @@
 # Market State — architecture and data-safety map
 
+## V29.2.1 combined retrospective entry and archived undo
+Past-entry date/time, five retrospective Market State selectors, optional exit, and clear time live in one popup. Default from current live state, persist on Done/backdrop/Escape; never alter live state or timer. Preserve historical provenance; no No Trade selector. Keep existing actual execution/receipt protection; archived journal may explicitly undo an eligible test/erroneous provisional Desk entry without restoring journal, never automatically release real risk. Archived G may require legacy confirmation first. Release authorized Dec 12, 2026; verify paired CI and SQL before production.
+
 ## Current architecture overlay — December 12, 2026
 
 Verified live **V29.2** is main `fe5b804757a2fceafefb826dace4a3d31d5d81b4`, READY production `dpl_5HAw4xhSJPJSrNTAKEDqV3j1RH8b` (PR #22); coordinated Desk **v3.55** is live at `efd6d4001f89a153ca2e93ca9165c40c0a0ae656` / `dpl_GjU7noqgKLgSLbWYusQFDCYEwu2i`. Both live aliases/HTTP titles verified. The older V27.9 map below is retained for historical context; this overlay controls current release, integration and deployment facts. Production target is `prj_R6RXot1LrvTZwkNeoVXOyhbxWtOY` on team `team_pQb5TK6PkjZb7A0kIstp4xHQ`. Full release/QA/rollback receipts are in PENDING_CHANGES.md. These are functional-release pins; subsequent docs-only deployments can change the current SHA without changing runtime code/version.
