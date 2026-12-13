@@ -2,7 +2,7 @@
 
 ## Pending V30.6 — Journal columns and Studio header
 
-`trade-lab-daily.js` provides shared column definitions, reconciliation display and visibility controls; `trade-lab.js` renders Daily and history tables using the existing journal row model. New local-only preference keys `dk-journal-visible-columns-v1:daily` and `dk-journal-visible-columns-v1:history` contain validated hidden-column names. No trading storage migrations or backend changes. Existing V30.5 `realized()` remains authoritative.
+`trade-lab-daily.js` provides shared column definitions, reconciliation display and visibility controls; `trade-lab.js` renders Daily and history tables using the existing journal row model. New local-only preference keys `dk-journal-visible-columns-v1:daily` and `dk-journal-visible-columns-v1:history` contain validated hidden-column names. No trading storage migrations or backend changes. Existing V30.5 `realized()` remains authoritative. `executedRows()` filters only Daily and All Trades presentation rows to live status (including raw broker rows); canonical journal history, Replay, storage, exports and performance still use the original unfiltered records.
 
 `DKDailyReview.mount()` builds a common Studio header and moves the original navigation, native date input, ET date status and undo/redo buttons into it without recreating their handlers. `daily-review.css` uses container-width breakpoints for the title/tab row and date toolbar; the toolbar and reflection columns are hidden outside Daily, while the shared title and navigation remain visible. No date, note, revision or storage logic changes.
 

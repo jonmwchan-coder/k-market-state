@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V30.6 — Journal columns, executed-trade ledger and Studio header — December 13, 2026
+
+Authorized release scope: shared Daily Review Studio title/subtitle and equal navigation tabs, compact ET date toolbar with previous/next, Today and undo/redo; dedicated reconciliation symbols, adjacent net P&L and realized RR, persistent independent column preferences in Daily and All Trades. Show executed records and imported broker executions only in those two views. Preserve missed, unfilled and cancelled records and notes in Replay, order-entry history, exports and storage. Performance calculations, RR formula, brokerage, Desk, authentication and data remain unchanged. Versioned PWA assets synchronized. Production verification to be recorded after the combined candidate passes CI and the deployment is confirmed.
+
 ## V30.5 — Daily Review Studio and purple branding — December 13, 2026
 
 The Daily journal shows three independent, resizable reflection fields and signed realized RR, using uniquely linked closed broker net P&L divided by advance planned futures stop risk or actual options entry premium exposure at the saved stressed stop percentage. Missing or unverified inputs display an em dash. Earlier notes, revisions, dictation, dates and existing All Trades/Performance calculations are preserved. Purple mountain icons and matching splash video; versioned PWA assets. No database, authentication, Desk, brokerage or production record changes. The separate All Trades ledger redesign remains a concept.

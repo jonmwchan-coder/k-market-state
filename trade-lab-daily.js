@@ -80,6 +80,8 @@ const statusKinds={
  cancelled:{symbol:'×',label:'Cancelled',tone:'neutral'},
  unknown:{symbol:'–',label:'Unknown status',tone:'neutral'}
 };
+// Filter journal presentation only; Replay, exports and storage keep all records.
+function executedRows(rows){return rows.filter(row=>row.r.status==='live');}
 function reconciliation(r,e){
  if(r.status!=='live')return statusKinds[r.status]||statusKinds.unknown;
  if(r.rawBroker)return statusKinds[e?.status==='suggested'?'possible':e?.status==='ambiguous'?'ambiguous':e?.status==='conflict'?'conflict':'broker'];
@@ -118,7 +120,7 @@ function mountColumns({header,view,hosts,el}){
  }
  const reset=el('button','Show all columns','dk-columns-reset');reset.type='button';reset.onclick=()=>{hidden=[];for(const input of inputs.values())input.checked=true;save();};
  const legend=el('div',undefined,'dk-columns-legend');legend.append(el('strong','Reconciliation'));
- for(const info of Object.values(statusKinds).filter(i=>i!==statusKinds.unknown)){const line=el('div'),mark=el('span',info.symbol,'dk-reconcile-mark dk-reconcile-'+info.tone);line.append(mark,el('span',info.label));legend.append(line);}
+ for(const info of ['reconciled','manual','possible','ambiguous','conflict','broker'].map(k=>statusKinds[k])){const line=el('div'),mark=el('span',info.symbol,'dk-reconcile-mark dk-reconcile-'+info.tone);line.append(mark,el('span',info.label));legend.append(line);}
  const openLine=el('div');openLine.append(el('span','◷','dk-reconcile-mark dk-reconcile-neutral'),el('span','Open / exit missing'));legend.append(openLine);
  panel.append(reset,legend);root.append(button,panel);header.append(root);
  function close(focus=false){if(panel.hidden)return;panel.hidden=true;button.setAttribute('aria-expanded','false');if(focus)button.focus();}
@@ -226,6 +228,6 @@ function mount({panel,editor,subnav,dateRow,trades,el}){
   }
  };
 }
-const api={template,encode,decode,realized,reconciliation,statusMark,columns,hiddenColumns,mountColumns,columnHeader,mount};
+const api={template,encode,decode,realized,executedRows,reconciliation,statusMark,columns,hiddenColumns,mountColumns,columnHeader,mount};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKDailyReview=api;
 })(typeof window==='undefined'?globalThis:window);

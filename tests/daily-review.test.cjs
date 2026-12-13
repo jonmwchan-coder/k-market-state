@@ -79,3 +79,13 @@ test('Column choices are independent, validated and keep trade identity and RR n
  assert.deepEqual(D.hiddenColumns('daily',['Market state','RR']),['RR']);
  assert.deepEqual(D.hiddenColumns('history',['Market state','RR']),['Market state','RR']);
 });
+
+test('Journal execution view excludes opportunities without removing or mutating the source records',()=>{
+ const records=['live','missed','unfilled','cancelled','live'].map((status,i)=>({r:{id:String(i),status,notes:[{text:'original '+i}],...(i===4?{rawBroker:true}:{})}}));
+ const original=structuredClone(records);
+ const visible=D.executedRows(records);
+ assert.deepEqual(visible.map(x=>x.r.id),['0','4']);
+ assert.equal(visible[1],records[4]);
+ assert.deepEqual(D.executedRows(records.slice(1,4)),[]);
+ assert.deepEqual(records,original);
+});
