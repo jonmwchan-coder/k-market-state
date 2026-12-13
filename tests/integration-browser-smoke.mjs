@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V30.5")'),true);
+ assert.equal(await evaluate('document.title.includes("V30.6")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
 
@@ -477,6 +477,26 @@ try{
  await evaluate("document.querySelector('[data-journal-view=history]').click()");
  await toggleColumn('history','Account');
  await evaluate("document.querySelector('[data-journal-view=daily]').click()");
+ // Verify the gear can be opened by an actual narrow-screen touch, with the
+ // menu bounded by the visual viewport and the table contained by its card.
+ await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,mobile:true,deviceScaleFactor:1});
+ for(const [view,host] of [['daily','dkJournalTradeRows'],['history','dkJournalHistoryRows']]){
+  await evaluate(`document.querySelector('[data-journal-view=${view}]').click()`);
+  await evaluate(`document.querySelector('[aria-controls="dkJournalColumns-${view}"]').scrollIntoView({block:'center',behavior:'instant'})`);
+  await wait(180);
+  const point=await evaluate(`(()=>{const r=document.querySelector('[aria-controls="dkJournalColumns-${view}"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await until(`!document.getElementById('dkJournalColumns-${view}').hidden`);
+  const fits=await evaluate(`(()=>{const p=document.getElementById('dkJournalColumns-${view}'),r=p.getBoundingClientRect(),w=document.getElementById('${host}').querySelector('.dk-journal-table-scroll').getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1&&w.width<=innerWidth+1})()`);
+  assert.equal(fits,true,'Narrow journal column menu and table fit '+view);
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+ }
+ await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,mobile:false,deviceScaleFactor:1});
+ await evaluate("document.querySelector('[data-journal-view=daily]').click()");
+ await wait(150);
  const openArchive=async id=>{
   const opened=await evaluate(`(()=>{for(const b of document.querySelectorAll('#dkJournalTradeRows button')){if(b.textContent.trim()!=='Notes'&& !b.textContent.includes('Notes'))continue;b.click();const d=document.getElementById('dkJournalTradeDialog');if(d.querySelector('[data-journal-archive="'+${JSON.stringify(id)}+'"]'))return true;d.close();}return false;})()`);
   assert.equal(opened,true,'previous-day journal trade available: '+id);
