@@ -141,7 +141,7 @@ const journalDateRow=$('dkJournalDay').closest('.dk-form');
 journalDateRow.classList.add('dk-journal-date-row');
 const journalPrev=el('button','‹'),journalNext=el('button','›');
 for(const [b,label] of [[journalPrev,'Previous journal day'],[journalNext,'Next journal day']]){b.type='button';b.setAttribute('aria-label',label);b.title=label;}
-journalDateRow.prepend(journalPrev);journalDateRow.append(journalNext);
+journalDateRow.prepend(journalPrev);$('dkJournalToday').before(journalNext);
 function moveJournalDay(delta){const d=$('dkJournalDay').value;if(!/^\d{4}-\d\d-\d\d$/.test(d))return;switchJournalDay(new Date(Date.parse(d+'T12:00:00Z')+delta*86400000).toISOString().slice(0,10));}
 journalPrev.onclick=()=>moveJournalDay(-1);journalNext.onclick=()=>moveJournalDay(1);
 const journalTrades=el('section',undefined,'dk-card');journalTrades.innerHTML='<h2>Trades for this day</h2><p id="dkJournalTradeSummary" class="dk-muted" role="status"></p><div id="dkJournalTradeRows" class="dk-journal-trade-rows"></div><details id="dkJournalOtherRecords" hidden><summary>Missed, unfilled and cancelled records</summary><div id="dkJournalOtherRows" class="dk-journal-trade-rows"></div></details><p class="dk-muted">Saved records and imported executions only. Unmatched entries may refer to the same trade; missing records are not evidence of no trades.</p>';
@@ -154,6 +154,7 @@ layout.textContent+='#dkDailyImports>summary{cursor:pointer;font-weight:750;over
 layout.textContent+='#dkDailyImports h2{margin:12px 0 7px}#dkDailyImports>h2:first-child{margin-top:0}#dkDailyImports .dk-record{display:grid;gap:4px}#dkDailyImports .dk-data-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#dkDailyImports .dk-data-title{flex:1;min-width:120px}#dkDailyImports .dk-data-status{font-size:12px;font-weight:700}#dkDailyImports .dk-batch-drop{display:flex;flex-direction:column;align-items:center;gap:8px;border:1px dashed #786394;border-radius:12px;background:#21192e;padding:18px 10px;text-align:center;margin-top:14px}#dkDailyImports .dk-batch-drop[data-drag=true]{border-color:#c4b5fd;background:#352348}#dkDailyImports .dk-batch-options{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}#dkDailyImports .dk-batch-options input[type=text],#dkDailyImports .dk-batch-options select{width:100%;min-width:0}#dkDailyImports .dk-batch-options label{white-space:normal}#dkDailyImports #dkDailyBrokerDetails>section{margin:10px 0 0;padding:8px}';
 let dailyCandleLoaded=false,dailyCandleError='';
 const journalSubnav=el('nav',undefined,'dk-journal-subnav');journalSubnav.setAttribute('aria-label','Journal sections');panels.dailyJournal.prepend(journalSubnav);
+const studio=window.DKDailyReview.mount({panel:panels.dailyJournal,editor:dailyEditor,subnav:journalSubnav,dateRow:journalDateRow,trades:journalTrades,el});
 let journalView='daily',journalLimit=100;
 const journalFilters=el('section',undefined,'dk-card dk-journal-filters');
 journalFilters.innerHTML='<div class="dk-journal-filter-grid"><label>Period<select id="dkJournalRange"><option value="all">All dates</option><option value="today">Today</option><option value="week">This week</option><option value="30">Last 30 days</option><option value="custom">Custom</option></select></label><label id="dkJournalFromLabel" hidden>From<input id="dkJournalFrom" type="date"></label><label id="dkJournalToLabel" hidden>To<input id="dkJournalTo" type="date"></label><label>Account<select id="dkJournalAccount"></select></label><label>Instrument<select id="dkJournalInstrument"></select></label><label>Thesis<select id="dkJournalThesis"></select></label><label>Regime<select id="dkJournalRegime"></select></label><label>Currency<select id="dkJournalCurrency"></select></label><label id="dkJournalStatusLabel">Status<select id="dkJournalStatus"></select></label><label id="dkJournalEligibleLabel">Execution<select id="dkJournalEligible"><option value="">All records</option><option value="closed">Verified closed</option></select></label><label id="dkJournalSearchLabel">Search<input id="dkJournalSearch" type="search" placeholder="Symbol, trade, notes"></label></div><p id="dkJournalFilterStatus" class="dk-muted" role="status"></p>';
@@ -1270,7 +1271,7 @@ function archiveJournalRecord(r,{fromJournal=false,brokerVerified=false}={}){
 }
 let noteDay=$('dkJournalDay').value,noteParents=[],noteDirty=false,notePendingId=null,lastObservedToday=C.etDate();
 const dailyNoteBuffer=C.createTextSaveBuffer(commitDailyNote);
-const DAILY_NOTE_TEMPLATE="What i did Right\n\n-\n\n\n\n\n\nWhat i Learned\n\n-\n\n\n\n\n\nWhat to Improve\n\n-";
+const DAILY_NOTE_TEMPLATE=window.DKDailyReview.template;
  // An unedited template is a virtual starting point, never a stored revision.
  // Existing saved text, including an intentionally empty note, takes precedence.
  function dailyNoteText(rev){return rev?rev.text:DAILY_NOTE_TEMPLATE;}
@@ -1297,7 +1298,7 @@ function updateNoteControls(){
 function readPending(key){try{return JSON.parse(localStorage.getItem(key)||'null');}catch(e){return null;}}
 function writePending(){
  if(!notePendingId)notePendingId=uid();
- try{localStorage.setItem(NOTE_PENDING,JSON.stringify({id:notePendingId,day:noteDay,text:$('dkDailyNote').value,parents:[...noteParents],recordedAt:Date.now()}));return true;}
+ try{localStorage.setItem(NOTE_PENDING,JSON.stringify({id:notePendingId,day:noteDay,text:studio.text,parents:[...noteParents],recordedAt:Date.now()}));return true;}
  catch(e){return false;}
 }
 function clearPending(){
@@ -1307,7 +1308,7 @@ function clearPending(){
 function appendDailyRevision(text,parents,history,action='edit',id=uid()){
  const r={id,day:noteDay,text,parents:[...new Set(parents.filter(Boolean))],recordedAt:Date.now(),action,history:{undo:history.undo.slice(-150),redo:history.redo.slice(-150)}};
  if(!persist({...store,dailyNotes:[...(store.dailyNotes||[]),r]})){tell('dkNoteStatus','Not saved — storage unavailable. Draft retained if possible.');return false;}
- noteDirty=false;clearPending();noteParents=[r.id];if($('dkDailyNote').value!==text)$('dkDailyNote').value=text;
+ noteDirty=false;clearPending();noteParents=[r.id];studio.load(text);
  tell('dkNoteStatus','Saved · '+noteDay+' '+C.etInput(r.recordedAt).slice(11,19)+' ET');
  updateNoteControls();renderNoteConflict();renderNoteHistory();return true;
 }
@@ -1315,7 +1316,7 @@ function saveDailyNote(){return dailyNoteBuffer.flush();}
 function commitDailyNote(){
  if(restoreInProgress)return false;
  if(!noteDirty)return true;
- const text=$('dkDailyNote').value,base=displayedVersion();
+ const text=studio.text,base=displayedVersion();
  if(text===dailyNoteText(base)&&noteParents.length<2){noteDirty=false;clearPending();tell('dkNoteStatus',base?'Saved · '+noteDay+' '+C.etInput(base.recordedAt).slice(11,19)+' ET':'No journal saved for '+noteDay);updateNoteControls();return true;}
  // Persist a recoverable pending copy only at the actual checkpoint, not per character.
  writePending();
@@ -1356,7 +1357,7 @@ function renderNoteHistory(){
 }
 function loadDailyNote(force=false){
  if(noteDirty&&!force)return;
- const h=C.noteVersion(store.dailyNotes||[],noteDay),text=dailyNoteText(h);if($('dkDailyNote').value!==text)$('dkDailyNote').value=text;noteParents=h?[h.id]:[];noteDirty=false;notePendingId=null;
+ const h=C.noteVersion(store.dailyNotes||[],noteDay),text=dailyNoteText(h);studio.load(text,force);noteParents=h?[h.id]:[];noteDirty=false;notePendingId=null;
  tell('dkNoteStatus',h?'Saved · '+noteDay+' '+C.etInput(h.recordedAt).slice(11,19)+' ET':'No journal saved for '+noteDay);
  updateNoteControls();renderNoteConflict();renderNoteHistory();
 }
@@ -1386,15 +1387,17 @@ function recoverOwnPending(){
 $('dkNoteUndo').onclick=()=>undoDailyNote(false);$('dkNoteRedo').onclick=()=>undoDailyNote(true);
 $('dkNoteHistory').addEventListener('toggle',renderNoteHistory);
 $('dkJournalToday').onclick=()=>{if(switchJournalDay(C.etDate()))lastObservedToday=C.etDate();};
-$('dkDailyNote').addEventListener('beforeinput',e=>{if(!checkJournalDate()){e.preventDefault();return;}if(e.inputType==='historyUndo'||e.inputType==='historyRedo'){e.preventDefault();undoDailyNote(e.inputType==='historyRedo');}});
-$('dkDailyNote').addEventListener('input',()=>{if(!noteDirty){noteDirty=true;tell('dkNoteStatus','Editing · saves every 5 seconds or on leaving the field');updateNoteControls();}dailyNoteBuffer.mark();});
-$('dkDailyNote').addEventListener('focus',checkJournalDate);$('dkDailyNote').addEventListener('blur',saveDailyNote);
+for(const field of studio.inputs){
+field.addEventListener('beforeinput',e=>{if(!checkJournalDate()){e.preventDefault();return;}if(e.inputType==='historyUndo'||e.inputType==='historyRedo'){e.preventDefault();undoDailyNote(e.inputType==='historyRedo');}});
+field.addEventListener('input',()=>{if(!noteDirty){noteDirty=true;tell('dkNoteStatus','Editing · saves every 5 seconds or on leaving the field');updateNoteControls();}dailyNoteBuffer.mark();});
+field.addEventListener('focus',checkJournalDate);field.addEventListener('blur',saveDailyNote);
+}
 $('dkJournalDay').onchange=()=>{if(switchJournalDay($('dkJournalDay').value))lastObservedToday=C.etDate();};
 setInterval(checkJournalDate,10000);window.addEventListener('focus',checkJournalDate);window.addEventListener('pageshow',checkJournalDate);window.addEventListener('pagehide',saveDailyNote);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveDailyNote();else checkJournalDate();});
 window.addEventListener('storage',e=>{if(!historyStorage.matchesKey(e.key)||!e.newValue)return;try{
  const disk=historyStorage.read();if(!disk)return;if(window.DKTradeLabCloud?.mergeLocal)store=window.DKTradeLabCloud.mergeLocal(store,disk);
  else {const map=new Map((store.dailyNotes||[]).map(x=>[x.id,x]));for(const r of disk.dailyNotes||[])if(!map.has(r.id))map.set(r.id,r);store={...store,dailyNotes:[...map.values()]};}
- if(!noteDirty&&document.activeElement!==$('dkDailyNote'))loadDailyNote();else{renderNoteConflict();renderNoteHistory();}
+ if(!noteDirty&&!studio.editing)loadDailyNote();else{renderNoteConflict();renderNoteHistory();}
  refreshRecords();refreshLevels();refreshBroker();renderCaptureArchive();renderSyncConflicts();
 }catch(err){console.warn('Local merge incomplete; stored versions retained',err);}});
 
@@ -1525,15 +1528,17 @@ function openJournalTrade(r,e){
  const x=journalRowInfo({r,e}),name=x.name,status=x.status,t=R.thesis(r),f=t.originalFields||{},head=el('div',undefined,'dk-head'),close=el('button','✕');close.type='button';close.setAttribute('aria-label','Close trade details');close.onclick=()=>journalDialog.close();
  head.append(el('h3','Trade '+name.label+' · '+x.side+' · '+x.contract),close);
  journalDialog.replaceChildren(head,el('p',[x.day+' ET',name.account,status.label].filter(Boolean).join(' · '),'dk-muted'));
- const execution=el('section',undefined,'dk-journal-note-block');execution.append(el('h4','Execution details'));
+ const execution=el('section',undefined,'dk-journal-note-block'),realized=window.DKDailyReview.realized(x);execution.append(el('h4','Execution details'));
  function facts(root,items){const grid=el('div',undefined,'dk-journal-popup-grid');for(const [label,value,cls,tip] of items){const cell=el('div');cell.append(el('small',label,'dk-muted'),el('strong',value==null||value===''?'—':String(value),cls||stateFieldTone(label,value)));if(tip)cell.title=tip;grid.append(cell);}root.append(grid);}
  facts(execution,[
   ['Side',x.side,tone(name.direction),x.sideDetail],['Underlying direction',name.direction],['Quantity',x.qty],
+  ['Realized R',realized?.text||'—'],
   ['Net P&L',journalMoney(x.net,x.currency,true),x.net>0?'dk-good':x.net<0?'dk-bad':''],
   ['Entry price',journalPrice(x.entryPx)],['Exit price',journalPrice(x.exitPx)],['Account',x.account],
   ...(x.option?[['Option type',x.option.right==='P'?'Put':'Call'],['Strike',x.option.strike],['Expiry',x.option.expiry]]:[])
  ]);
  execution.append(el('p',x.sourceVerified?(x.closed?'Closed broker execution; net P&L as imported.':x.open?'Open or missing final exit; † last recorded exit is not confirmed closed.':'Broker execution linked, but closed net P&L is unavailable.'):'* Entry/exit times and prices may be reported or manual, not verified broker fills. Missing fields remain unknown.','dk-muted'));
+ if(realized)execution.append(el('p','1R = $'+realized.risk.toFixed(2)+' USD · '+realized.basis,'dk-muted'));
  if(x.sideDetail)execution.append(el('p',x.sideDetail,'dk-muted'));
  journalDialog.append(execution);
  if(r.rawBroker){
@@ -1723,18 +1728,49 @@ function renderJournalPerformance(filtered){
   table.append(head,body);wrap.append(table);section.append(wrap,el('p','Win rate includes breakeven in the denominator. Ratios are shown only when their denominator exists. Small samples are descriptive, not proof of an edge. Topstep is treated as USD; IBKR uses its reported currency.','dk-muted'));const daily=el('details');daily.append(el('summary','Daily realized P&L'));journalDailyBars(daily,rows,currency);section.append(daily);journalAccountSummary(section,rows,currency);root.append(section);
  }
 }
+function studioRows(host,rows){
+ host.replaceChildren();
+ if(!rows.length){host.append(el('p','No saved trades for this date.','dk-day-empty'));return;}
+ for(const x of rows){
+  const {r,e,name,thesis,status}=x,rr=window.DKDailyReview.realized(x);
+  const tile=el('article',undefined,'dk-day-trade');
+  const notes=el('button',undefined,'dk-day-open'),replay=el('button',undefined,'dk-day-replay');
+  notes.type=replay.type='button';
+  notes.setAttribute('aria-label','Open trade '+name.label+' notes');
+  notes.onclick=()=>openJournalTrade(r,e);
+  const summary=el('span',undefined,'dk-day-description');
+  const side=x.side.replace(/^(CALL|PUT|LONG|SHORT)(\*?)$/,(_,v,suffix)=>v[0]+v.slice(1).toLowerCase()+suffix);
+  const sideTone=x.side.startsWith('PUT')||x.side==='SHORT'?'negative':x.side.startsWith('CALL')||x.side==='LONG'?'positive':'';
+  const top=el('span',undefined,'dk-day-line'),bottom=el('span',undefined,'dk-day-line');
+  const time=el('strong',journalClock(x.inAt)+(x.sourceVerified?'':'*'));
+  time.title=x.sourceVerified?'Eastern time':'Decision or reported time, unverified';
+  top.append(time,el('b',x.contract+' · '+name.label),el('small',status.label+(x.open?' · open':'')));
+  const direction=el('b',side,'dk-side '+sideTone);direction.title=x.sideDetail;
+  bottom.append(direction);
+  if(thesis.display!=='—')bottom.append(el('span',thesis.display,'dk-day-thesis'));
+  bottom.append(el('small',x.account));
+  summary.append(top,bottom);
+  const result=el('strong',rr?.text||'—','dk-day-rr '+(rr?.value>0?'positive':rr?.value<0?'negative':''));
+  result.title=rr?'Broker net P&L ÷ risk · '+rr.basis:'A closed, linked execution and recorded stop risk are required';
+  notes.append(summary,result,el('span','Notes','dk-day-notes'));
+  replay.textContent='▷';replay.title='Open in Replay';replay.setAttribute('aria-label','Replay trade '+name.label+' at entry');
+  replay.onclick=()=>show('replay',{day:replayDateOf(r),id:r.id});
+  tile.append(notes,replay);host.append(tile);
+ }
+}
 function renderJournalTrades(){
  if(panels.dailyJournal.hidden)return;
  panels.dailyJournal.dataset.view=journalView;
  for(const b of journalSubnav.children)b.setAttribute('aria-selected',String(b.dataset.journalView===journalView));
- dailyEditor.hidden=journalTrades.hidden=dailyImportBox.hidden=journalExportBox.hidden=journalView!=='daily';
+ studio.visible(journalView==='daily');dailyImportBox.hidden=journalExportBox.hidden=journalView!=='daily';
  journalFilters.hidden=journalView==='daily';journalHistoryPanel.hidden=journalView!=='history';journalPerformancePanel.hidden=journalView!=='performance';
  if(journalView==='daily'){
-  const day=$('dkJournalDay').value; tell('dkJournalExportDate',day+' ET · journal, broker executions and available market data in one JSON.'); const {rows,excluded}=journalTradeRows(day),all=rows.map(x=>journalRowInfo({...x,day})),trades=all.filter(x=>x.r.status==='live'),other=all.filter(x=>x.r.status!=='live'),linked=trades.filter(x=>!x.r.rawBroker&&x.r.brokerMatch).length,manual=trades.filter(x=>!x.r.rawBroker&&!x.r.brokerMatch).length,raw=trades.filter(x=>x.r.rawBroker).length,verified=journalClosedRows(trades),currencyGroups=new Map();
-  for(const x of verified)currencyGroups.set(x.currency,(currencyGroups.get(x.currency)||0)+x.net);
-  const totals=[...currencyGroups].map(([currency,value])=>journalMoney(value,currency,true)).join(' / ');
-  tell('dkJournalTradeSummary',[linked+' reconciled',manual+' manual',raw+' broker-only / unresolved',verified.length+' verified closed'+(totals?' · '+totals:''),excluded.length?excluded.length+' unresolved executions (reconciliation below)':null].filter(Boolean).join(' · '));
-  journalTable($('dkJournalTradeRows'),trades,{daily:true});$('dkJournalOtherRecords').hidden=!other.length;journalTable($('dkJournalOtherRows'),other,{daily:true});refreshDailyImports(day);refreshBroker();
+  const day=$('dkJournalDay').value; tell('dkJournalExportDate',day+' ET · journal, broker executions and available market data in one JSON.'); const {rows,excluded}=journalTradeRows(day),all=rows.map(x=>journalRowInfo({...x,day})),trades=all.filter(x=>x.r.status==='live'),other=all.filter(x=>x.r.status!=='live'),linked=trades.filter(x=>!x.r.rawBroker&&x.r.brokerMatch).length,manual=trades.filter(x=>!x.r.rawBroker&&!x.r.brokerMatch).length,raw=trades.filter(x=>x.r.rawBroker).length,verified=journalClosedRows(trades);
+  trades.reverse();other.reverse();
+  const first=trades[0];
+  studio.update(trades.length,first?()=>show('replay',{day:replayDateOf(first.r),id:first.r.id}):null);
+  tell('dkJournalTradeSummary',[linked&&linked+' reconciled',manual&&manual+' manual',raw&&raw+' broker-only / unresolved',verified.length&&verified.length+' verified closed',excluded.length&&excluded.length+' unresolved executions (reconciliation below)'].filter(Boolean).join(' · '));
+  studioRows($('dkJournalTradeRows'),trades);$('dkJournalOtherRecords').hidden=!other.length;studioRows($('dkJournalOtherRows'),other);refreshDailyImports(day);refreshBroker();
   return;
  }
  const {rows,excluded}=journalHistoryRows(),all=rows.map(journalRowInfo);
@@ -3926,7 +3962,7 @@ function initV258SavedIdeas(){
 }
 
 initV258SavedIdeas();bindDailyImports();recoverOwnPending();migrateCaptureArchive();refreshAccounts();loadDraft();loadDailyNote();renderCaptureArchive();renderSyncConflicts();refreshRecords();refreshLevels();updateQuickKind();loadStyle();refreshSnapshot();refreshBroker();
-if(!ACCOUNT_PREVIEW_ONLY&&window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,flushLocal:()=>flushLocalHandoff({background:!document.hidden}),hasLocalDraft:()=>meaningfulCapture(draft),replace:next=>{if(!persist(next,true))return false;refreshAccounts();refreshIdleRange();refreshRecords();refreshLevels();refreshBroker();syncSSControls();renderCaptureArchive();renderSyncConflicts();if(!noteDirty&&document.activeElement!==$('dkDailyNote'))loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart();else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
+if(!ACCOUNT_PREVIEW_ONLY&&window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,flushLocal:()=>flushLocalHandoff({background:!document.hidden}),hasLocalDraft:()=>meaningfulCapture(draft),replace:next=>{if(!persist(next,true))return false;refreshAccounts();refreshIdleRange();refreshRecords();refreshLevels();refreshBroker();syncSSControls();renderCaptureArchive();renderSyncConflicts();if(!noteDirty&&!studio.editing)loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart();else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
 if(storageFault){tell('dkJStatus','Existing journal storage could not be read. Export or inspect storage before recording.');showStorageIssue(storageIssue||Error('Existing journal storage could not be read.'));}
 else {logState('app_open_baseline');if(meaningfulCapture(draft))checkpointDraft(draft,'app_open');if(storageMigrationWarning)showStorageIssue(Error('Compact storage migration not completed: '+storageMigrationWarning));}
 window.addEventListener('dk:statechange',()=>{try{logState('change');}catch(e){console.warn('Trade Lab state log failed',e);}});

@@ -24,9 +24,13 @@ try{
  await send('Page.navigate',{url:'http://127.0.0.1:8765/'});
  const until=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await wait(150);}throw Error('DOM readiness check timed out: '+expression);};
  await until('window.__marketStateLayoutReady === true');
+ // Complete the real startup transition before interacting with covered controls.
+ assert.equal(await evaluate("document.querySelector('link[rel=apple-touch-icon]').href.endsWith('mountain-v30-5-180.png')"),true);
+ await evaluate("document.querySelector('.startup-skip')?.click()");
+ await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V30.4")'),true);
+ assert.equal(await evaluate('document.title.includes("V30.5")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
 
@@ -365,9 +369,57 @@ try{
  // Clear the draft and reload the app with the same normal account preference.
  await evaluate('document.getElementById("dkClear").click()');
  assert.equal(await evaluate('document.getElementById("dkForm").elements.namedItem("maxLossUsd").value'), '900');
+ await evaluate('window.__oldDocumentForReload=true');
  await send('Page.reload',{ignoreCache:true});
- await until('window.__marketStateLayoutReady === true');
+ await until('!window.__oldDocumentForReload && window.__marketStateLayoutReady === true');
+ await evaluate("document.querySelector('.startup-skip')?.click()");
+ await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('document.getElementById("dkForm").elements.namedItem("maxLossUsd").value'), '900');
+ // Exercise each static heading, independent height and the real journal revision path.
+ await send('Emulation.setDeviceMetricsOverride',{width:1194,height:834,mobile:true,deviceScaleFactor:1});
+ await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+ const studioDay=day=>evaluate(`(()=>{const d=document.getElementById('dkJournalDay');d.value='${day}';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ const reflections=()=>evaluate("[...document.querySelectorAll('[data-dk-reflection]')].map(f=>f.value)");
+ const heights=()=>evaluate("[...document.querySelectorAll('[data-dk-reflection]')].map(f=>f.offsetHeight)");
+ await evaluate("document.querySelector('[data-dk-tab=dailyJournal]').click()");
+ await studioDay('2026-12-09');await wait(160);
+ assert.deepEqual(await reflections(),['','','','']);
+ assert.deepEqual(await evaluate("[...document.querySelectorAll('.dk-reflection:not([hidden]) label')].map(l=>l.textContent)"),['What I did right','What I learned','What to improve']);
+ assert.equal(await evaluate("document.querySelectorAll('#dkDailyVoice .dk-voice-button').length"),1);
+ const startHeight=await heights();
+ const touchHandle=await evaluate("(()=>{const r=document.querySelector('[aria-controls=dkDailyLearned]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
+ for(const [type,dy] of [['touchStart',0],['touchMove',48],['touchMove',92],['touchEnd',92]]){
+  await send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:touchHandle.x,y:touchHandle.y+dy}]});await wait(55);
+ }
+ const afterDrag=await heights();
+ assert.ok(afterDrag[1]>=startHeight[1]+85,'Touch drag makes the selected field taller');
+ assert.equal(afterDrag[0],startHeight[0]);assert.equal(afterDrag[2],startHeight[2]);
+ const savedText=['Kept size','Waited for the range','Check the 5m close',''];
+ for(let i=0;i<3;i++){
+  await evaluate(`document.querySelectorAll('[data-dk-reflection]')[${i}].focus()`);
+  await send('Input.insertText',{text:savedText[i]});
+  assert.equal(await evaluate("document.querySelector('[data-voice-target]').id===document.activeElement.id"),true);
+ }
+ await evaluate('document.activeElement.blur()');
+ await studioDay('2026-12-08');assert.deepEqual(await reflections(),['','','','']);
+ await studioDay('2026-12-09');assert.deepEqual(await reflections(),savedText);
+ await evaluate("document.getElementById('dkNoteUndo').click()");assert.deepEqual(await reflections(),[...savedText.slice(0,2),'','']);
+ await evaluate("document.getElementById('dkNoteRedo').click()");assert.deepEqual(await reflections(),savedText);
+ for(const view of ['history','performance','daily']){
+  await evaluate(`document.querySelector('[data-journal-view=${view}]').click()`);
+  assert.equal(await evaluate("document.querySelector('.dk-studio-columns').hidden"),view!=='daily');
+ }
+ assert.deepEqual(await reflections(),savedText);
+ await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,mobile:false,deviceScaleFactor:1});
+ await wait(150);
+ const grip=await evaluate("(()=>{const r=document.querySelector('[aria-controls=dkDailyNote]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
+ const onDesktop=await heights();
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',...grip,button:'left',buttons:1,clickCount:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:grip.x,y:grip.y+70,button:'left',buttons:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:grip.x,y:grip.y+70,button:'left',buttons:0,clickCount:1});
+ assert.ok((await heights())[0]>=onDesktop[0]+65,'Mouse drag resizes first answer');
+ assert.deepEqual(await reflections(),savedText);
  // Direct previous-day journal archive with separate time row and a full
  // three-second monotonic broker confirmation (including cancellation).
  await evaluate(`(()=>{document.querySelector('[data-dk-tab="dailyJournal"]').click();const d=document.getElementById('dkJournalDay');d.value='2026-12-10';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);

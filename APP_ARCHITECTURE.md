@@ -1,5 +1,13 @@
 # Market State — architecture and data-safety map
 
+## Pending V30.5 — Daily Review Studio and purple branding — December 13, 2026
+
+The new `trade-lab-daily.js` mounts independent answer fields over the existing daily note history and supplies the read-only realized R formatter. `daily-review.css` scopes the new Daily layout. `trade-lab.js` retains ownership of the single revision stream, pending recovery keys, conflicts and saves. Text remains plain, with title lines and reversible escaping for pasted headings. Original template sections load separately. Unrecognized or combined text stays in an editable Earlier notes field. Unchanged notes preserve their original representation. The shared microphone bookmarks the selected field and date.
+
+RR uses uniquely linked closed USD broker executions. NQ and MNQ use actual quantity times advance stop points times the contract point value. The multipliers follow [CME NQ](https://www.cmegroup.com/markets/equities/nasdaq/e-mini-nasdaq-100/specs) and [CME MNQ](https://www.cmegroup.com/markets/equities/nasdaq/micro-e-mini-nasdaq-100/specs). Long standard IBKR options use actual weighted entry price times actual opening contracts times 100 times the saved stressed stop fraction. No estimates from targets, max budget, manual P&L or corrections. Existing Trade Lab brokerage, cloud, storage, planning, risk and API modules remain unchanged.
+
+New versioned SVG and PNGs, manifest and worker cache cover the purple mountain and Daily assets. The MP4 stays outside the precache. Startup playback and fallbacks retain the prior controller.
+
 ## V30.4 — Replay drawer and full-height navigation — December 13, 2026
 
 The existing `#msRailToggle` controls the single Trade Lab navigation. Replay uses a 68px fixed overlay and reserves no chart width. The button has a fixed 48×46px footprint across pages. A symmetric inset keeps `#dkReplayBottom` clear of the toggle. Its relative offset accounts for the difference between the viewport and the grid after safe-area padding, including the classic scrollbar. The workspace height allows for the sync line when native snap is inactive and no longer forces a 440px minimum in short landscape windows.
