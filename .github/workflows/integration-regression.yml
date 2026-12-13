@@ -24,6 +24,7 @@ on:
       - "v30-1-persistent-rail"
       - "v30-2-level-workspace"
       - "v30-3-level-import-polish"
+      - "v30-4-replay-rail"
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,12 +40,12 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production 6ccbd80d2b2482558fb7c5c70e165306a69c9593
+          git worktree add --detach /tmp/market-production 479a6495ab370571e8700af2151e784b30f4459b
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
-          const unchanged=['trade-lab-core.js','trade-lab-plan.js','trade-lab-broker.js','trade-lab-cloud.js','trade-lab-history-storage.js','trade-lab-risk-bridge.js','trade-lab-risk-ui.js','trade-lab-risk-view.js','trade-lab-dictation.js','trade-lab-review.js','vercel.json'];
-          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V30.2');
+          const unchanged=['trade-lab.js','trade-lab-core.js','trade-lab-plan.js','trade-lab-broker.js','trade-lab-cloud.js','trade-lab-history-storage.js','trade-lab-risk-bridge.js','trade-lab-risk-ui.js','trade-lab-risk-view.js','trade-lab-dictation.js','trade-lab-review.js','vercel.json'];
+          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V30.3');
           const baseline=fs.readFileSync('/tmp/market-production/trade-lab.js','utf8'),candidate=fs.readFileSync('trade-lab.js','utf8');
           const normalize=s=>s.slice(0,s.indexOf('panels.levels.innerHTML='))+s.slice(s.indexOf('panels.replay.innerHTML=')).replace('const style=levelStyleFor(x);if(style.hidden)return null;','const style=styleFor(x.symbol,x.kind);if(style.hidden)return null;').replace("if(id==='levels'){refreshLevels();updateQuickKind();updateWorkspaceEditor(workspaceSelected.size);loadStyle();}","if(id==='levels'){refreshLevels();updateQuickKind();loadStyle();}");
           assert.equal(normalize(candidate),normalize(baseline),'Trade Lab outside Levels workspace and targeted renderer style hook must stay identical');
