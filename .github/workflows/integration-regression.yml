@@ -58,7 +58,7 @@ jobs:
             }
           }
           checkScope('trade-lab.js',[[164],[1452,1456],[1610,1639],[1731,1792]]);
-          checkScope('index.html',[[15],[14],[1762],[1763],[1749]]);
+          checkScope('index.html',[[14,15],[1749],[1762,1763]]);
           for(const file of ['trade-lab.js','trade-lab-daily.js','trade-lab-dictation.js','sw.js'])new Function(fs.readFileSync(file,'utf8'));
           console.log('V30.6 change boundaries and scripts verified');
           const html=fs.readFileSync('index.html','utf8');
