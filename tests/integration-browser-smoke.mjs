@@ -383,6 +383,30 @@ try{
  const heights=()=>evaluate("[...document.querySelectorAll('[data-dk-reflection]')].map(f=>f.offsetHeight)");
  await evaluate("document.querySelector('[data-dk-tab=dailyJournal]').click()");
  await studioDay('2026-12-09');await wait(160);
+ // Reference header: shared title and three equal tabs, real ET date controls,
+ // right-aligned undo/redo, and a stacked but unclipped phone layout.
+ const headerState=()=>evaluate(`(()=>{const header=document.querySelector('.dk-studio-header'),top=header.querySelector('.dk-studio-top'),intro=header.querySelector('.dk-studio-heading'),nav=header.querySelector('.dk-journal-subnav'),date=header.querySelector('.dk-studio-date'),label=header.querySelector('.dk-studio-date-label'),input=document.getElementById('dkJournalDay'),actions=header.querySelector('.dk-icon-actions'),r=e=>e.getBoundingClientRect(),tabs=[...nav.children],buttons=[...header.querySelectorAll('button')];return {title:intro.querySelector('h1').textContent,subtitle:intro.querySelector('p').textContent,tabs:tabs.map(b=>b.textContent),selected:tabs.find(b=>b.getAttribute('aria-selected')==='true')?.textContent,label:label.textContent,forId:label.htmlFor,inputId:input.id,sideBySide:r(nav).left>=r(intro).right-1,stacked:r(nav).top>=r(intro).bottom-1,dateBelow:r(date).top>=r(top).bottom-1,actionsRight:r(actions).right<=r(date).right&&r(actions).right>=r(date).right-20,fit:buttons.every(b=>r(b).left>=r(header).left-1&&r(b).right<=r(header).right+1),tabSpread:Math.max(...tabs.map(b=>r(b).width))-Math.min(...tabs.map(b=>r(b).width)),dateHidden:date.hidden,headerVisible:r(header).height>0};})()`);
+ const wideHeader=await headerState();
+ assert.equal(wideHeader.title,'Daily Review Studio');assert.equal(wideHeader.subtitle,'Trade reflection, lessons and daily review');
+ assert.deepEqual(wideHeader.tabs,['Daily','All Trades','Performance']);assert.equal(wideHeader.selected,'Daily');
+ assert.equal(wideHeader.label,'Review date (ET)');assert.equal(wideHeader.forId,wideHeader.inputId);
+ assert.ok(wideHeader.sideBySide&&wideHeader.dateBelow&&wideHeader.actionsRight&&wideHeader.fit&&wideHeader.tabSpread<=1,'Wide Studio header matches the reference layout');
+ await evaluate("document.querySelector('[aria-label=\"Previous journal day\"]').click()");
+ assert.equal(await evaluate("document.getElementById('dkJournalDay').value"),'2026-12-08');
+ await evaluate("document.querySelector('[aria-label=\"Next journal day\"]').click()");
+ assert.equal(await evaluate("document.getElementById('dkJournalDay').value"),'2026-12-09');
+ await evaluate("document.getElementById('dkJournalToday').click()");
+ assert.match(await evaluate("document.getElementById('dkNoteDateStatus').textContent"),/^Today · /);
+ await studioDay('2026-12-09');
+ for(const view of ['history','performance','daily']){
+  await evaluate(`document.querySelector('[data-journal-view=${view}]').click()`);
+  const h=await headerState();assert.equal(h.headerVisible,true);assert.equal(h.dateHidden,view!=='daily');
+ }
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,mobile:true,deviceScaleFactor:1});
+ await wait(100);
+ const narrowHeader=await headerState();assert.ok(narrowHeader.stacked&&narrowHeader.dateBelow&&narrowHeader.fit&&narrowHeader.actionsRight&&narrowHeader.tabSpread<=1,'Phone header stacks without clipped controls');
+ await send('Emulation.setDeviceMetricsOverride',{width:1194,height:834,mobile:true,deviceScaleFactor:1});
+ await wait(100);
  assert.deepEqual(await reflections(),['','','','']);
  assert.deepEqual(await evaluate("[...document.querySelectorAll('.dk-reflection:not([hidden]) label')].map(l=>l.textContent)"),['What I did right','What I learned','What to improve']);
  assert.equal(await evaluate("document.querySelectorAll('#dkDailyVoice .dk-voice-button').length"),1);
