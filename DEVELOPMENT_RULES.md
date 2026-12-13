@@ -1,14 +1,18 @@
 # Market State — permanent development rules
 
+## Pending V30.5 — Daily Review Studio and purple branding — December 13, 2026
+
+The three fixed prompts are **What I did right**, **What I learned** and **What to improve**. Give each answer an independent vertical drag handle with mouse, touch and keyboard support. Preserve the user's response text and the original freeform entry. Keep revisions, conflict handling, undo/redo, dictation and ET dates together. No write just for viewing a day or resizing a field.
+
+The user chose realized R for the Daily trade list. Compute broker net P&L divided by the risk on actual filled size. Futures use the stop distance entered before the trade. Options use the **stress percentage** on actual opening premium, including 100% for lotto. This decision supersedes the proposed planned-loss-percentage basis. Keep planned and stress values distinct. Display an em dash for missing or unverified risk or result. Monetary execution details remain accessible. No sizing, account, reconciliation or Desk changes.
+
+Purple supersedes teal for app icons, startup clip, fallback and Skip. Retain the approved mountain shape and original five-second animation with its face, timing and transitions.
+
 ## V30.4 — Replay drawer and full-height navigation — December 13, 2026
 
 Keep the purple rail full height. Anchor the drawer button in the same bottom-left position across tabs including Replay. On Replay open the compact icon-and-label overlay, preserve the full chart width and restore the ordinary dock preference on exit. Preserve existing routing and save guards, native touch snap, desktop snap and gesture handling.
 
 Keep the button outside the playback rectangle. Center the rectangle and each row of controls on the viewport even when the desktop has a scrollbar. On single-row displays align the vertical centers of the drawer and bar. Verify phone landscape, narrow wrapped controls, tap and Escape dismissal, and full-height navigation after scrolling. The initial [V30.4 run](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49165889924) caught a 7.5px shift with a 15px scrollbar. Retain the one-pixel centering tolerance.
-
-### Journal design review remains pending
-
-The Daily Review Studio mockup shows **What I did right**, **What I learned** and **What to improve** beside daily trades. The RR column shows signed realized R multiples in place of dollars. Use the existing realized R result and display an unavailable value when inputs are missing. Example values in the mockup are illustrative. Await final layout approval before implementing. Keep legacy freeform notes, revisions, undo/redo, dictation, dates, archive safeguards, Replay links, reconciliation, export, All Trades and Performance intact. The earlier Trade Ledger concept remains separate.
 
 ## V30.3 — Level Workspace import polish — December 13, 2026
 

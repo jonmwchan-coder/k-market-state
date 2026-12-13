@@ -1,0 +1,43 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const D=require('../trade-lab-daily.js');
+function linked(fields,trade){
+ const t={broker:'Topstep',instrument:'Futures',entryAt:100,exitAt:300,quantity:2,contract:'NQZ6',net:310,...trade};
+ const f={instrument:t.instrument,executionStopPoints:'10',...fields};
+ return {currency:'USD',closed:true,r:{id:'linked',recordedAt:95,fields:f,brokerMatch:{trade:t},status:'live'},e:{status:'linked',recordId:'linked',trade:t}};
+}
+function option(fields={},trade={}){
+ return linked({plannedLossPct:'25',stressLossMultiple:'2',stressedStopPct:'50',plannedPremiumEntry:'5',maxLossUsd:'900',tradeQuantity:'7',tradePlanSymbol:'QQQ',...fields},
+ {broker:'IBKR',instrument:'0DTE',option:{right:'C',underlying:'QQQ'},entryPrice:2,entryQuantity:2,exitQuantity:2,status:'closed',net:300,fills:[{side:'BUY',quantity:1,price:1.90,source:{Amount:'-190'}},{side:'BUY',quantity:1,price:2.10,source:{Amount:'-210'}},{side:'SELL',quantity:-2}],...trade});
+}
+test('Daily review text round-trips including pasted prompts, blank lines, slashes and old notes',()=>{
+ for(const a of [['','','',''],['a','','b',''],['\n\n','-','\n',''],['What I learned','What to improve\n\nEarlier notes','\\path\n\n','舊內容 🟣'],['\nWhat I did right\n',' • A\n\nB','  spaces  ','original\n\ntext']])assert.deepEqual(D.decode(D.encode(a)),a);
+ assert.deepEqual(D.decode(D.template),['','','','']);
+ assert.deepEqual(D.decode(D.template.replace('-','- First')),['- First','','','']);
+ const legacy='Freeform.\n\nWhat I learned\nnot a template\n';
+ assert.deepEqual(D.decode(legacy),['','','',legacy]);
+ const combined=D.encode(['x','y','z',''])+'\n\n'+D.encode(['a','b','c','']);
+ assert.equal(D.decode(combined)[3],combined);
+});
+test('Futures RR uses net and actual quantity with the original pre-entry stop',()=>{
+ const a=linked({},{});assert.equal(D.realized(a).text,'+0.78R');
+ a.r.plan={at:75,fields:{instrument:'Futures',executionStopPoints:'5'}};
+ assert.equal(D.realized(a).text,'+1.55R');
+ assert.equal(D.realized(linked({},{contract:'MNQH27',net:-36})).text,'−0.90R');
+ assert.equal(D.realized(linked({},{net:0})).text,'0.00R');
+ a.r.plan.at=101;a.r.recordedAt=101;assert.equal(D.realized(a),null);
+ for(const a of [linked({executionStopPoints:''},{}),linked({},{quantity:0}),linked({},{contract:'ESZ6'}),linked({},{exitAt:null})])assert.equal(D.realized(a),null);
+});
+test('Option RR uses only the stress percentage on filled premium, including lotto and multi-fill',()=>{
+ const a=option(),copy=structuredClone(a);
+ assert.equal(D.realized(a).risk,200);assert.equal(D.realized(a).text,'+1.50R');
+ assert.deepEqual(a,copy);
+ assert.equal(D.realized(option({lottoMode:'true'},{net:-400})).text,'−1.00R');
+ assert.equal(D.realized(option({stressedStopPct:'40'},{net:-160})).text,'−1.00R');
+ assert.equal(D.realized(option({stressedStopPct:'100'},{net:500})).text,'+1.25R');
+ for(const a of [option({stressedStopPct:''}),option({stressedStopPct:'101'}),option({tradePlanSymbol:'SPX'}),option({},{fills:[{side:'SELL'}]}),option({},{exitQuantity:1}),option({},{status:'open_or_missing_exit'}),option({},{fills:[{side:'BUY',source:{Amount:1},quantity:1,price:2}]})])assert.equal(D.realized(a),null);
+});
+test('Unknown, disputed, retrospective or unlinked is never reported as breakeven',()=>{
+ for(const change of [x=>x.r.rawBroker=true,x=>x.r.retrospective=true,x=>x.e.recordId='other',x=>x.e.status='suggested',x=>x.e.status='conflict',x=>x.r.status='missed',x=>x.e.trade.unresolved=true,x=>x.e.trade.uncertainStart=true,x=>x.closed=false,x=>x.currency='CAD',x=>x.e.trade.net=NaN]){
+  const x=option();change(x);assert.equal(D.realized(x),null);
+ }
+});

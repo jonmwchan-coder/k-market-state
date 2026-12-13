@@ -12,7 +12,7 @@ style.textContent='.dk-voice-row{display:flex;align-items:center;flex-wrap:wrap;
 style.textContent+='.dk-note-composer .dk-note-submit,.dk-note-submit{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:112px;border-radius:10px;padding:9px 14px!important;font-size:14px;font-weight:750;letter-spacing:.01em;background:linear-gradient(135deg,#8153df,#6132bb)!important;border:1px solid #b09aee!important;color:#fff!important;box-shadow:0 2px 8px #643cb34d;touch-action:manipulation}.dk-note-submit:active{filter:brightness(1.12)}.dk-voice-row.dk-note-action-row{gap:5px;justify-content:flex-start}.dk-note-action-row .dk-note-submit{margin-left:auto;flex:none}.dk-note-action-row .dk-voice-model{min-width:0;max-width:92px;flex:0 1 85px}.dk-note-action-row .dk-voice-status{flex:1 0 100%;min-width:0}.dk-note-action-row .dk-voice-status:empty{display:none}.dk-note-composer{min-width:0}.dk-note-composer textarea{width:100%;box-sizing:border-box}.dk-note-composer .dk-voice-recovery[hidden],.dk-note-composer [hidden]{display:none!important}';
 document.head.append(style);
 function readModel(){try{const m=localStorage.getItem('dk-voice-model-v1');return MODELS[m]?m:'whisper-large-v3-turbo';}catch(e){return 'whisper-large-v3-turbo';}}
-function context(field){if(field.dataset?.dkIdeaVoice)return 'saved-idea:'+field.dataset.dkIdeaVoice;if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;if(field.dataset?.dkTradeNoteCapture){const f=field.form;return 'capture-note:'+field.dataset.dkTradeNoteCapture+':'+JSON.stringify(['account','label','instrument','direction'].map(n=>f?.elements.namedItem(n)?.value||''));}const value=id=>document.getElementById(id)?.value||'';if(field.id==='dkDailyNote')return 'daily:'+value('dkJournalDay');if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
+function context(field){if(field.dataset?.dkIdeaVoice)return 'saved-idea:'+field.dataset.dkIdeaVoice;if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;if(field.dataset?.dkTradeNoteCapture){const f=field.form;return 'capture-note:'+field.dataset.dkTradeNoteCapture+':'+JSON.stringify(['account','label','instrument','direction'].map(n=>f?.elements.namedItem(n)?.value||''));}const value=id=>document.getElementById(id)?.value||'';if(field.dataset?.dkReflection)return 'daily:'+value('dkJournalDay')+':'+field.id;if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
 function state(job,s,label){job.button.dataset.state=s;job.button.innerHTML=s==='recording'?icons.stop:icons.mic;job.button.setAttribute('aria-label',label);job.button.title=label;job.button.setAttribute('aria-pressed',s==='recording'?'true':'false');job.button.disabled=s==='starting'||s==='sending';job.select.disabled=s!=='idle';}
 function cleanup(job){clearTimeout(job.timer);clearInterval(job.clock);if(job.stream)job.stream.getTracks().forEach(t=>t.stop());}
 function finish(job,message){cleanup(job);if(active===job)active=null;state(job,'idle','Dictate note');job.status.textContent=message;}
@@ -111,7 +111,10 @@ function attach(field){
   const retained=loadReviewRecovery(field);if(retained){showRecovery(job,retained);status.textContent='Recovered transcript for this trade. Copy into the note or dismiss.';}
  }
  let pressedSelection=null;
- const bookmarkPress=()=>{if(!active)pressedSelection=selectionBookmark(field);};
+ // A single mic follows the selected reflection until recording starts.
+ const daily=field.id==='dkDailyNote'?document.getElementById('dkDailyVoice'):null;
+ const target=()=>daily?document.querySelector('#dk-dailyJournal textarea[data-voice-target]')||field:field;
+ const bookmarkPress=()=>{if(!active){job.field=target();pressedSelection=selectionBookmark(job.field);}};
  button.addEventListener('pointerdown',e=>{bookmarkPress();e.preventDefault();});
  // Older touch/mouse implementations without PointerEvent still snapshot before focus changes.
  if(!window.PointerEvent){
@@ -120,12 +123,12 @@ function attach(field){
  }
  button.addEventListener('pointercancel',()=>{pressedSelection=null;});
  button.addEventListener('touchcancel',()=>{pressedSelection=null;});
- button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const bookmark=pressedSelection;pressedSelection=null;start(job,bookmark);});
+ button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const bookmark=pressedSelection;if(!active&&!bookmark)job.field=target();pressedSelection=null;start(job,bookmark);});
  copy.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();try{await navigator.clipboard.writeText(recovery.textContent);status.textContent='Copied transcript';}catch(e){status.textContent='Select and copy the transcript below.';}});
  const submit=field.closest('.dk-note-composer')?.querySelector('[data-note-submit]');
  row.append(button,select);
  if(submit){row.classList.add('dk-note-action-row');row.append(submit);}
- row.append(status,copy,recovery);if(job.dismiss)row.append(job.dismiss);field.insertAdjacentElement('afterend',row);
+ row.append(status,copy,recovery);if(job.dismiss)row.append(job.dismiss);if(daily)daily.append(row);else field.insertAdjacentElement('afterend',row);
 }
 function scan(){document.querySelectorAll(SELECTOR).forEach(attach);}
 window.DKTradeLabDictation={isBusy:field=>active?.field===field,refreshRecovery:field=>{const job=jobs.get(field);if(job&&active!==job){showRecovery(job,loadReviewRecovery(field));job.status.textContent=job.recovery.hidden?'':'Recovered transcript for this trade. Copy into the intended note or dismiss.';}}};
