@@ -31,42 +31,78 @@ function positive(value){
  if(typeof value!=='number'&&!(typeof value==='string'&&/^\s*(?:\d+(?:\.\d*)?|\.\d+)\s*$/.test(value)))return null;
  const n=Number(value);return Number.isFinite(n)&&n>0?n:null;
 }
-// Read-only, closed and uniquely linked broker executions. Never take a
-// target, budget, manual result or later edit as the risk of the trade.
-function realized(row){
+// Journal RR is read-only: broker net and filled quantity/premium are
+// authoritative. Risk is taken from the saved trade, not today's preferences,
+// max-loss budget, recommended quantity, target, or market-state timing.
+function planModule(){if(!root.DKTradePlan&&typeof module!=='undefined'&&module.exports)require('./trade-lab-plan.js');return root.DKTradePlan;}
+const optionRoot=s=>String(s||'').trim().toUpperCase().replace(/^SPXW$/,'SPX');
+function compatibleRiskFields(f,t){
+ return !!f&&f.instrument===t.instrument&&(!f.direction||!t.direction||f.direction===t.direction);
+}
+function savedStress(f){
+ if(f.lottoMode===true||f.lottoMode==='true')return 100;
+ // Use the same capped, rounded multiplier calculation as Order Entry.
+ // Historical records without a planned percentage retain their saved stress.
+ const raw=String(f.plannedLossPct??'').trim();
+ const pct=positive(raw?planModule()?.optionStressPercent(f):f.stressedStopPct);
+ return pct&&pct<=100?pct:null;
+}
+function savedRiskFields(r,t,read){
+ const sources=[{fields:r.fields,source:Number.isFinite(r.recordedAt)&&r.recordedAt<=t.entryAt&&!r.retrospective&&!r.restoredDraftContext?'original recorded plan (before entry)':'original saved plan (entry timing not independently verified)'}];
+ if(Number.isFinite(r.plan?.at)&&r.plan.at<=t.entryAt)sources.push({fields:r.plan.fields,source:'frozen plan before entry'});
+ // Only use a uniquely saved revision if no original risk was available.
+ // Edits never silently replace an already recorded initial risk.
+ const revisions=(r.notes||[]).filter(n=>n.kind==='journal_details_revision'&&n.fields&&n.id);
+ const parents=new Set(revisions.flatMap(n=>n.parents||[])),heads=revisions.filter(n=>!parents.has(n.id));
+ if(heads.length===1)sources.push({fields:heads[0].fields,source:'later saved trade details (retrospective risk)'});
+ for(const {fields,source} of sources){
+  if(!compatibleRiskFields(fields,t))continue;
+  if(t.option&&fields.tradePlanSymbol&&optionRoot(fields.tradePlanSymbol)!==optionRoot(t.option.underlying))continue;
+  const value=read(fields);if(value!==null)return {value,source};
+ }
+ return null;
+}
+function realizedInfo(row){
  const {r,e}=row,t=e?.trade;
- if(!row.closed||row.currency!=='USD'||r.status!=='live'||r.rawBroker||r.retrospective||r.restoredDraftContext||
-    e?.status!=='linked'||e.recordId!==r.id||!t||t.unresolved||t.uncertainStart||
-    !Number.isFinite(t.net)||!Number.isFinite(t.entryAt)||!Number.isFinite(t.exitAt)||t.exitAt<t.entryAt)return null;
- const frozen=r.plan?.fields&&Number.isFinite(r.plan.at)&&r.plan.at<=t.entryAt;
- const f=frozen?r.plan.fields:r.fields;
- if(!f||f.instrument!==t.instrument||f.direction&&t.direction&&f.direction!==t.direction)return null;
+ const missing=reason=>({result:null,reason});
+ if(!row.closed||!t||!Number.isFinite(t.net)||!Number.isFinite(t.entryAt)||!Number.isFinite(t.exitAt)||t.exitAt<t.entryAt)return missing('Closed broker net P&L is unavailable.');
+ if(row.currency!=='USD')return missing('USD broker P&L is required for this risk calculation.');
+ if(r.status!=='live'||r.rawBroker||e?.status!=='linked'||e.recordId!==r.id||t.unresolved||t.uncertainStart)return missing('A unique, confirmed broker link to the saved trade is required.');
  let risk,basis;
  if(t.broker==='Topstep'&&t.instrument==='Futures'){
-  if(!frozen&&!(Number.isFinite(r.recordedAt)&&r.recordedAt<=t.entryAt))return null;
   const symbol=/^(MNQ|NQ)(?:[FGHJKMNQUVXZ]\d{1,4})?$/.exec(String(t.contract||'').trim().toUpperCase())?.[1];
-  const points=positive(f.executionStopPoints),qty=t.quantity;
-  if(!symbol||!points||!Number.isSafeInteger(qty)||qty<1)return null;
-  risk=points*qty*(symbol==='MNQ'?2:20);
-  basis=points+' pt stop × '+qty+' '+symbol;
+  const qty=t.quantity;
+  if(!symbol||!Number.isSafeInteger(qty)||qty<1)return missing('Supported NQ/MNQ contract and actual filled quantity are required.');
+  const saved=savedRiskFields(r,t,f=>positive(f.executionStopPoints));
+  if(!saved)return missing('Saved execution stop (pts) is missing. Check the trade planning details.');
+  risk=saved.value*qty*(symbol==='MNQ'?2:20);
+  basis=saved.value+' pt stop × '+qty+' '+symbol+' × $'+(symbol==='MNQ'?2:20)+'/pt · '+saved.source;
  }else if(t.broker==='IBKR'&&['0DTE','Options'].includes(t.instrument)){
-  const pct=(f.lottoMode===true||f.lottoMode==='true')?100:positive(f.stressedStopPct);
   const qty=t.entryQuantity,price=positive(t.entryPrice);
-  if(!pct||pct>100||!price||!t.option||t.status!=='closed'||t.fills?.[0]?.side!=='BUY'||!Number.isSafeInteger(qty)||qty<1||t.exitQuantity!==qty)return null;
-  const symbol=s=>String(s||'').toUpperCase().replace(/^SPXW$/,'SPX');
-  if(f.tradePlanSymbol&&symbol(f.tradePlanSymbol)!==symbol(t.option.underlying))return null;
-  // Use the imported premium cost, including all opening buys. Verify the
-  // standard options multiplier when the import supplies a cash amount.
+  if(!price||!t.option||t.status!=='closed'||t.fills?.[0]?.side!=='BUY'||!Number.isSafeInteger(qty)||qty<1||t.exitQuantity!==qty)return missing('A closed long option with actual opening premium and whole filled quantity is required.');
+  // Confirmation stores the exact stress assumption used at execution, even
+  // when the market-state snapshot predates the completed trade plan.
+  const confirmation=r.riskDeskEntry,c=confirmation?.entry;
+  let saved=null;
+  if(confirmation?.confirmedActualFill===true&&confirmation.recordId===r.id&&confirmation.instrument===t.instrument&&c){
+   const right=c.optionType==='Call'?'C':c.optionType==='Put'?'P':'';
+   if(optionRoot(c.ticker)!==optionRoot(t.option.underlying)||right!==t.option.right||Number(c.strike)!==Number(t.option.strike)||c.expiry!==t.option.expiry)return missing('Confirmed option contract differs from the linked broker contract. Review the reconciliation.');
+   const pct=c.lotto===true?100:positive(c.stressPct);
+   if(pct&&pct<=100)saved={value:pct,source:'confirmed execution stress assumption'};
+  }
+  saved=saved||savedRiskFields(r,t,savedStress);
+  if(!saved)return missing('Saved stress risk is missing. Check Planned Loss % and Stress Loss Multiple.');
   const buys=t.fills.filter(fill=>fill.side==='BUY');
   if(buys.some(fill=>{const amount=fill.source?.Amount;return amount!=null&&String(amount).trim()!==''&&
-    !(Math.abs(Math.abs(Number(amount))-fill.price*fill.quantity*100)<.011);}))return null;
-  risk=price*qty*100*(pct/100);
-  basis=pct+'% stress × '+qty+' contract'+(qty===1?'':'s')+' at '+price.toFixed(2);
- }else return null;
- if(!(risk>0&&Number.isFinite(risk)&&Number.isFinite(t.net/risk)))return null;
+    !(Math.abs(Math.abs(Number(amount))-fill.price*fill.quantity*100)<.011);}))return missing('Imported premium amounts do not establish a standard 100-share option multiplier.');
+  risk=price*qty*100*(saved.value/100);
+  basis=saved.value+'% stress × '+qty+' contract'+(qty===1?'':'s')+' at '+price.toFixed(2)+' · '+saved.source;
+ }else return missing('Unsupported broker or instrument for realized R.');
+ if(!(risk>0&&Number.isFinite(risk)&&Number.isFinite(t.net/risk)))return missing('Saved risk must be positive and finite.');
  const value=Math.round((Math.abs(t.net)/risk+Number.EPSILON)*100)/100*Math.sign(t.net);
- return {value,risk,basis,text:(value>0?'+':value<0?'−':'')+Math.abs(value).toFixed(2)+'R'};
+ return {result:{value,risk,basis,text:(value>0?'+':value<0?'−':'')+Math.abs(value).toFixed(2)+'R'},reason:''};
 }
+function realized(row){return realizedInfo(row).result;}
 // Only a current, unique broker execution receives a green check.
 const statusKinds={
  reconciled:{symbol:'✓',label:'Reconciled',tone:'good'},
@@ -228,6 +264,6 @@ function mount({panel,editor,subnav,dateRow,trades,el}){
   }
  };
 }
-const api={template,encode,decode,realized,executedRows,reconciliation,statusMark,columns,hiddenColumns,mountColumns,columnHeader,mount};
+const api={template,encode,decode,realized,realizedInfo,executedRows,reconciliation,statusMark,columns,hiddenColumns,mountColumns,columnHeader,mount};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKDailyReview=api;
 })(typeof window==='undefined'?globalThis:window);

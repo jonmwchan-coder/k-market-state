@@ -28,6 +28,7 @@ on:
       - "v30-5-journal-purple"
       - "v30-6-journal-columns"
       - "v30-6-journal-header"
+      - "v30-7-realized-risk"
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,25 +44,25 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production a183aec4b547b0dcb25c8482bd8c4f014ba963ef
+          git worktree add --detach /tmp/market-production f48dc1a83543327c6ca80d27e849579713ab9c1e
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
           const unchanged=['trade-lab-core.js','trade-lab-plan.js','trade-lab-broker.js','trade-lab-cloud.js','trade-lab-history-storage.js','trade-lab-risk-bridge.js','trade-lab-risk-ui.js','trade-lab-risk-view.js','trade-lab-review.js','trade-lab-dictation.js','manifest.webmanifest','vercel.json'];
-          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V30.5');
+          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V30.6');
           // Pin all lines outside the specific integration points in the released base.
           function checkScope(file,allowed){
-            const patch=execFileSync('git',['diff','--unified=0','a183aec4b547b0dcb25c8482bd8c4f014ba963ef','HEAD','--',file],{encoding:'utf8'});
+            const patch=execFileSync('git',['diff','--unified=0','f48dc1a83543327c6ca80d27e849579713ab9c1e','HEAD','--',file],{encoding:'utf8'});
             for(const m of patch.matchAll(/^@@ -(\d+)(?:,(\d+))? /gm)){
               const line=Number(m[1]),last=line+Math.max(1,Number(m[2]??1))-1;
-              assert.ok(allowed.some(([a,b=a])=>line>=a&&last<=b),'Unexpected '+file+' change at V30.5 lines '+line+'–'+last);
+              assert.ok(allowed.some(([a,b=a])=>line>=a&&last<=b),'Unexpected '+file+' change at V30.6 lines '+line+'–'+last);
             }
           }
-          checkScope('trade-lab.js',[[147],[164],[218],[1452,1456],[1610,1639],[1731,1792]]);
-          checkScope('index.html',[[14,15],[1749],[1762,1763]]);
+          checkScope('trade-lab.js',[[1529],[1539],[1631],[1732],[1748]]);
+          checkScope('index.html',[[15],[1749],[1762,1763]]);
           for(const file of ['trade-lab.js','trade-lab-daily.js','trade-lab-dictation.js','sw.js'])new Function(fs.readFileSync(file,'utf8'));
-          console.log('V30.6 change boundaries and scripts verified');
+          console.log('V30.7 change boundaries and scripts verified');
           const html=fs.readFileSync('index.html','utf8');
           for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){if(match[1].trim())new Function(match[1]);}
           console.log('Inline scripts parse successfully');

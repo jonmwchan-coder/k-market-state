@@ -18,13 +18,16 @@ test('Daily review text round-trips including pasted prompts, blank lines, slash
  const combined=D.encode(['x','y','z',''])+'\n\n'+D.encode(['a','b','c','']);
  assert.equal(D.decode(combined)[3],combined);
 });
-test('Futures RR uses net and actual quantity with the original pre-entry stop',()=>{
+test('Futures RR uses net and actual quantity with the original submitted execution stop',()=>{
  const a=linked({},{});assert.equal(D.realized(a).text,'+0.78R');
  a.r.plan={at:75,fields:{instrument:'Futures',executionStopPoints:'5'}};
- assert.equal(D.realized(a).text,'+1.55R');
+ assert.equal(D.realized(a).text,'+0.78R','freezing market state does not replace later saved stop');
+ a.r.fields.executionStopPoints='';assert.equal(D.realized(a).text,'+1.55R','pre-entry frozen stop fallback');
+ a.r.fields.executionStopPoints='10';
  assert.equal(D.realized(linked({},{contract:'MNQH27',net:-36})).text,'−0.90R');
  assert.equal(D.realized(linked({},{net:0})).text,'0.00R');
- a.r.plan.at=101;a.r.recordedAt=101;assert.equal(D.realized(a),null);
+ a.r.plan.at=101;a.r.recordedAt=101;assert.equal(D.realized(a).text,'+0.78R');assert.match(D.realized(a).basis,/timing not independently verified/);
+ a.r.fields.executionStopPoints='';assert.equal(D.realized(a),null,'late frozen snapshot alone is not entry risk');
  for(const a of [linked({executionStopPoints:''},{}),linked({},{quantity:0}),linked({},{contract:'ESZ6'}),linked({},{exitAt:null})])assert.equal(D.realized(a),null);
 });
 test('Option RR uses only the stress percentage on filled premium, including lotto and multi-fill',()=>{
@@ -32,12 +35,12 @@ test('Option RR uses only the stress percentage on filled premium, including lot
  assert.equal(D.realized(a).risk,200);assert.equal(D.realized(a).text,'+1.50R');
  assert.deepEqual(a,copy);
  assert.equal(D.realized(option({lottoMode:'true'},{net:-400})).text,'−1.00R');
- assert.equal(D.realized(option({stressedStopPct:'40'},{net:-160})).text,'−1.00R');
- assert.equal(D.realized(option({stressedStopPct:'100'},{net:500})).text,'+1.25R');
- for(const a of [option({stressedStopPct:''}),option({stressedStopPct:'101'}),option({tradePlanSymbol:'SPX'}),option({},{fills:[{side:'SELL'}]}),option({},{exitQuantity:1}),option({},{status:'open_or_missing_exit'}),option({},{fills:[{side:'BUY',source:{Amount:1},quantity:1,price:2}]})])assert.equal(D.realized(a),null);
+ assert.equal(D.realized(option({plannedLossPct:'20',stressedStopPct:'40'},{net:-160})).text,'−1.00R');
+ assert.equal(D.realized(option({plannedLossPct:'75',stressedStopPct:'100'},{net:500})).text,'+1.25R');
+ for(const a of [option({plannedLossPct:'',stressedStopPct:''}),option({plannedLossPct:'',stressedStopPct:'101'}),option({tradePlanSymbol:'SPX'}),option({},{fills:[{side:'SELL'}]}),option({},{exitQuantity:1}),option({},{status:'open_or_missing_exit'}),option({},{fills:[{side:'BUY',source:{Amount:1},quantity:1,price:2}]})])assert.equal(D.realized(a),null);
 });
-test('Unknown, disputed, retrospective or unlinked is never reported as breakeven',()=>{
- for(const change of [x=>x.r.rawBroker=true,x=>x.r.retrospective=true,x=>x.e.recordId='other',x=>x.e.status='suggested',x=>x.e.status='conflict',x=>x.r.status='missed',x=>x.e.trade.unresolved=true,x=>x.e.trade.uncertainStart=true,x=>x.closed=false,x=>x.currency='CAD',x=>x.e.trade.net=NaN]){
+test('Unknown, disputed or unlinked is never reported as breakeven',()=>{
+ for(const change of [x=>x.r.rawBroker=true,x=>x.e.recordId='other',x=>x.e.status='suggested',x=>x.e.status='conflict',x=>x.r.status='missed',x=>x.e.trade.unresolved=true,x=>x.e.trade.uncertainStart=true,x=>x.closed=false,x=>x.currency='CAD',x=>x.e.trade.net=NaN]){
   const x=option();change(x);assert.equal(D.realized(x),null);
  }
 });
@@ -88,4 +91,29 @@ test('Journal execution view excludes opportunities without removing or mutating
  assert.equal(visible[1],records[4]);
  assert.deepEqual(D.executedRows(records.slice(1,4)),[]);
  assert.deepEqual(records,original);
+});
+
+test('Late or retrospective submitted plans still calculate R, with accurate source disclosure',()=>{
+ const a=linked({executionStopPoints:'12.5'},{quantity:1,contract:'MNQZ26',net:50});
+ a.r.recordedAt=200;a.r.retrospective=true;
+ assert.equal(D.realized(a).risk,25);assert.equal(D.realized(a).text,'+2.00R');assert.match(D.realized(a).basis,/timing not independently verified/);
+ a.r.restoredDraftContext={selected:{}};assert.equal(D.realized(a).text,'+2.00R');
+ a.r.fields.executionStopPoints='';a.r.notes=[{id:'saved',kind:'journal_details_revision',fields:{...a.r.fields,executionStopPoints:'12.5'}}];
+ assert.equal(D.realized(a).text,'+2.00R');assert.match(D.realized(a).basis,/retrospective risk/);
+ a.r.notes.push({id:'conflict',kind:'journal_details_revision',fields:{...a.r.fields,executionStopPoints:'5'}});
+ assert.equal(D.realized(a),null,'concurrent edits not guessed');
+ a.r.fields.executionStopPoints='12.5';assert.equal(D.realized(a).risk,25,'later edits cannot override original risk');
+});
+test('Options resolve saved multiplier, legacy percentage and confirmed execution stress without using budget or planned quantity',()=>{
+ const a=option({plannedLossPct:'25',stressLossMultiple:'2',stressedStopPct:''});
+ a.r.recordedAt=200;assert.equal(D.realized(a).text,'+1.50R');
+ assert.equal(D.realized(option({plannedLossPct:'25',stressLossMultiple:'3',stressedStopPct:'25'})).risk,300);
+ assert.equal(D.realized(option({plannedLossPct:'',stressedStopPct:'35'})).risk,140);
+ assert.equal(D.realized(option({plannedLossPct:'90',stressLossMultiple:'2'})).risk,400);
+ assert.equal(D.realized(option({plannedLossPct:'25',stressLossMultiple:'invalid'})),null);
+ a.e.trade.option={underlying:'QQQ',right:'C',strike:600,expiry:'2026-12-10'};
+ a.r.riskDeskEntry={recordId:a.r.id,instrument:'0DTE',confirmedActualFill:true,entry:{ticker:'QQQ',optionType:'Call',strike:600,expiry:'2026-12-10',stressPct:40,qty:7,price:5}};
+ assert.equal(D.realized(a).risk,160);assert.equal(D.realized(a).text,'+1.88R');assert.match(D.realized(a).basis,/confirmed execution/);
+ a.r.riskDeskEntry.entry.strike=601;assert.equal(D.realized(a),null);assert.match(D.realizedInfo(a).reason,/contract differs/);
+ const missing=linked({executionStopPoints:''},{});assert.equal(D.realized(missing),null);assert.match(D.realizedInfo(missing).reason,/stop \(pts\) is missing/);
 });

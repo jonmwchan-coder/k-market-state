@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V30.7 requested — RR from actual saved planning risk
+
+Calculate RR from broker net P&L over recorded execution stop risk in points for futures, and saved stressed risk (planned loss × stress multiplier, capped 100%, lotto 100%) for options using actual broker fill quantity/premium. The submitted trade plan is authoritative; do not confuse frozen market state with final risk inputs or exclude a valid saved plan solely because the trade was logged after the fill. Prefer confirmed options execution stress when contract matches. If original risk is absent, use a compatible pre-entry frozen snapshot or unique saved historical revision, explicitly qualify retrospective provenance. Never infer missing risk from current defaults, budget, targets or planned quantity. Preserve original data and broker reconciliation; show why genuinely unavailable.
+
 ### Daily Review Studio header (December 13, 2026 reference)
 Keep JOURNAL eyebrow, Daily Review Studio title and “Trade reflection, lessons and daily review” subtitle at left, three equal Daily / All Trades / Performance tabs at right with purple active state. On narrow layouts stack the title and tabs. Daily review date bar has visible Review date (ET), previous day, native date picker, next day, Today, and right-aligned Undo / Redo. Preserve ET/past-date status, accessible labels, real handlers and save/revision behavior. Date bar only on Daily; title/nav shared across Journal views.
 
