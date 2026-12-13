@@ -1,6 +1,10 @@
 # Market State — architecture and data-safety map
 
-## Pending V30.6 — Journal columns and Studio header
+## Pending V30.7 — Journal RR source selection
+
+`DKDailyReview.realizedInfo` is a pure read-only calculation using original trade planning fields, immutable confirmed 0DTE stress snapshot, eligible frozen fallback or unique saved details revision if original risk unavailable. Uses the existing Order Entry stress-percent helper; closed unique linked broker execution provides actual USD P&L and actual fill size/premium. Timing provenance is explicit, and blank RR has a reason. No record migration or change to risk logic.
+
+## V30.6 — Journal columns and Studio header
 
 `trade-lab-daily.js` provides shared column definitions, reconciliation display and visibility controls; `trade-lab.js` renders Daily and history tables using the existing journal row model. New local-only preference keys `dk-journal-visible-columns-v1:daily` and `dk-journal-visible-columns-v1:history` contain validated hidden-column names. No trading storage migrations or backend changes. Existing V30.5 `realized()` remains authoritative. `executedRows()` filters only Daily and All Trades presentation rows to live status (including raw broker rows); canonical journal history, Replay, storage, exports and performance still use the original unfiltered records.
 

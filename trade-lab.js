@@ -1526,7 +1526,7 @@ function openJournalTrade(r,e){
  const x=journalRowInfo({r,e}),name=x.name,status=x.status,t=R.thesis(r),f=t.originalFields||{},head=el('div',undefined,'dk-head'),close=el('button','✕');close.type='button';close.setAttribute('aria-label','Close trade details');close.onclick=()=>journalDialog.close();
  head.append(el('h3','Trade '+name.label+' · '+x.side+' · '+x.contract),close);
  journalDialog.replaceChildren(head,el('p',[x.day+' ET',name.account,status.label].filter(Boolean).join(' · '),'dk-muted'));
- const execution=el('section',undefined,'dk-journal-note-block'),realized=window.DKDailyReview.realized(x);execution.append(el('h4','Execution details'));
+ const execution=el('section',undefined,'dk-journal-note-block'),rrInfo=window.DKDailyReview.realizedInfo(x),realized=rrInfo.result;execution.append(el('h4','Execution details'));
  function facts(root,items){const grid=el('div',undefined,'dk-journal-popup-grid');for(const [label,value,cls,tip] of items){const cell=el('div');cell.append(el('small',label,'dk-muted'),el('strong',value==null||value===''?'—':String(value),cls||stateFieldTone(label,value)));if(tip)cell.title=tip;grid.append(cell);}root.append(grid);}
  facts(execution,[
   ['Side',x.side,tone(name.direction),x.sideDetail],['Underlying direction',name.direction],['Quantity',x.qty],
@@ -1536,7 +1536,7 @@ function openJournalTrade(r,e){
   ...(x.option?[['Option type',x.option.right==='P'?'Put':'Call'],['Strike',x.option.strike],['Expiry',x.option.expiry]]:[])
  ]);
  execution.append(el('p',x.sourceVerified?(x.closed?'Closed broker execution; net P&L as imported.':x.open?'Open or missing final exit; † last recorded exit is not confirmed closed.':'Broker execution linked, but closed net P&L is unavailable.'):'* Entry/exit times and prices may be reported or manual, not verified broker fills. Missing fields remain unknown.','dk-muted'));
- if(realized)execution.append(el('p','1R = $'+realized.risk.toFixed(2)+' USD · '+realized.basis,'dk-muted'));
+ if(realized)execution.append(el('p','1R = $'+realized.risk.toFixed(2)+' USD · '+realized.basis,'dk-muted'));else execution.append(el('p','RR unavailable: '+rrInfo.reason,'dk-muted'));
  if(x.sideDetail)execution.append(el('p',x.sideDetail,'dk-muted'));
  journalDialog.append(execution);
  if(r.rawBroker){
@@ -1628,7 +1628,7 @@ function journalTable(host,rows){
   cell(journalPrice(x.entryPx),'dk-journal-num',x.sourceVerified?'Broker entry price':'Manual or unavailable');cell(journalPrice(x.exitPx),'dk-journal-num','Broker average exit price, if available');
   cell(journalMoney(x.net,x.currency,true),'dk-journal-num '+(x.net>0?'dk-good':x.net<0?'dk-bad':'dk-journal-muted'),x.closed?'Closed broker execution; net as imported':'Unknown / ineligible; not breakeven');
 
-  const rr=D.realized(x);cell(rr?.text||'—','dk-journal-num '+(rr?.value>0?'dk-good':rr?.value<0?'dk-bad':'dk-journal-muted'),rr?'Broker net P&L ÷ risk · '+rr.basis:'A closed, linked execution and recorded stop risk are required');
+  const rrInfo=D.realizedInfo(x),rr=rrInfo.result;cell(rr?.text||'—','dk-journal-num '+(rr?.value>0?'dk-good':rr?.value<0?'dk-bad':'dk-journal-muted'),rr?'Broker net P&L ÷ risk · '+rr.basis:rrInfo.reason);
   const actions=cell(undefined,'dk-journal-actions-cell'),notes=el('button','Notes','dk-journal-link'),replay=el('button','▶','dk-journal-replay');notes.type=replay.type='button';notes.onclick=()=>openJournalTrade(r,e);replay.title='Replay at entry';replay.setAttribute('aria-label','Replay trade '+name.label+' at entry');replay.onclick=()=>show('replay',{day:replayDateOf(r),id:r.id});actions.append(notes,replay);body.append(tr);
  }
  table.append(head,body);wrap.append(table);host.append(wrap);
@@ -1729,7 +1729,7 @@ function studioRows(host,rows){
  if(!rows.length){host.append(el('p','No executed trades for this date.','dk-day-empty'));return;}
  const D=window.DKDailyReview,headers=D.columns('daily'),wrap=el('div',undefined,'dk-journal-table-scroll dk-day-table-scroll'),table=el('table',undefined,'dk-journal-table dk-day-table'),body=el('tbody');
  for(const x of rows){
-  const {r,e,name,thesis}=x,rr=D.realized(x),tr=el('tr');
+  const {r,e,name,thesis}=x,rrInfo=D.realizedInfo(x),rr=rrInfo.result,tr=el('tr');
   function cell(text,cls='',title=''){const td=el('td',text,cls);td.dataset.journalColumn=headers[tr.children.length];if(title)td.title=title;tr.append(td);return td;}
   const notes=el('button',undefined,'dk-day-open'),replay=el('button','▷','dk-day-replay');notes.type=replay.type='button';
   notes.setAttribute('aria-label','Open trade '+name.label+' notes');notes.onclick=()=>openJournalTrade(r,e);
@@ -1745,7 +1745,7 @@ function studioRows(host,rows){
   summary.append(top,bottom);notes.append(summary);cell(undefined,'dk-day-trade-detail').append(notes);
   cell(undefined,'dk-reconcile-cell').append(D.statusMark(x,el));
   cell(journalMoney(x.net,x.currency,true),'dk-journal-num '+(x.net>0?'dk-good':x.net<0?'dk-bad':'dk-journal-muted'),x.closed?'Closed broker execution; net as imported':'Unknown / ineligible; not breakeven');
-  cell(rr?.text||'—','dk-journal-num dk-day-rr '+(rr?.value>0?'dk-good':rr?.value<0?'dk-bad':'dk-journal-muted'),rr?'Broker net P&L ÷ risk · '+rr.basis:'A closed, linked execution and recorded stop risk are required');
+  cell(rr?.text||'—','dk-journal-num dk-day-rr '+(rr?.value>0?'dk-good':rr?.value<0?'dk-bad':'dk-journal-muted'),rr?'Broker net P&L ÷ risk · '+rr.basis:rrInfo.reason);
   replay.title='Open in Replay';replay.setAttribute('aria-label','Replay trade '+name.label+' at entry');replay.onclick=()=>show('replay',{day:replayDateOf(r),id:r.id});
   cell(undefined,'dk-journal-actions-cell').append(replay);body.append(tr);
  }

@@ -20,7 +20,7 @@ try{
  const send=(method,params={})=>new Promise((ok,bad)=>{const id=++seq;jobs.set(id,{ok,bad});ws.send(JSON.stringify({id,method,params}));});
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Network.setBlockedURLs',{urls:['https://*','http://*.com/*','http://*.co/*']});
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
- await send('Page.addScriptToEvaluateOnNewDocument',{source:`if(location.hostname==='127.0.0.1'&&!localStorage.getItem('dk-journal-archive-fixtures')){const at=Date.parse('2026-12-10T15:30:00Z'),base={calendarDate:'2026-12-10',status:'live',recordedAt:at,fields:{instrument:'Futures',direction:'Long',account:'Topstep',label:'A'},notes:[]};const manual={...base,id:'archive-manual-fixture'};const broker={...base,id:'archive-broker-fixture',fields:{...base.fields,label:'B'},brokerMatch:{sourceIds:['fixture-source'],trade:{id:'fixture-broker',broker:'Topstep',account:'Topstep',direction:'Long',instrument:'Futures',contract:'NQ',entryAt:at,exitAt:at+60000,quantity:1,entryPrice:20000,exitPrice:20010,net:200,currency:'USD',status:'closed'}}};localStorage.setItem('dk-trade-lab-v1',JSON.stringify({schema:'dk-trade-lab-v1',records:[manual,broker,...['missed','unfilled','cancelled'].map((status,i)=>({...base,id:'journal-opportunity-fixture-'+status,status,recordedAt:at+(i+2)*60000,fields:{...base.fields,label:['C','D','E'][i],notes:'opportunity fixture '+status}}))],states:[],levels:[],visibility:[]}));localStorage.setItem('dk-journal-archive-fixtures','1');}`});
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`if(location.hostname==='127.0.0.1'&&!localStorage.getItem('dk-journal-archive-fixtures')){const at=Date.parse('2026-12-10T15:30:00Z'),base={calendarDate:'2026-12-10',status:'live',recordedAt:at,fields:{instrument:'Futures',direction:'Long',account:'Topstep',label:'A'},notes:[]};const manual={...base,id:'archive-manual-fixture'};const trade={id:'fixture-broker',broker:'Topstep',account:'Topstep',direction:'Long',instrument:'Futures',contract:'NQZ26',entryAt:at,exitAt:at+60000,quantity:1,entryPrice:20000,exitPrice:20010,gross:204,fees:2,commission:2,net:200,currency:'USD',source:{Id:'fixture-broker'}};const broker={...base,id:'archive-broker-fixture',recordedAt:at+30000,fields:{...base.fields,label:'B',executionStopPoints:'10'},plan:{at:at-30000,fields:{...base.fields,executionStopPoints:''}},brokerMatch:{sourceIds:[trade.id],trade}};localStorage.setItem('dk-trade-lab-v1',JSON.stringify({schema:'dk-trade-lab-v1',records:[manual,broker,...['missed','unfilled','cancelled'].map((status,i)=>({...base,id:'journal-opportunity-fixture-'+status,status,recordedAt:at+(i+2)*60000,fields:{...base.fields,label:['C','D','E'][i],notes:'opportunity fixture '+status}}))],states:[],levels:[],visibility:[],brokerImports:[{id:'fixture-import',broker:'Topstep',accountLabel:'Topstep',filename:'synthetic-test-only.csv',items:[trade],calendarDates:['2026-12-10'],recordedAt:at+60000}]}));localStorage.setItem('dk-journal-archive-fixtures','1');}`});
  await send('Page.navigate',{url:'http://127.0.0.1:8765/'});
  const until=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await wait(150);}throw Error('DOM readiness check timed out: '+expression);};
  await until('window.__marketStateLayoutReady === true');
@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V30.6")'),true);
+ assert.equal(await evaluate('document.title.includes("V30.7")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
 
@@ -453,6 +453,8 @@ try{
  assert.deepEqual(dailyTable.names,['Trade','Reconciled','Net P&L','RR','Actions']);
  assert.ok(dailyTable.rows.length>=2);assert.ok(dailyTable.rows.every(r=>JSON.stringify(r)===JSON.stringify(dailyTable.names)));
  assert.ok(dailyTable.marks.includes('Manual · unmatched'));
+ assert.ok(dailyTable.marks.includes('Reconciled'));
+ assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalTradeRows td[data-journal-column=RR]')].some(e=>e.textContent==='+1.00R'&&e.title.includes('10 pt stop'))"),true,'Daily calculates original stop after execution, with real imported broker row');
  assert.equal(await evaluate("!document.getElementById('dkJournalOtherRecords')&&!document.getElementById('dkJournalOtherRows')"),true,'Daily no longer renders opportunity section');
  assert.ok(dailyTable.marks.every(s=>!['Missed','Not filled','Cancelled'].includes(s)));
  const toggleColumn=async(view,name)=>evaluate(`(()=>{const p=document.getElementById('dkJournalColumns-${view}');if(p.hidden)document.querySelector('[aria-controls="dkJournalColumns-${view}"]').click();const input=[...p.querySelectorAll('input')].find(e=>e.dataset.column===${JSON.stringify(name)});input.click();})()`);
@@ -464,6 +466,7 @@ try{
  const historyTable=await columnSnapshot('dkJournalHistoryRows');assert.ok(historyTable.names.includes('Reconciled'));
  assert.equal(historyTable.names[historyTable.names.indexOf('Net P&L')+1],'RR');
  assert.ok(historyTable.rows.every(r=>JSON.stringify(r)===JSON.stringify(historyTable.names)));
+ assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalHistoryRows td[data-journal-column=RR]')].some(e=>e.textContent==='+1.00R')"),true,'All Trades calculates the same RR');
  assert.ok(historyTable.marks.every(s=>!['Missed','Not filled','Cancelled'].includes(s)));
  assert.equal(await evaluate("[...document.getElementById('dkJournalStatus').options].every(o=>!['Missed','Not filled','Cancelled'].includes(o.value))"),true,'Only executed statuses in All Trades filters');
  assert.equal(await evaluate("!document.getElementById('dkJournalColumns-history').innerText.includes('Cancelled')"),true);
