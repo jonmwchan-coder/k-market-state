@@ -1,5 +1,11 @@
 # Market State — production release history
 
+## V30.5 — Daily Review Studio and purple branding — December 13, 2026
+
+Release authorized. The Daily journal shows three independent, resizable reflection fields and signed realized RR, using uniquely linked closed broker net P&L divided by advance planned futures stop risk or actual options entry premium exposure at the saved stressed stop percentage. Missing or unverified inputs display an em dash. Earlier notes, revisions, dictation, dates and existing All Trades/Performance calculations are preserved. Purple mountain icons and matching splash video; versioned PWA assets. No database, authentication, Desk, brokerage or production record changes. The separate All Trades ledger redesign remains a concept.
+
+Original functional candidate `f3cb835297d4cc2c2f9fa675e3e69c66d695d751` passed [CI 49169595442](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49169595442). Final release review restores the original two-argument navigation Cache.put call and adds a targeted regression test; final CI and production verification required. Rollback pin V30.4 `15f5adc205ad9a24ca2a0746a33344a54c3519d0` / `dpl_4ByCRAkvBT43yPZttsaWKt6A2cVD`. Code-only rollback; retain newer records. Physical devices, real dictation, authenticated sync and installed home-screen icon propagation remain unverified.
+
 ## V30.4 — Replay drawer and full-height navigation — December 13, 2026
 
 Replay now opens the compact sidebar from the bottom left. The button sits outside the controls and stays in place across tabs. Playback controls center on the screen with or without desktop scrollbars, wrap on narrow screens and fit phone landscape. The purple Market State rail spans the full viewport. No changes to chart interactions, trading logic, records, cloud sync, backups or authentication.

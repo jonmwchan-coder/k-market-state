@@ -41,3 +41,18 @@ test('Unknown, disputed, retrospective or unlinked is never reported as breakeve
   const x=option();change(x);assert.equal(D.realized(x),null);
  }
 });
+
+test('Service worker refreshes the offline HTML cache with the actual cloned navigation response',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const handlers={},pending=[],cached=new Map(),cloned={body:'fresh navigation'},response={ok:true,clone:()=>cloned};
+ let online=true;
+ const cache={put:(...args)=>{assert.equal(args.length,2,'Cache.put accepts only a request and Response');assert.equal(args[0],'./index.html');assert.equal(args[1],cloned);cached.set(...args);return Promise.resolve();}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8'),{
+  self:{location:{origin:'https://example.test'},registration:{scope:'https://example.test/'},addEventListener:(name,fn)=>{handlers[name]=fn;}},
+  URL,fetch:()=>online?Promise.resolve(response):Promise.reject(Error('offline')),
+  caches:{open:()=>({then:fn=>{const p=Promise.resolve().then(()=>fn(cache));pending.push(p);return p;}}),match:key=>Promise.resolve(cached.get(key))}
+ });
+ const navigate=()=>{let result;handlers.fetch({request:{method:'GET',mode:'navigate',url:'https://example.test/'},respondWith:p=>{result=p;}});return result;};
+ assert.equal(await navigate(),response);await Promise.all(pending);assert.equal(cached.get('./index.html'),cloned);
+ online=false;assert.equal(await navigate(),cloned);
+});
