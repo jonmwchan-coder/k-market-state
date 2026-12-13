@@ -1,6 +1,6 @@
 # Market State — architecture and data-safety map
 
-## Pending V30.5 — Daily Review Studio and purple branding — December 13, 2026
+## V30.5 — Daily Review Studio and purple branding — December 13, 2026
 
 The new `trade-lab-daily.js` mounts independent answer fields over the existing daily note history and supplies the read-only realized R formatter. `daily-review.css` scopes the new Daily layout. `trade-lab.js` retains ownership of the single revision stream, pending recovery keys, conflicts and saves. Text remains plain, with title lines and reversible escaping for pasted headings. Original template sections load separately. Unrecognized or combined text stays in an editable Earlier notes field. Unchanged notes preserve their original representation. The shared microphone bookmarks the selected field and date.
 
