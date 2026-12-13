@@ -91,7 +91,7 @@ function makeReview(C){
  const effortSide=value=>Object.hasOwn(v3DecisionDefinitions.effort,value)?value:null;
  const effortDescription=value=>value==='Buyers'?'Buyers failing':value==='Sellers'?'Sellers failing':value==='Neutral'?'No clear failing side':({'Demonstrated':'Legacy: demonstrated opposing failure (side unrecorded)','Partial':'Legacy: partial opposing failure (side unrecorded)','Not demonstrated':'Legacy: failure not demonstrated'}[value]||value||null);
  const effortSummary=f=>f?.observedEffortSide?[f.observedEffortSide+' observed',f.effortAttempt,f.effortStatus].filter(Boolean).join(' · '):effortDescription(f?.effort);
- const retrospectiveStateChoices={htf:['Bullish','Neutral','Bearish'],regime:['TrendBull','TrendBear','Transition','Range'],leg:['Up','Rotational','Down'],lean:['Long','Neutral','Short'],pressure:['Bullish','Neutral','Bearish'],noTrade:[true,false]};
+ const retrospectiveStateChoices={htf:['Bullish','Neutral','Bearish','Transition','Range'],regime:['TrendBull','TrendBear','Transition','Range'],leg:['Up','Rotational','Down'],lean:['Long','Neutral','Short'],pressure:['Bullish','Neutral','Bearish'],noTrade:[true,false]};
  function retrospectiveStateValue(fields){
   const x=fields?.retrospectiveMarketState;if(!x||x.retrospective!==true||!x.state||typeof x.state!=='object')return null;
   const state={};for(const [key,values] of Object.entries(retrospectiveStateChoices))if(values.includes(x.state[key]))state[key]=x.state[key];
