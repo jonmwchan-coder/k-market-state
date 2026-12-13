@@ -21,6 +21,7 @@ on:
       - "v29-2-10-state-summary"
       - "v29-2-11-mobile-replay-snap"
       - "v30-0-precision-rail"
+      - "v30-1-persistent-rail"
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,13 +37,13 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production eb2fef5ed029dd5665e399a387fbfe844b0ae7ff
+          git worktree add --detach /tmp/market-production 38c77ee7331c37b0cae477503cee68c263f8cfc5
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
-          const unchanged=['trade-lab.js','trade-lab-core.js','trade-lab-plan.js','trade-lab-broker.js','trade-lab-cloud.js','trade-lab-history-storage.js','trade-lab-risk-bridge.js','trade-lab-risk-ui.js','trade-lab-risk-view.js','trade-lab-dictation.js','vercel.json'];
-          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V29.2.11');
-          console.log('Other-tab layout/router, Replay, execution and storage code byte-identical to production');
+          const unchanged=['trade-lab.js','trade-lab-core.js','trade-lab-plan.js','trade-lab-broker.js','trade-lab-cloud.js','trade-lab-history-storage.js','trade-lab-risk-bridge.js','trade-lab-risk-ui.js','trade-lab-risk-view.js','trade-lab-dictation.js','trade-lab-review.js','vercel.json'];
+          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V30.0');
+          console.log('Trade Lab router, Replay chart code, execution, storage and HTF review code byte-identical to production');
           const html=fs.readFileSync('index.html','utf8');
           for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){if(match[1].trim())new Function(match[1]);}
           console.log('Inline scripts parse successfully');
