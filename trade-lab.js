@@ -2807,7 +2807,7 @@ const isZone=k=>k.endsWith('AOI');
   importSave.textContent=groups.size>1?'Import to '+groups.size+' groups':only&&only!==selectedKey?'Import to '+only.replace('|',' · '):'Import to '+k;
  }
  bulkDialog.addEventListener('click',e=>{if(e.target!==bulkDialog)return;const r=bulkDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)bulkDialog.close();});
- bulkDialog.addEventListener('close',()=>{fileReadToken++;dropzone.classList.remove('is-dragging');});
+ bulkDialog.addEventListener('close',()=>{if(!bulkDialog.open){fileReadToken++;dropzone.classList.remove('is-dragging');}});
  dropzone.addEventListener('dragover',e=>{e.preventDefault();dropzone.classList.add('is-dragging');});
  dropzone.addEventListener('dragleave',()=>dropzone.classList.remove('is-dragging'));
  dropzone.addEventListener('drop',e=>{e.preventDefault();dropzone.classList.remove('is-dragging');const files=e.dataTransfer?.files;if(files?.length===1)readBulkFile(files[0]);else tell('dkLevelStatus','Choose one TXT or CSV file.');});
@@ -2945,7 +2945,7 @@ async function readBulkFile(file){
  catch(err){if(token===fileReadToken){fileName.textContent='Drop file here or click to upload';tell('dkLevelStatus',err.message);}}
 }
 importFile.onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readBulkFile(file);};
-for(const input of [importText,importKind,importSymbol,importTime])input.addEventListener('input',()=>{if(input===importText)fileReadToken++;invalidateLevelPreview();});
+for(const input of [importText,importKind,importSymbol,importTime])input.addEventListener('input',()=>{if(input===importText){fileReadToken++;fileName.textContent='Drop file here or click to upload';}invalidateLevelPreview();});
 for(const input of [importKind,importSymbol,importTime])input.addEventListener('change',()=>{if(levelPreviewSignature!==importSignature())invalidateLevelPreview();});
 previewBtn.onclick=previewLevels;
 function commitLevels(){
