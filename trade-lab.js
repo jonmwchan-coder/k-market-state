@@ -2737,11 +2737,95 @@ const isZone=k=>k.endsWith('AOI');
  let browseTicker='NQ';
  function refreshTickerPicks(){const tickers=availableTickers();for(const id of ['dkLevelBrowseSymbol','dkQuickSymbol','dkLevelSymbol','dkStyleSymbol']){const select=$(id),old=select.value;opt(select,tickers);select.value=tickers.includes(old)?old:tickers.includes(browseTicker)?browseTicker:'NQ';}tickerSelect.value=tickers.includes(browseTicker)?browseTicker:'NQ';for(const select of [$('dkRangeSymbol'),$('dkRefSymbol')].filter(Boolean)){const old=select.value,options=select.name==='rangeSymbol'&&C.underlyingSymbol(old)===old&&!tickers.includes(old)?[...tickers,old]:tickers;opt(select,options);select.value=options.includes(old)?old:'NQ';}}
  tickerAdd.onclick=()=>{const sym=C.underlyingSymbol(tickerInput.value);if(!sym)return tell('dkGroupStatus','Enter a valid underlying ticker, not an option contract.');if(!customTickers.includes(sym)&&!['NQ','SPX'].includes(sym))customTickers.push(sym);try{localStorage.setItem(tickerPref,JSON.stringify(customTickers));}catch(e){tell('dkGroupStatus','Ticker preference could not be saved locally.');}tickerInput.value='';selectTicker(sym);};
- function selectTicker(sym){browseTicker=sym;refreshTickerPicks();for(const id of ['dkQuickSymbol','dkLevelSymbol','dkStyleSymbol'])$(id).value=sym;invalidateLevelPreview();refreshLevels();updateQuickKind();loadStyle();}
+ function selectTicker(sym){browseTicker=sym;refreshTickerPicks();activateWorkspaceCategory(workspaceKind);}
  tickerSelect.onchange=()=>selectTicker(tickerSelect.value);
  const levelPanels={};for(const [i,key,title] of [[1,'quick','Add one level / AOI'],[2,'bulk','Bulk import / replace'],[3,'style','Chart styles']]){const section=panels.levels.children[i];const detail=el('details',undefined,'dk-card dk-level-editor');detail.append(el('summary',title));while(section.firstChild){const n=section.firstChild;if(n.tagName==='H2')n.remove();else detail.append(n);}section.replaceWith(detail);levelPanels[key]=detail;}
  layout.textContent+='.dk-level-tickerbar{display:grid;grid-template-columns:minmax(70px,1fr) minmax(80px,1.2fr) auto;gap:6px;align-items:center;margin:8px 0}.dk-level-tickerbar button{padding:6px 9px;font-size:12px;min-height:42px}.dk-level-tickerbar input,.dk-level-tickerbar select{font-size:14px;padding:6px}.dk-level-editor>summary{font-weight:750;padding:5px 0}.dk-level-editor[open]>summary{margin-bottom:10px}#dkLevelsList .dk-level-group{padding:8px 9px}#dkLevelsList .dk-level-group>summary{font-size:14px;font-weight:750;cursor:pointer}#dkLevelsList .dk-level-group .dk-actions{gap:5px;margin:8px 0}#dkLevelsList .dk-level-group button{min-height:36px;padding:5px 9px;font-size:12px;flex:0 1 auto}#dkLevelsList .dk-level-line{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-top:1px solid #332a40;font-size:12px;overflow-wrap:anywhere}#dkLevelsList .dk-level-history{max-height:260px;overflow:auto;margin-top:8px}';
 
+
+ // Level Workspace: preserve existing import controls and append-only level events.
+ let workspaceKind='DK',workspaceSelected=new Set(),workspaceEdit=null,workspaceHistory=false,workspaceStyleScope='category',workspaceStyleTouched=new Set(),workspaceStyleBaseline=null,workspaceStyleRows=[];
+ const levelPage=panels.levels,oldList=$('dkLevelsList'),oldStatus=$('dkGroupStatus'),oldSection=levelPage.children[0];
+ const workspace=el('div',undefined,'dk-level-workspace');workspace.id='dkLevelWorkspace';
+ function lwButton(id,title,fn,cls){const b=el('button',title,cls);b.type='button';if(id)b.id=id;b.onclick=fn;return b;}
+ const header=el('header',undefined,'dk-lw-header'),heading=el('div');
+ heading.append(el('small','LIVE DECISION STACK'),el('h2','Level Workspace'),el('p','Manage levels and AOIs by instrument and category.','dk-muted'));
+ const headerActions=el('div',undefined,'dk-lw-actions');
+ const addLevelBtn=lwButton('dkLWAdd','+ Add level',()=>startWorkspaceAdd(),'dk-primary'),bulkBtn=lwButton('dkLWBulk','Bulk import / replace',()=>openWorkspaceImport()),replayBtn=lwButton('dkLWReplay','Open Replay',()=>show('replay'));
+ headerActions.append(addLevelBtn,bulkBtn,replayBtn);header.append(heading,headerActions);
+ const instrumentBar=el('div',undefined,'dk-lw-instruments'),nqButton=lwButton('dkLWNQ','NQ',()=>selectTicker('NQ')),spxButton=lwButton('dkLWSPX','SPX',()=>selectTicker('SPX'));instrumentBar.append(nqButton,spxButton,tickerBar);
+ tickerSelect.setAttribute('aria-label','Browse instrument / other ticker');tickerAdd.textContent='Add ticker';
+ const grid=el('div',undefined,'dk-lw-grid'),categories=el('aside',undefined,'dk-lw-panel dk-lw-categories'),center=el('section',undefined,'dk-lw-panel dk-lw-center'),editor=el('aside',undefined,'dk-lw-panel dk-lw-editor');
+ const catList=el('div',undefined,'dk-lw-catlist');catList.id='dkLWCats';categories.append(el('h3','Categories'),catList);
+ const centerHead=el('div',undefined,'dk-lw-centerhead'),centerTitle=el('h3');centerTitle.id='dkLWTitle';
+ const histBtn=lwButton('dkLWHistory','History',()=>{workspaceHistory=!workspaceHistory;refreshLevels();});histBtn.setAttribute('aria-pressed','false');centerHead.append(centerTitle,histBtn);
+ const selectionBar=el('div',undefined,'dk-lw-selection'),selectedCount=el('strong');selectedCount.id='dkLWSelected';selectionBar.id='dkLWSelection';selectionBar.hidden=true;
+ const bulkStyleBtn=lwButton('dkLWStyleSelected','Change style',()=>{workspaceStyleScope='selected';loadStyle();levelPanels.style.open=true;levelPanels.style.scrollIntoView({block:'nearest'});});
+ const deleteBtn=lwButton('dkLWDelete','Delete',()=>deleteWorkspaceSelection(),'dk-lw-danger'),clearSelectionBtn=lwButton('dkLWClearSelection','Clear',()=>setWorkspaceSelection([]));
+ selectionBar.append(selectedCount,bulkStyleBtn,deleteBtn,clearSelectionBtn);
+ const groupTools=el('div',undefined,'dk-lw-actions'),exportBtn=lwButton('dkLWExport','Export group',()=>exportGroup(browseTicker,workspaceKind)),clearBtn=lwButton('dkLWClearGroup','Clear group',()=>clearGroup(browseTicker,workspaceKind),'dk-lw-danger');groupTools.append(exportBtn,clearBtn);
+ oldList.className='dk-lw-tablewrap';oldStatus.setAttribute('role','status');center.append(centerHead,selectionBar,oldList,groupTools,oldStatus);
+ const editHeading=el('h3','Add level / AOI');editHeading.id='dkLWEditTitle';editor.append(editHeading);
+ levelPanels.quick.querySelector('summary').textContent='Level details';levelPanels.style.querySelector('summary').textContent='Chart style';levelPanels.quick.open=true;levelPanels.style.open=true;
+ const cancelEdit=lwButton('dkLWCancelEdit','Cancel edit',()=>setWorkspaceSelection([]));cancelEdit.hidden=true;levelPanels.quick.append(cancelEdit);
+ const scopeRow=el('div',undefined,'dk-lw-actions'),categoryScope=lwButton('dkLWCategoryStyle','Category',()=>{workspaceStyleScope='category';loadStyle();}),selectedScope=lwButton('dkLWSelectedStyle','Selected levels',()=>{workspaceStyleScope='selected';loadStyle();});scopeRow.append(categoryScope,selectedScope);
+ const styleHelp=el('p','','dk-muted');styleHelp.id='dkLWStyleHelp';levelPanels.style.querySelector('summary').after(scopeRow,styleHelp);
+ editor.append(levelPanels.quick,levelPanels.style);grid.append(categories,center,editor);
+ const bulkDialog=el('dialog',undefined,'dk-modal dk-lw-import');bulkDialog.id='dkLWImportDialog';bulkDialog.setAttribute('aria-label','Bulk import / replace levels');
+ const bulkClose=lwButton('dkLWCloseImport','Close',()=>bulkDialog.close());bulkDialog.append(bulkClose,levelPanels.bulk);levelPanels.bulk.open=true;
+ bulkDialog.addEventListener('click',e=>{if(e.target!==bulkDialog)return;const r=bulkDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)bulkDialog.close();});
+ workspace.append(header,instrumentBar,grid,bulkDialog);oldSection.remove();levelPage.append(workspace);
+ function workspaceRows(){return uniqueActive(groupRows(browseTicker,workspaceKind)).sort((a,b)=>a.low-b.low);}
+ function selectedWorkspaceRows(){return workspaceRows().filter(r=>workspaceSelected.has(r.id));}
+ function levelStyleKey(r){return r.kind==='DK'?r.symbol+'|DK|'+r.low:r.key;}
+ const overrideKind='Level override';
+ function levelOverride(r){
+  const result={};for(const event of (store.styles||[]).filter(x=>x.kind===overrideKind&&x.symbol===r.symbol&&x.levelKind===r.kind&&x.levelKey===levelStyleKey(r)).sort((a,b)=>a.recordedAt-b.recordedAt||String(a.id).localeCompare(String(b.id))))Object.assign(result,event.patch||{});
+  return result;
+ }
+ function levelStyleFor(r){const category=styleFor(r.symbol,r.kind),override=levelOverride(r);return {...category,...override,hidden:!!category.hidden||!!override.hidden};}
+ function resetWorkspaceFields(){
+  workspaceEdit=null;$('dkQuickSymbol').value=browseTicker;$('dkQuickKind').value=workspaceKind;
+  for(const id of ['dkQuickLow','dkQuickHigh','dkQuickLabel'])$(id).value='';
+  updateQuickKind();
+ }
+ function setWorkspaceSelection(ids){
+  workspaceSelected=new Set(ids);const rows=selectedWorkspaceRows();
+  workspaceStyleScope=rows.length&&rows.every(r=>!r.projectionDate)?'selected':'category';
+  if(rows.length===1&&!rows[0].projectionDate)startWorkspaceEdit(rows[0]);else resetWorkspaceFields();
+  refreshLevels();loadStyle();
+ }
+ function updateWorkspaceEditor(count=0){
+  editHeading.textContent=workspaceEdit?'Edit level / AOI':count>1?'Multiple levels selected':'Add level / AOI';
+  const blocked=count>1||count===1&&selectedWorkspaceRows()[0]?.projectionDate;
+  for(const id of ['dkQuickSymbol','dkQuickKind','dkQuickLow','dkQuickHigh','dkQuickLabel','dkQuickSave'])$(id).disabled=!!blocked||!!workspaceEdit&&['dkQuickSymbol','dkQuickKind'].includes(id)||id==='dkQuickHigh'&&!isZone($('dkQuickKind').value);
+  $('dkQuickSave').textContent=workspaceEdit?'Save changes':'Save level';cancelEdit.hidden=!workspaceEdit;
+ }
+ function startWorkspaceAdd(){
+  workspaceSelected.clear();workspaceStyleScope='category';resetWorkspaceFields();
+  levelPanels.quick.open=true;refreshLevels();loadStyle();
+ }
+ function startWorkspaceEdit(r){
+  if(r.projectionDate)return tell('dkGroupStatus','Opening-range projections are generated from candles in Replay.');
+  workspaceEdit={id:r.id,key:r.key,symbol:r.symbol,kind:r.kind};$('dkQuickSymbol').value=r.symbol;$('dkQuickKind').value=r.kind;updateQuickKind();$('dkQuickLow').value=String(r.low);$('dkQuickHigh').value=isZone(r.kind)?String(r.high):'';$('dkQuickLabel').value=r.label;levelPanels.quick.open=true;updateWorkspaceEditor(1);
+ }
+ function activateWorkspaceCategory(kind){
+  workspaceKind=kind;workspaceHistory=false;workspaceSelected.clear();workspaceEdit=null;workspaceStyleScope='category';
+  $('dkStyleSymbol').value=browseTicker;$('dkStyleKind').value=kind==='IL'?'IH':kind;
+  $('dkLevelSymbol').value=browseTicker;$('dkLevelKind').value=kind;invalidateLevelPreview();startWorkspaceAdd();
+ }
+ function openWorkspaceImport(){
+  $('dkLevelSymbol').value=browseTicker;$('dkLevelKind').value=workspaceKind;$('dkLevelTime').value=C.etInput();invalidateLevelPreview();levelPanels.bulk.open=true;bulkDialog.showModal();$('dkLevelText').focus();
+ }
+ function deleteWorkspaceSelection(){
+  const selected=selectedWorkspaceRows();if(!selected.length)return;
+  const identity=new Set(selected.map(levelStyleKey)),rows=groupRows(browseTicker,workspaceKind).filter(r=>identity.has(levelStyleKey(r)));
+  const warning=selected.some(r=>r.projectionDate)?' Automatic opening-range projections may still appear in Replay.':'';
+  if(!confirm('Remove '+selected.length+' selected '+browseTicker+' '+workspaceKind+' level(s) from the current map? Historical versions are retained.'+warning))return;
+  if(retireMany(rows)){startWorkspaceAdd();tell('dkGroupStatus',selected.length+' level(s) removed prospectively. History retained.');}
+ }
+
+layout.textContent+="\n #dk-levels{width:min(1380px,100%);min-width:0;container-type:inline-size}\n #dkLevelWorkspace{display:grid;gap:12px;min-width:0;color:#eee8f7}\n #dkLevelWorkspace [hidden]{display:none!important}\n #dkLevelWorkspace h2,#dkLevelWorkspace h3,#dkLevelWorkspace p{margin:0}\n #dkLevelWorkspace h2{font-size:clamp(23px,3vw,30px);font-weight:620;letter-spacing:-.035em}\n #dkLevelWorkspace h3{font-size:15px;font-weight:620}\n #dkLevelWorkspace .dk-lw-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}\n #dkLevelWorkspace .dk-lw-header small{font-size:10px;letter-spacing:.12em;color:#c7b7df}\n #dkLevelWorkspace .dk-lw-actions,#dkLevelWorkspace .dk-lw-instruments{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0}\n #dkLevelWorkspace button{font-size:12px;min-height:42px;border-radius:7px;padding:7px 10px;font-weight:500;box-shadow:none}\n #dkLevelWorkspace button[aria-pressed=true],#dkLevelWorkspace button[aria-selected=true]{background:#4e2c80;border-color:#9366d1;color:#fff}\n #dkLevelWorkspace .dk-lw-instruments>.dk-level-tickerbar{flex:1 1 260px;margin:0;max-width:560px;min-width:0}\n #dkLevelWorkspace .dk-lw-instruments>button{min-width:70px}\n #dkLevelWorkspace .dk-lw-grid{display:grid;grid-template-columns:minmax(128px,.8fr) minmax(0,2.35fr) minmax(235px,1.38fr);gap:10px;align-items:start;min-width:0}\n #dkLevelWorkspace .dk-lw-panel{padding:11px;background:#15121e;border:1px solid #3a3047;border-radius:10px;min-width:0}\n #dkLevelWorkspace .dk-lw-catlist{display:grid;gap:3px;margin-top:10px}\n #dkLevelWorkspace .dk-lw-catlist button{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:normal;text-align:left;background:transparent;border-color:transparent;border-bottom-color:#2c2538;border-radius:5px;min-width:0;min-height:40px}\n #dkLevelWorkspace .dk-lw-catlist button[aria-selected=true]{background:#462a6d;border-color:#71529f}\n #dkLevelWorkspace .dk-lw-count{font-variant-numeric:tabular-nums;color:#cbbbe2;background:#272034;border:1px solid #4a3b60;padding:2px 6px;border-radius:5px;min-width:23px;text-align:center;font-size:11px}\n #dkLevelWorkspace .dk-lw-centerhead{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}\n #dkLevelWorkspace .dk-lw-selection{background:#2c2044;border:1px solid #7450aa;border-radius:7px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px;margin-bottom:8px}\n #dkLevelWorkspace .dk-lw-selection strong{font-size:12px;margin-right:auto}\n #dkLevelWorkspace .dk-lw-danger{color:#fecaca;border-color:#884354;background:#361d2b}\n #dkLevelWorkspace .dk-lw-tablewrap{overflow-x:auto;max-width:100%;min-width:0;margin:0 0 9px}\n #dkLevelWorkspace table{width:100%;border-collapse:collapse;font-size:12px;min-width:295px;table-layout:auto}\n #dkLevelWorkspace th{font-weight:550;color:#b5a9c8;font-size:11px;text-align:left}\n #dkLevelWorkspace th,#dkLevelWorkspace td{padding:7px 5px;border-bottom:1px solid #352c44;vertical-align:middle}\n #dkLevelWorkspace th:first-child,#dkLevelWorkspace td:first-child{width:32px;text-align:center;padding-left:0;padding-right:2px}\n #dkLevelWorkspace td:nth-child(3){font-variant-numeric:tabular-nums;white-space:nowrap}\n #dkLevelWorkspace td:nth-child(4){font-size:11px;color:#afa4bf;white-space:normal}\n #dkLevelWorkspace td:nth-child(2){overflow-wrap:anywhere}\n #dkLevelWorkspace tr[data-selected=true]{background:#2a203d}\n #dkLevelWorkspace tr button{min-height:34px;padding:4px 7px;font-size:11px}\n #dkLevelWorkspace .dk-lw-sample{display:inline-block;vertical-align:middle;width:29px;margin-right:5px;min-height:2px}\n #dkLevelWorkspace input[type=checkbox]{accent-color:#a78bfa;width:21px;height:21px;margin:5px;cursor:pointer;vertical-align:middle}\n #dkLevelWorkspace .dk-lw-editor>.dk-level-editor{padding:10px 0 0;border:0;border-radius:0;background:transparent;margin-top:8px;border-top:1px solid #392f47}\n #dkLevelWorkspace .dk-lw-editor .dk-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}\n #dkLevelWorkspace .dk-lw-editor .dk-form label{font-size:11px;font-weight:500;gap:4px}\n #dkLevelWorkspace .dk-lw-editor input:not([type=checkbox]),#dkLevelWorkspace .dk-lw-editor select{font-size:13px;min-height:40px;padding:7px;border-radius:6px}\n #dkLevelWorkspace #dkQuickSave,#dkLevelWorkspace #dkStyleSave{width:100%;margin-top:8px}\n #dkLevelWorkspace .dk-lw-editor .dk-status,#dkLevelWorkspace #dkGroupStatus{font-size:12px;margin:6px 0;min-height:0}\n #dkLevelWorkspace .dk-lw-footer{font-size:11px;color:#aa9dbf;margin:8px 0}\n #dkLWImportDialog{width:min(680px,calc(100% - 28px));max-height:90dvh;overflow:auto;border:1px solid #594675;border-radius:12px;background:#171321;color:#eee8f7;padding:16px}\n #dkLWImportDialog::backdrop{background:#08060caa}\n #dkLWImportDialog .dk-level-editor{border:0;padding:6px 0;background:transparent}\n #dkLWImportDialog textarea{min-height:140px}\n #dkLWCloseImport{float:right}\n @container (max-width:850px){#dkLevelWorkspace .dk-lw-grid{grid-template-columns:minmax(110px,.7fr) minmax(0,2fr)}#dkLevelWorkspace .dk-lw-editor{grid-column:1/-1}}\n @container (max-width:520px){#dkLevelWorkspace .dk-lw-grid{grid-template-columns:minmax(0,1fr)}#dkLevelWorkspace .dk-lw-catlist{display:flex;overflow-x:auto;gap:5px;scrollbar-width:thin;padding-bottom:4px}#dkLevelWorkspace .dk-lw-catlist button{flex:0 0 auto;white-space:nowrap}#dkLevelWorkspace .dk-lw-panel{padding:9px}#dkLevelWorkspace .dk-lw-instruments>.dk-level-tickerbar{flex-basis:100%}#dkLevelWorkspace .dk-lw-header{gap:7px}}\n";
 function levelGroup(x){return x.symbol+'|'+x.kind;}
 function version(r,at=Date.now(),retired=false){const now=Date.now();return {...r,id:uid(),key:r.key||[r.symbol,r.kind,r.label].join('|'),effectiveAt:at,recordedAt:now,timing:now-at>120000?'historical_user_report':'recorded_now',retired};}
 function activeNow(){return C.activeLevels(store.levels,Date.now());}
@@ -2775,19 +2859,26 @@ function quickLevelValues(symbol,kind,lowerText,upperText,labelText){
 }
 $('dkQuickSave').onclick=()=>{try{
  const {swapped,...r}=quickLevelValues($('dkQuickSymbol').value,$('dkQuickKind').value,$('dkQuickLow').value,$('dkQuickHigh').value,$('dkQuickLabel').value);
- const {symbol,kind,label,low,high}=r;
- const same=groupRows(symbol,kind).filter(x=>x.low===low&&x.high===high||x.label===label);if(same.length&&!confirm('A matching price or label already exists. Replace its active version?'))return;
- const now=Date.now(),events=[...same.filter(x=>x.key!==r.key).map(x=>version(x,now,true)),version(r,now)];
- if(persist({...store,levels:[...store.levels,...events]})){
-  $('dkQuickLow').value='';$('dkQuickHigh').value='';refreshLevels();
+ const {symbol,kind,label,low,high}=r,original=workspaceEdit?activeNow().find(x=>x.id===workspaceEdit.id):null;
+ if(workspaceEdit&&(!original||original.symbol!==symbol||original.kind!==kind||original.projectionDate))throw Error('The selected version changed. Select the current level again before editing.');
+ const existing=groupRows(symbol,kind),same=existing.filter(x=>x.id!==original?.id&&(x.low===low&&x.high===high||x.label===label));
+ if(same.length&&!confirm('A matching price or label already exists. Replace its active version?'))return;
+ const now=Date.now(),oldRows=original?existing.filter(x=>levelStyleKey(x)===levelStyleKey(original)):[];
+ const retired=[...new Map([...oldRows,...same].filter(x=>x.key!==r.key).map(x=>[x.key,x])).values()];
+ const events=[...retired.map(x=>version(x,now,true)),version(r,now)];
+ const patch=original&&levelStyleKey(original)!==levelStyleKey(r)?levelOverride(original):{};
+ const next={...store,levels:[...store.levels,...events]};
+ if(Object.keys(patch).length)next.styles=[...(store.styles||[]),{id:uid(),kind:overrideKind,symbol,levelKind:kind,levelKey:levelStyleKey(r),patch,recordedAt:now}];
+ if(persist(next)){browseTicker=symbol;workspaceKind=kind;refreshTickerPicks();activateWorkspaceCategory(kind);
   tell('dkQuickStatus','Saved '+symbol+' '+label+(isZone(kind)?' · UB '+high+' · LB '+low:' · '+low)+(swapped?' (bounds reordered automatically).':'.'));
  }
 }catch(e){tell('dkQuickStatus',e.message);}};
 $('dkLevelTemplate').onclick=()=>download(new File(['NQ DK Levels below\n26933.00 | 27000.25\nSPX DK Lvls below\n7306.18 | 7321.00\nTSLA My Level levels\n400.00 | 405.50\nMY My Level levels\n12.50 | 14.25\n'],'ticker-level-template.txt',{type:'text/plain'}));
 $('dkLevelTime').value=C.etInput();
-let previewErrors=[];
-function invalidateLevelPreview(){levelPreview=[];previewErrors=[];$('dkSaveLevels').disabled=true;$('dkReplaceLevels').disabled=true;$('dkLevelPreview').replaceChildren();tell('dkLevelStatus','Preview again after editing.');}
-function previewLevels(){try{C.fromET($('dkLevelTime').value);const p=C.parseLevels($('dkLevelText').value,$('dkLevelSymbol').value,$('dkLevelKind').value);levelPreview=p.rows;previewErrors=p.errors;$('dkSaveLevels').disabled=!p.rows.length;$('dkReplaceLevels').disabled=!p.rows.length||p.errors.length>0;
+let previewErrors=[],levelPreviewSignature='';
+function importSignature(){return JSON.stringify(['dkLevelSymbol','dkLevelKind','dkLevelTime','dkLevelText'].map(id=>$(id).value));}
+function invalidateLevelPreview(){levelPreview=[];previewErrors=[];levelPreviewSignature='';$('dkSaveLevels').disabled=true;$('dkReplaceLevels').disabled=true;$('dkLevelPreview').replaceChildren();tell('dkLevelStatus','Preview again after editing.');}
+function previewLevels(){invalidateLevelPreview();try{C.fromET($('dkLevelTime').value);const p=C.parseLevels($('dkLevelText').value,$('dkLevelSymbol').value,$('dkLevelKind').value);const invalid=p.rows.filter(r=>isZone(r.kind)?r.low===r.high:r.low!==r.high);p.errors.push(...invalid.map(r=>'Incorrect price/bounds for '+r.symbol+' '+r.kind+': '+r.label));p.rows=p.rows.filter(r=>!invalid.includes(r));levelPreview=p.rows;previewErrors=p.errors;levelPreviewSignature=importSignature();$('dkSaveLevels').disabled=!p.rows.length;$('dkReplaceLevels').disabled=!p.rows.length||p.errors.length>0;
  const groups=new Map();for(const r of p.rows){const key=levelGroup(r);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
  $('dkLevelPreview').replaceChildren(...[...groups.entries()].map(([key,rows])=>{const box=el('details',undefined,'dk-record');box.append(el('summary',key.replace('|',' · ')+' · '+rows.length+' prices'),el('p',rows.map(r=>r.label+': '+r.low+(r.high!==r.low?'–'+r.high:'')).join('\n')));return box;}));
  tell('dkLevelStatus',p.rows.length+' valid levels · '+groups.size+' groups. '+(p.errors.length?'Fix '+p.errors.length+' malformed values before replacing a group:\n'+p.errors.slice(0,20).join('\n'):'No parse errors.')+(p.warnings?.length?'\n'+p.warnings.length+' instrument assignments inferred from prices. Check grouped counts.':''));
@@ -2795,9 +2886,10 @@ function previewLevels(){try{C.fromET($('dkLevelTime').value);const p=C.parseLev
 $('dkLevelFile').onchange=async e=>{try{if(e.target.files[0]){$('dkLevelText').value=await e.target.files[0].text();invalidateLevelPreview();previewLevels();}}catch(err){tell('dkLevelStatus',err.message);}finally{e.target.value='';}};
 for(const id of ['dkLevelText','dkLevelKind','dkLevelSymbol','dkLevelTime'])$(id).addEventListener('input',invalidateLevelPreview);
 $('dkPreviewLevels').onclick=previewLevels;
-function commitLevels(replace){try{if(!levelPreview.length)throw Error('Preview first.');const at=C.fromET($('dkLevelTime').value),now=Date.now();if(at>now+1000)throw Error('Future effective time is not allowed.');if(replace&&previewErrors.length)throw Error('Fix malformed rows before replacing.');
+function commitLevels(replace){try{if(!levelPreview.length||levelPreviewSignature!==importSignature())throw Error('Preview the current target and text first.');const at=C.fromET($('dkLevelTime').value),now=Date.now();if(at>now+1000)throw Error('Future effective time is not allowed.');if(replace&&previewErrors.length)throw Error('Fix malformed rows before replacing.');
  const groups=new Set(levelPreview.map(levelGroup)),active=C.activeLevels(store.levels,at),retire=replace?active.filter(x=>groups.has(levelGroup(x))):[];
  if(replace&&!confirm('Replace only these groups: '+[...groups].map(x=>x.replace('|',' ')).join(', ')+'? '+retire.length+' active versions will be retired at the selected effective time.'))return;
+ if(!replace&&[...groups].some(g=>g!==levelGroup({symbol:$('dkLevelSymbol').value,kind:$('dkLevelKind').value}))&&!confirm('Import into these previewed instrument/category groups: '+[...groups].map(x=>x.replace('|',' · ')).join(', ')+'?'))return;
  if(!replace&&previewErrors.length&&!confirm('Import only valid rows and leave malformed rows out?'))return;
  const incoming=new Set(levelPreview.map(r=>[r.symbol,r.kind,r.label].join('|'))),events=retire.filter(x=>!incoming.has(x.key)).map(x=>version(x,at,true));let count=0,duplicates=0;
  for(const r of levelPreview){const key=[r.symbol,r.kind,r.label].join('|'),same=active.filter(x=>levelGroup(x)===levelGroup(r)&&(x.key===key||r.kind==='DK'&&x.low===r.low));
@@ -2805,28 +2897,39 @@ function commitLevels(replace){try{if(!levelPreview.length)throw Error('Preview 
  if(!replace)for(const x of same.filter(x=>x.key!==key))events.push(version(x,at,true));
  events.push(version({...r,key},at));count++;}
  if(events.length&&!persist({...store,levels:[...store.levels,...events]}))return;
- levelPreview=[];previewErrors=[];$('dkSaveLevels').disabled=true;$('dkReplaceLevels').disabled=true;$('dkLevelPreview').replaceChildren();refreshLevels();tell('dkLevelStatus',count+' level versions saved; '+duplicates+' identical prices skipped.');
+ levelPreview=[];previewErrors=[];levelPreviewSignature='';$('dkSaveLevels').disabled=true;$('dkReplaceLevels').disabled=true;$('dkLevelPreview').replaceChildren();refreshLevels();tell('dkLevelStatus',count+' level versions saved; '+duplicates+' identical prices skipped.');tell('dkGroupStatus',count+' level versions saved; '+duplicates+' identical prices skipped.');if(bulkDialog.open)bulkDialog.close();
 }catch(e){tell('dkLevelStatus',e.message);}}
 $('dkSaveLevels').onclick=()=>commitLevels(false);$('dkReplaceLevels').onclick=()=>commitLevels(true);
-const expandedGroups=new Set();
 function refreshLevels(){
- refreshTickerPicks();const symbol=browseTicker,rows=activeNow().filter(x=>x.symbol===symbol),allHistory=store.levels.filter(x=>x.symbol===symbol),incorrect=rows.filter(x=>!C.validMarketPrice(x.symbol,x.low)||!C.validMarketPrice(x.symbol,x.high));
- if(incorrect.length)tell('dkGroupStatus',incorrect.length+' older levels have inconsistent prices; originals retained.');
- const kinds=levelKinds.filter(k=>rows.some(x=>x.kind===k)||allHistory.some(x=>x.kind===k)||['DK','My Level','RTH AOI','OVN AOI','HTF AOI'].includes(k));
- $('dkLevelsList').replaceChildren(...kinds.map(kind=>{
-  const items=rows.filter(x=>x.kind===kind),history=allHistory.filter(x=>x.kind===kind).sort((a,b)=>b.effectiveAt-a.effectiveAt||b.recordedAt-a.recordedAt),unique=uniqueActive(items).sort((a,b)=>a.low-b.low),key=levelGroup({symbol,kind});
-  const box=el('details',undefined,'dk-record dk-level-group');box.open=expandedGroups.has(key);box.append(el('summary',kind+' · '+unique.length+' active · '+history.length+' versions'));
-  box.addEventListener('toggle',()=>{if(box.open)expandedGroups.add(key);else expandedGroups.delete(key);});
-  const actions=el('div',undefined,'dk-actions'),add=el('button','Add one'),upload=el('button','Bulk / replace'),exp=el('button','Export'),clear=el('button','Clear group');
-  add.onclick=()=>{levelPanels.quick.open=true;$('dkQuickSymbol').value=symbol;$('dkQuickKind').value=kind;$('dkQuickLabel').value='';updateQuickKind();$(isZone(kind)?'dkQuickHigh':'dkQuickLow').focus();};
-  upload.onclick=()=>{levelPanels.bulk.open=true;$('dkLevelSymbol').value=symbol;$('dkLevelKind').value=kind;$('dkLevelTime').value=C.etInput();invalidateLevelPreview();$('dkLevelText').focus();};
-  exp.disabled=!unique.length;exp.onclick=()=>exportGroup(symbol,kind);clear.disabled=!unique.length;clear.onclick=()=>clearGroup(symbol,kind);actions.append(add,upload,exp,clear);box.append(actions);
-  const active=el('details');active.append(el('summary','View '+unique.length+' current levels'));
-  for(const r of unique){const line=el('div',undefined,'dk-level-line'),remove=el('button','Remove');remove.onclick=()=>{if(confirm('Remove '+r.symbol+' '+r.label+' prospectively?')&&retireMany(items.filter(x=>x.key===r.key)))refreshLevels();};line.append(el('span',r.label+' · '+r.low+(r.high!==r.low?'–'+r.high:'')+' · Added/updated '+(Number.isFinite(r.recordedAt)?C.etInput(r.recordedAt).replace('T',' ')+' ET':'unknown')),remove);active.append(line);}box.append(active);
-  const audit=el('details'),list=el('div',undefined,'dk-level-history');audit.append(el('summary','History / versions · '+history.length),list);let shown=0;
-  const more=el('button','Load more');function addHistory(){for(const r of history.slice(shown,shown+50)){const line=el('div',undefined,'dk-level-line');line.append(el('span',r.label+' · '+r.low+(r.high!==r.low?'–'+r.high:'')+(r.retired?' · retired':'')+' · '+C.etInput(r.effectiveAt).replace('T',' ')+' ET'));list.insertBefore(line,more.parentNode===list?more:null);}shown+=50;more.hidden=shown>=history.length;}
-  more.onclick=addHistory;audit.addEventListener('toggle',()=>{if(audit.open&&shown===0){list.append(more);addHistory();}});box.append(audit);return box;
- }));
+ refreshTickerPicks();const all=activeNow().filter(x=>x.symbol===browseTicker),items=workspaceRows(),valid=new Set(items.map(r=>r.id));
+ for(const id of workspaceSelected)if(!valid.has(id))workspaceSelected.delete(id);
+ if(workspaceEdit&&!valid.has(workspaceEdit.id))tell('dkQuickStatus','Level changed elsewhere. Select its latest version or add a new level.');
+ nqButton.setAttribute('aria-pressed',String(browseTicker==='NQ'));spxButton.setAttribute('aria-pressed',String(browseTicker==='SPX'));
+ catList.replaceChildren(...levelKinds.map(kind=>{const button=lwButton(null,kind,()=>activateWorkspaceCategory(kind));button.dataset.levelCategory=kind;button.setAttribute('aria-selected',String(kind===workspaceKind));const count=el('span',String(uniqueActive(all.filter(r=>r.kind===kind)).length),'dk-lw-count');button.append(count);return button;}));
+ const history=store.levels.filter(r=>r.symbol===browseTicker&&r.kind===workspaceKind).sort((a,b)=>b.effectiveAt-a.effectiveAt||b.recordedAt-a.recordedAt);
+ centerTitle.textContent=workspaceKind+' — '+(workspaceHistory?'History ('+history.length+')':'Current levels ('+items.length+')');histBtn.setAttribute('aria-pressed',String(workspaceHistory));histBtn.textContent=workspaceHistory?'Current levels':'History';
+ const selected=selectedWorkspaceRows(),styleable=selected.filter(r=>!r.projectionDate);
+ selectionBar.hidden=workspaceHistory||!selected.length;selectedCount.textContent=selected.length+' selected';deleteBtn.textContent='Delete ('+selected.length+')';bulkStyleBtn.disabled=!styleable.length||styleable.length!==selected.length;selectedScope.disabled=!styleable.length||styleable.length!==selected.length;
+ clearBtn.disabled=!items.length;exportBtn.disabled=!items.length;
+ const table=el('table'),head=el('thead'),hr=el('tr'),body=el('tbody'),first=el('th');
+ if(!workspaceHistory){const check=el('input');check.type='checkbox';check.id='dkLWSelectAll';check.setAttribute('aria-label','Select all current levels');check.checked=!!items.length&&selected.length===items.length;check.indeterminate=selected.length>0&&selected.length<items.length;check.disabled=!items.length;check.onchange=()=>setWorkspaceSelection(check.checked?items.map(r=>r.id):[]);first.append(check);}
+ hr.append(first,...['Label',isZone(workspaceKind)?'Bounds':'Price','Date / time (ET)',''].map(v=>el('th',v)));head.append(hr);table.append(head,body);
+ const list=workspaceHistory?history:items;
+ function addRows(rows){for(const r of rows){
+  const tr=el('tr');tr.dataset.levelId=r.id;tr.dataset.selected=String(workspaceSelected.has(r.id)&&!workspaceHistory);
+  const selection=el('td'),label=el('td'),price=el('td',r.low===r.high?String(r.low):String(r.low)+' – '+String(r.high)),date=el('td'),actions=el('td');
+  if(!workspaceHistory){const checkbox=el('input');checkbox.type='checkbox';checkbox.checked=workspaceSelected.has(r.id);checkbox.setAttribute('aria-label','Select '+r.label);checkbox.onchange=()=>{const next=new Set(workspaceSelected);if(checkbox.checked)next.add(r.id);else next.delete(r.id);setWorkspaceSelection(next);};selection.append(checkbox);}
+  const style=levelStyleFor(r),sample=el('span',undefined,'dk-lw-sample'),color=/^#[0-9a-f]{6}$/i.test(style.color||'')?style.color:(colors[r.kind]||'#94a3b8');sample.style.opacity=String(levelOpacity(r.kind,style));sample.style.borderTop=Math.max(1,Math.min(4,Number(style.width)||1))+'px '+(style.pattern===1?'dotted':style.pattern===2?'dashed':'solid')+' '+color;if(isZone(r.kind)){sample.style.background=color;sample.style.height='12px';}label.append(sample,document.createTextNode(r.label+(r.retired?' · removed':'')+(r.projectionDate?' · Replay model':'')));
+  date.textContent=Number.isFinite(workspaceHistory?r.effectiveAt:r.recordedAt)?C.etInput(workspaceHistory?r.effectiveAt:r.recordedAt).replace('T',' '):'Unknown';
+  if(!workspaceHistory&&!r.projectionDate)actions.append(lwButton(null,'Edit',()=>{setWorkspaceSelection([r.id]);if(innerWidth<800)editor.scrollIntoView({block:'start'});}));
+  tr.append(selection,label,price,date,actions);body.append(tr);
+ }}
+ let shown=0;const more=lwButton(null,'Load more history',()=>{addRows(list.slice(shown,shown+100));shown+=100;more.hidden=shown>=list.length;});
+ if(workspaceHistory){addRows(list.slice(0,100));shown=100;more.hidden=shown>=list.length;}else{addRows(list);more.hidden=true;}
+ const footer=el('p',items.length+' active · '+history.length+' historical version(s)','dk-lw-footer');oldList.replaceChildren(table,more,footer);
+ if(!list.length)oldList.append(el('p',workspaceHistory?'No historical versions.':'No current levels. Add one or paste a group using Bulk import.','dk-muted'));
+ if(items.some(x=>!C.validMarketPrice(x.symbol,x.low)||!C.validMarketPrice(x.symbol,x.high)))tell('dkGroupStatus','Older levels contain inconsistent prices; originals retained.');
+ updateWorkspaceEditor(selected.length);
 }
 function styleFor(symbol,kind){const styles=(store.styles||[]).filter(x=>['IH','IL'].includes(kind)?['IH','IL'].includes(x.kind):x.kind===kind).sort((a,b)=>a.recordedAt-b.recordedAt);return styles.filter(x=>x.symbol===symbol).at(-1)||styles.filter(x=>!x.symbol).at(-1)||{};}
 function levelOpacity(kind,style={}){
@@ -2840,14 +2943,36 @@ function updateStyleSample(){
  const sample=el('div');sample.style.cssText=zone?'width:90%;height:32px;background:'+color+Math.round(opacity*255).toString(16).padStart(2,'0')+';border:1px solid '+color:'width:90%;border-top:'+w+'px '+(pattern==='1'?'dotted':pattern==='2'?'dashed':'solid')+' '+color+';opacity:'+opacity;box.replaceChildren(sample);
 }
 function loadStyle(){
- const symbol=$('dkStyleSymbol').value,k=$('dkStyleKind').value,x=styleFor(symbol,k);$('dkStyleColor').value=x.color||colors[k]||'#94a3b8';$('dkStyleOpacity').value=String(Math.round(levelOpacity(k,x)*100));$('dkStyleWidth').value=String(x.width||1);$('dkStylePattern').value=String(x.pattern??(k==='Personal S/R'?1:2));$('dkStyleHide').checked=!!x.hidden;updateStyleSample();
+ const selected=selectedWorkspaceRows(),canSelect=selected.length>0&&selected.every(r=>!r.projectionDate);
+ if(workspaceStyleScope==='selected'&&!canSelect)workspaceStyleScope='category';
+ const individual=workspaceStyleScope==='selected';workspaceStyleTouched=new Set();workspaceStyleRows=individual?selected.map(r=>r.id):[];
+ $('dkStyleSymbol').disabled=individual;$('dkStyleKind').disabled=individual;
+ if(individual){$('dkStyleSymbol').value=browseTicker;$('dkStyleKind').value=workspaceKind==='IL'?'IH':workspaceKind;}
+ const symbol=$('dkStyleSymbol').value,k=individual?workspaceKind:$('dkStyleKind').value,x=individual?levelStyleFor(selected[0]):styleFor(symbol,k);
+ workspaceStyleBaseline={symbol,kind:k};
+ $('dkStyleColor').value=x.color||colors[k]||'#94a3b8';$('dkStyleOpacity').value=String(Math.round(levelOpacity(k,x)*100));$('dkStyleWidth').value=String(x.width||1);$('dkStylePattern').value=String(x.pattern??(k==='Personal S/R'?1:2));
+ $('dkStyleHide').checked=individual?!!levelOverride(selected[0]).hidden:!!x.hidden;
+ $('dkStyleHide').parentElement.lastChild.textContent=individual?' Hide selected levels':' Hide category';
+ categoryScope.setAttribute('aria-pressed',String(!individual));selectedScope.setAttribute('aria-pressed',String(individual));selectedScope.disabled=!canSelect;
+ styleHelp.textContent=individual?'Changes apply only to '+selected.length+' selected level(s). Unchanged fields retain their style. Category visibility still applies.':'Category defaults. IH / IL retain shared category styling.';
+ $('dkStyleSave').textContent=individual?'Apply to '+selected.length+' selected':'Save chart style';
+ updateStyleSample();
 }
 $('dkStyleSymbol').onchange=loadStyle;$('dkStyleKind').onchange=loadStyle;
-for(const id of ['dkStyleColor','dkStyleOpacity','dkStyleWidth','dkStylePattern'])$(id).addEventListener('input',updateStyleSample);
+for(const id of ['dkStyleColor','dkStyleOpacity','dkStyleWidth','dkStylePattern','dkStyleHide'])$(id).addEventListener('input',()=>{workspaceStyleTouched.add(id);updateStyleSample();});
 $('dkStyleSave').onclick=()=>{
- const symbol=$('dkStyleSymbol').value,kind=$('dkStyleKind').value,previous=styleFor(symbol,kind),opacity=Number($('dkStyleOpacity').value)/100;
- const r={...previous,id:uid(),symbol,kind,color:$('dkStyleColor').value,...(isZone(kind)?{opacity}:{lineOpacity:opacity}),...(kind==='Secret Sauce'?{secretSauceOpacityVersion:19}:{}),width:Number($('dkStyleWidth').value),pattern:Number($('dkStylePattern').value),hidden:$('dkStyleHide').checked,recordedAt:Date.now()};
- if(persist({...store,styles:[...(store.styles||[]),r]})){tell('dkStyleStatus','Saved. Replay uses these styles.');if(symbol==='NQ'&&kind==='Secret Sauce'){ssOpacityPreview=null;syncSSControls();}if(!panels.replay.hidden)refreshReplayOverlays();}
+ const individual=workspaceStyleScope==='selected',symbol=$('dkStyleSymbol').value,kind=individual?workspaceKind:$('dkStyleKind').value,opacity=Number($('dkStyleOpacity').value)/100;
+ const fields={dkStyleColor:['color',$('dkStyleColor').value],dkStyleOpacity:[isZone(kind)?'opacity':'lineOpacity',opacity],dkStyleWidth:['width',Number($('dkStyleWidth').value)],dkStylePattern:['pattern',Number($('dkStylePattern').value)],dkStyleHide:['hidden',$('dkStyleHide').checked]};
+ if(individual){
+  const rows=selectedWorkspaceRows();if(!rows.length||rows.some(r=>r.projectionDate)||JSON.stringify(rows.map(r=>r.id))!==JSON.stringify(workspaceStyleRows)||workspaceStyleBaseline?.symbol!==symbol||workspaceStyleBaseline?.kind!==kind)return tell('dkStyleStatus','Selection changed. Select current levels again before applying.');
+  const patch={};for(const id of workspaceStyleTouched){const [k,v]=fields[id];if(!isZone(kind)||!['width','pattern'].includes(k))patch[k]=v;}if(kind==='Secret Sauce'&&'lineOpacity' in patch)patch.secretSauceOpacityVersion=19;
+  if(!Object.keys(patch).length)return tell('dkStyleStatus','Change a style field first.');
+  const now=Date.now(),events=rows.map(r=>({id:uid(),kind:overrideKind,symbol:r.symbol,levelKind:r.kind,levelKey:levelStyleKey(r),patch:{...patch},recordedAt:now}));
+  if(persist({...store,styles:[...(store.styles||[]),...events]})){refreshLevels();loadStyle();tell('dkStyleStatus','Saved individual styles for '+rows.length+' selected levels.');if(!panels.replay.hidden)refreshReplayOverlays();}
+ }else{
+  const previous=styleFor(symbol,kind),r={...previous,id:uid(),symbol,kind,color:$('dkStyleColor').value,...(isZone(kind)?{opacity}:{lineOpacity:opacity}),...(kind==='Secret Sauce'?{secretSauceOpacityVersion:19}:{}),width:Number($('dkStyleWidth').value),pattern:Number($('dkStylePattern').value),hidden:$('dkStyleHide').checked,recordedAt:Date.now()};
+  if(persist({...store,styles:[...(store.styles||[]),r]})){refreshLevels();tell('dkStyleStatus','Saved category style. Replay uses these styles.');if(symbol==='NQ'&&kind==='Secret Sauce'){ssOpacityPreview=null;syncSSControls();}if(!panels.replay.hidden)refreshReplayOverlays();}
+ }
 };
 panels.replay.innerHTML="<section id=\"dkReplayWorkspace\" class=\"dk-card\"><div id=\"dkReplaySticky\"><div class=\"dk-replay-selectors\"><label>Replay date (ET)<input id=\"dkReplayDay\" type=\"date\"></label><label>Trade to replay<select id=\"dkReplayPick\"></select></label></div><div hidden><select id=\"dkOverlayMode\"><option value=\"current\" selected>Latest saved levels</option><option value=\"historical\">Known at replay time</option></select><select id=\"dkOverlayScope\"><option value=\"all\" selected>All</option><option value=\"persistent\">Persistent</option><option value=\"trade\">Trade-specific</option><option value=\"none\">None</option></select></div><div class=\"dk-replay-info\"><span id=\"dkMarketStatus\">NQ / SPX: no data selected</span><span id=\"dkReplayStatus\" role=\"status\"></span></div><span id=\"dkOverlayStatus\" hidden></span><span id=\"dkReplayImports\" hidden></span><span id=\"dkReplayTradeInfo\" hidden></span></div><div id=\"dkChart\" class=\"dk-chart\" aria-label=\"Independent NQ and SPX replay charts\"></div><div id=\"dkReplayBottom\"><div id=\"dkReplayToolbar\" role=\"group\" aria-label=\"Replay controls\"><div class=\"dk-transport-row\"><button type=\"button\" id=\"dkPrev\" title=\"Previous candle\" aria-label=\"Previous candle\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 5v14M19 5l-11 7 11 7z\"/></svg></button><button type=\"button\" id=\"dkPlay\" title=\"Play replay\" aria-label=\"Play replay\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5v14l12-7z\" fill=\"currentColor\" stroke=\"none\"/></svg></button><button type=\"button\" id=\"dkPause\" title=\"Pause replay\" aria-label=\"Pause replay\" disabled><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5v14M16 5v14\" stroke-width=\"4\"/></svg></button><button type=\"button\" id=\"dkNext\" title=\"Next candle\" aria-label=\"Next candle\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m7 5 11 7-11 7zM20 5v14\"/></svg></button></div><div class=\"dk-transport-row dk-jump-row\"><button type=\"button\" id=\"dkAtEntry\" title=\"Restart replay at entry\" aria-label=\"Restart replay at entry\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8a9 9 0 1 1 0 8M3 3v5h5\"/><path d=\"M10 8v8l7-4z\" fill=\"currentColor\" stroke=\"none\"/></svg></button><button type=\"button\" id=\"dkAtExit\" title=\"Go to last exit\" aria-label=\"Go to last exit\" ><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 4H4v16h7M11 12h10m-5-5 5 5-5 5\"/></svg></button><button type=\"button\" id=\"dkReveal\" aria-label=\"Full session\" title=\"Full session\">Full session</button></div></div></div></section><details id=\"dkORPanel\" class=\"dk-card\"><summary>Secret Sauce · opening-range projections (test)</summary><p class=\"dk-muted\">Uses the selected replay date and NQ source. First 10 complete minutes, 9:30–9:40 ET. Pink dotted lines start at 9:40. Reconstructed target grid, not the original indicator.</p><div class=\"dk-actions\"><button type=\"button\" id=\"dkORRead\">Read from candles</button><button type=\"button\" id=\"dkORPreview\" disabled>Preview</button><button type=\"button\" id=\"dkORSave\" class=\"dk-primary\" disabled>Save day’s projections</button></div><p id=\"dkORStatus\" class=\"dk-status\" role=\"status\"></p></details><details class=\"dk-card\"><summary>Replay information &amp; exports</summary><p class=\"dk-chart-note\">All charts share the replay clock but their time and price viewports are independent. Replay advances one completed 1m candle at a time. Higher-timeframe candles develop from the revealed contiguous 1m candles; missing prefixes or gaps remain unknown. First/last export-edge candles are withheld until validated by overlapping data. Green entry and red exit markers; TP/Stop labels indicate favorable/adverse futures price movement, not verified order type. Latest level drawings may postdate the trade; choose Known at replay time for contemporaneous drawings. Actual premium fills are shown on the matching option chart. Underlying/index charts use timestamp-only markers on the containing candles; no exact underlying execution price is inferred. Chart engine: <a href=\"https://www.tradingview.com/\" target=\"_blank\" rel=\"noopener\">TradingView Lightweight Charts™</a>.</p><details><summary>Advanced review exports (optional)</summary><p class=\"dk-muted\">Blind evidence contains candles before the decision, without subsequent outcome or your subjective notes. Candle export saves the loaded source prices. For normal reviews use Export Daily Review in Settings.</p><div class=\"dk-actions\"><button id=\"dkBlind\">Export pre-entry evidence only</button><button id=\"dkExportCandles\">Export selected candles</button></div></details></details><details id=\"dkCandleImport\" class=\"dk-card\"><summary id=\"dkCandleImportSummary\">Market data uploads</summary><p class=\"dk-muted\">Upload original TradingView CSVs. Timeframe is inferred from candle timestamps; recognized source symbols come from the original filename or CSV symbol metadata. A 1m source builds complete higher-timeframe candles automatically.</p><div class=\"dk-form\"><label>NQ CSV<input id=\"dkNqFile\" type=\"file\" accept=\".csv,text/csv\"><span id=\"dkNqUploadStatus\" class=\"dk-import-status\">No NQ data selected.</span></label><label>SPX CSV<input id=\"dkSpxFile\" type=\"file\" accept=\".csv,text/csv\"><span id=\"dkSpxUploadStatus\" class=\"dk-import-status\">No SPX data selected.</span></label></div><div hidden><select id=\"dkNqPick\"></select><select id=\"dkSpxPick\"></select></div><p id=\"dkDataStatus\" class=\"dk-status\"></p><div hidden><details><summary>Manual correction / underlying markers (optional)</summary><div class=\"dk-form\"><label>Entry time (ET, manual)<input id=\"dkEntryTime\" type=\"datetime-local\" step=\"1\"></label><label>NQ underlying entry price (manual)<input id=\"dkEntryPx\" type=\"number\" step=\"any\" inputmode=\"decimal\"></label><label class=\"dk-wide\">Manual exits — one per line (ET time, NQ price, optional qty)<textarea id=\"dkExits\" rows=\"3\" placeholder=\"2026-12-04T11:34:10,27068.75,1\"></textarea></label></div><div class=\"dk-actions\"><button id=\"dkSaveFills\">Save manual fills</button></div></details></div></details>";
 
@@ -3365,7 +3490,7 @@ function refreshPaneFrameChoices(p,spec){
 }
 function styleLevel(x,trade=false){
  if(x.projectionDate){if(!secretSauceEnabled())return null;return R.projectionStyle(x,{opacity:secretSauceOpacity(),width:1.5});}
- const style=styleFor(x.symbol,x.kind);if(style.hidden)return null;
+ const style=levelStyleFor(x);if(style.hidden)return null;
  return {...x,trade,zone:isZone(x.kind),color:style.color||colors[x.kind]||'#94a3b8',width:Math.min(4,Math.max(1,style.width||1)),pattern:style.pattern??(x.kind==='Personal S/R'?1:2),opacity:levelOpacity(x.kind,style)};
 }
 function tradeRangeReference(r,source){
@@ -3583,7 +3708,7 @@ async function renderChart(fullSession=false,resetView=false){
 }
 $('dkBlind').onclick=()=>{const r=selectedRecord(),d=selectedDatasets();if(!r||!d.length)return tell('dkReplayStatus','Select a record and import candles first.');const packet=C.blindPacket(r,d,store.levels);download(fileFor(packet,'DK-blind-'+r.id+'.json'));tell('dkReplayStatus','Blind packet exported; no original subjective market-state labels or outcome.');};
 $('dkExportCandles').onclick=()=>{const d=selectedDatasets();if(!d.length)return tell('dkReplayStatus','No selected datasets.');download(fileFor({schema:'dk-trade-lab-candles-v1',sources:d},'DK-candle-sources.json'));};
-function show(id,target=null){if(!saveDailyNote()||!draftTextBuffer.flush()||!flushReviewTextBuffers())return false;if(id!=='journal')v258Ideas?.closeList();if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay'){stopPlay();for(const p of replayCharts.values())p.inspection?.clear();}if(id==='journal'){refreshAccounts();void riskUI?.refresh(true);refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();loadStyle();}if(id==='replay'){for(const p of replayCharts.values())p.sizing?.schedule();cursor=null;refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();if(target?.day&&!target.id)$('dkReplayPick').value='';refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);return true;}
+function show(id,target=null){if(!saveDailyNote()||!draftTextBuffer.flush()||!flushReviewTextBuffers())return false;if(id!=='journal')v258Ideas?.closeList();if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay'){stopPlay();for(const p of replayCharts.values())p.inspection?.clear();}if(id==='journal'){refreshAccounts();void riskUI?.refresh(true);refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();updateWorkspaceEditor(workspaceSelected.size);loadStyle();}if(id==='replay'){for(const p of replayCharts.values())p.sizing?.schedule();cursor=null;refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();if(target?.day&&!target.id)$('dkReplayPick').value='';refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);return true;}
 
 function openV258OrderReview(id){
  const r=visibleRecords().find(x=>x.id===id);if(!r)return;
