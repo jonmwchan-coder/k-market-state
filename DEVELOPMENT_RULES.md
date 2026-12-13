@@ -1,5 +1,8 @@
 # Market State — permanent development rules
 
+### Daily Review Studio header (December 13, 2026 reference)
+Keep JOURNAL eyebrow, Daily Review Studio title and “Trade reflection, lessons and daily review” subtitle at left, three equal Daily / All Trades / Performance tabs at right with purple active state. On narrow layouts stack the title and tabs. Daily review date bar has visible Review date (ET), previous day, native date picker, next day, Today, and right-aligned Undo / Redo. Preserve ET/past-date status, accessible labels, real handlers and save/revision behavior. Date bar only on Daily; title/nav shared across Journal views.
+
 ## V30.6 requested — Journal columns
 
 Use dedicated icon-only reconciliation columns in Daily and All Trades, with accessible status names and a legend; never mark an ambiguous or missing broker link green. RR directly follows net P&L and uses the established V30.5 realized-risk formula. Independent column visibility settings persist per browser; the Trade identity column stays visible. Keep the Daily compact grouped trade details and preserve all ledger filters, notes and Replay actions. No data or reconciliation algorithm changes.
