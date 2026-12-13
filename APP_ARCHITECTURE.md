@@ -1,6 +1,10 @@
 # Market State — architecture and data-safety map
 
-## Pending V30.5 — Daily Review Studio and purple branding — December 13, 2026
+## Pending V30.6 — Journal columns
+
+`trade-lab-daily.js` provides shared column definitions, reconciliation display and visibility controls; `trade-lab.js` renders Daily and history tables using the existing journal row model. New local-only preference keys `dk-journal-visible-columns-v1:daily` and `dk-journal-visible-columns-v1:history` contain validated hidden-column names. No trading storage migrations or backend changes. Existing V30.5 `realized()` remains authoritative.
+
+## V30.5 — Daily Review Studio and purple branding — December 13, 2026
 
 The new `trade-lab-daily.js` mounts independent answer fields over the existing daily note history and supplies the read-only realized R formatter. `daily-review.css` scopes the new Daily layout. `trade-lab.js` retains ownership of the single revision stream, pending recovery keys, conflicts and saves. Text remains plain, with title lines and reversible escaping for pasted headings. Original template sections load separately. Unrecognized or combined text stays in an editable Earlier notes field. Unchanged notes preserve their original representation. The shared microphone bookmarks the selected field and date.
 

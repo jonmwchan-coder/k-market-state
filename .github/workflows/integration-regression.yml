@@ -26,6 +26,7 @@ on:
       - "v30-3-level-import-polish"
       - "v30-4-replay-rail"
       - "v30-5-journal-purple"
+      - "v30-6-journal-columns"
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,26 +42,25 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production 15f5adc205ad9a24ca2a0746a33344a54c3519d0
+          git worktree add --detach /tmp/market-production a183aec4b547b0dcb25c8482bd8c4f014ba963ef
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
-          const unchanged=['trade-lab-core.js','trade-lab-plan.js','trade-lab-broker.js','trade-lab-cloud.js','trade-lab-history-storage.js','trade-lab-risk-bridge.js','trade-lab-risk-ui.js','trade-lab-risk-view.js','trade-lab-review.js','vercel.json'];
-          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V30.4');
+          const unchanged=['trade-lab-core.js','trade-lab-plan.js','trade-lab-broker.js','trade-lab-cloud.js','trade-lab-history-storage.js','trade-lab-risk-bridge.js','trade-lab-risk-ui.js','trade-lab-risk-view.js','trade-lab-review.js','trade-lab-dictation.js','manifest.webmanifest','vercel.json'];
+          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V30.5');
           // Pin all lines outside the specific integration points in the released base.
           function checkScope(file,allowed){
-            const patch=execFileSync('git',['diff','--unified=0','15f5adc205ad9a24ca2a0746a33344a54c3519d0','HEAD','--',file],{encoding:'utf8'});
+            const patch=execFileSync('git',['diff','--unified=0','a183aec4b547b0dcb25c8482bd8c4f014ba963ef','HEAD','--',file],{encoding:'utf8'});
             for(const m of patch.matchAll(/^@@ -(\d+)(?:,(\d+))? /gm)){
               const line=Number(m[1]),last=line+Math.max(1,Number(m[2]??1))-1;
-              assert.ok(allowed.some(([a,b=a])=>line>=a&&last<=b),'Unexpected '+file+' change at V30.4 lines '+line+'–'+last);
+              assert.ok(allowed.some(([a,b=a])=>line>=a&&last<=b),'Unexpected '+file+' change at V30.5 lines '+line+'–'+last);
             }
           }
-          checkScope('trade-lab.js',[[144],[156],[1273],[1300],[1310],[1318],[1359],[1389,1391],[1397],[1528],[1531],[1536],[1725],[1730],[1733,1737],[3929]]);
-          checkScope('trade-lab-dictation.js',[[15],[114],[123],[128]]);
-          checkScope('index.html',[[11,14],[795],[797],[800],[802],[808],[811,814],[980,982],[1197],[1749],[1762,1763]]);
+          checkScope('trade-lab.js',[[164],[1452,1456],[1610,1639],[1731,1792]]);
+          checkScope('index.html',[[15],[14],[1762],[1763],[1749]]);
           for(const file of ['trade-lab.js','trade-lab-daily.js','trade-lab-dictation.js','sw.js'])new Function(fs.readFileSync(file,'utf8'));
-          console.log('V30.5 change boundaries and scripts verified');
+          console.log('V30.6 change boundaries and scripts verified');
           const html=fs.readFileSync('index.html','utf8');
           for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){if(match[1].trim())new Function(match[1]);}
           console.log('Inline scripts parse successfully');

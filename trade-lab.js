@@ -162,6 +162,8 @@ journalFilters.hidden=true;panels.dailyJournal.append(journalFilters);
 const journalHistoryPanel=el('section',undefined,'dk-card');journalHistoryPanel.innerHTML='<div class="dk-head"><h2>All Trades</h2><button type="button" id="dkJournalMore" hidden>Show more</button></div><p id="dkJournalHistoryStatus" class="dk-muted"></p><div id="dkJournalHistoryRows"></div>';
 const journalPerformancePanel=el('section',undefined,'dk-card');journalPerformancePanel.innerHTML='<h2>Performance</h2><div id="dkJournalPerformanceContent"></div>';
 journalHistoryPanel.hidden=true;journalPerformancePanel.hidden=true;panels.dailyJournal.append(journalHistoryPanel,journalPerformancePanel);
+const dailyColumns=window.DKDailyReview.mountColumns({header:journalTrades.querySelector('h2'),view:'daily',hosts:[$('dkJournalTradeRows'),$('dkJournalOtherRows')],el});
+const historyColumns=window.DKDailyReview.mountColumns({header:journalHistoryPanel.querySelector('.dk-head'),view:'history',hosts:[$('dkJournalHistoryRows')],el});
 for(const [id,name] of [['daily','Daily'],['history','All Trades'],['performance','Performance']]){const b=el('button',name);b.type='button';b.dataset.journalView=id;b.setAttribute('aria-selected',String(id==='daily'));b.onclick=()=>selectJournalView(id);journalSubnav.append(b);}
 for(const id of ['dkJournalRange','dkJournalFrom','dkJournalTo','dkJournalAccount','dkJournalInstrument','dkJournalThesis','dkJournalRegime','dkJournalCurrency','dkJournalStatus','dkJournalEligible'])$(id).onchange=()=>{journalLimit=100;renderJournalTrades();};
 $('dkJournalSearch').oninput=()=>{journalLimit=100;renderJournalTrades();};
@@ -1449,11 +1451,7 @@ $('dkManualEntrySave').onclick=()=>{try{const v=$('dkManualEntryInput').value;if
 $('dkManualEntryClear').onclick=()=>{if(confirm('Clear manual entry time? History is retained.'))saveManualEntry(null);};
 function manualExitHistory(r){const events=(r.notes||[]).filter(n=>n.kind==='manual_exit_time').slice().sort((a,b)=>b.at-a.at||String(b.id).localeCompare(String(a.id)));if(!events.length)return null;const d=el('details',undefined,'dk-details-history');d.append(el('summary','Manual exit time history · '+events.length));for(const n of events)d.append(el('p',manualExitText(n.at)+' · '+(n.exitAt===null?'Cleared':'Reported exit '+manualExitText(n.exitAt)),'dk-muted'));return d;}
 // Both views reference the same journal records and broker reconciliation sequence.
-function journalStatus(r,e){
- if(r.status!=='live')return {label:({missed:'Missed',unfilled:'Not filled',cancelled:'Cancelled'})[r.status]||r.status,tone:'neutral'};
- if(r.rawBroker)return {label:e?.status==='suggested'?'Possible match':e?.status==='ambiguous'||e?.status==='conflict'?'Needs review':'Broker only',tone:'warn'};
- return r.brokerMatch?{label:'Reconciled',tone:'good'}:{label:'Manual · unmatched',tone:'warn'};
-}
+function journalStatus(r,e){return window.DKDailyReview.reconciliation(r,e);}
 function journalTitle(r,e){
  const f=r.rawBroker?r.fields:currentDetails(r),t=r.brokerMatch?.trade;
  return {label:e?.label||r.reconciledLabel||f.label||r.fields?.label||'Trade',instrument:t?.contract||f.instrument||'Instrument unknown',direction:t?.direction||f.direction||'Direction unknown',account:C.accountLabel(t?.accountLabel||t?.account||f.account||'')};
@@ -1607,19 +1605,16 @@ function journalRowInfo(x){
 function journalMoney(value,currency,withCode=false){if(!Number.isFinite(value))return '—';const prefix=value<0?'−':value>0?'+':'';return prefix+'$'+Math.abs(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+(withCode&&currency?' '+currency:'');}
 function journalPrice(v){return Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4}):'—';}
 function journalClock(at){return Number.isFinite(at)?C.etInput(at).slice(11,16):'—';}
-function journalTable(host,rows,{daily=false}={}){
+function journalTable(host,rows){
  host.replaceChildren();
  if(!rows.length){host.append(el('p','No matching saved trade records.','dk-muted'));return;}
- const wrap=el('div',undefined,'dk-journal-table-scroll'),table=el('table',undefined,'dk-journal-table'),head=el('thead'),header=el('tr'),body=el('tbody');
- const headers=[...(!daily?['Date']:[]),'Trade','Side','Thesis','Market state','In (ET)','Out (ET)','Account','Instrument','Qty',...(!daily?['Entry','Exit price']:[]),'Net P&L','Actions'];
- for(const h of headers){const c=el('th',h);c.scope='col';if(['Qty','Entry','Exit price','Net P&L'].includes(h))c.className='dk-journal-num';header.append(c);}
- head.append(header);
+ const D=window.DKDailyReview,headers=D.columns('history'),wrap=el('div',undefined,'dk-journal-table-scroll'),table=el('table',undefined,'dk-journal-table'),head=D.columnHeader(el,headers),body=el('tbody');
  for(const x of rows){
   const {r,e,name,status,thesis}=x,tr=el('tr');
-  function cell(text,cls='',title=''){const td=el('td',text,cls);if(title)td.title=title;tr.append(td);return td;}
-  if(!daily)cell(x.day,'dk-journal-muted');
+  function cell(text,cls='',title=''){const td=el('td',text,cls);td.dataset.journalColumn=headers[tr.children.length];if(title)td.title=title;tr.append(td);return td;}
+  cell(x.day,'dk-journal-muted');
   const tradeCell=cell(undefined),link=el('button',name.label,'dk-journal-link');link.type='button';link.setAttribute('aria-label','Open trade '+name.label+' notes');link.onclick=()=>openJournalTrade(r,e);
-  const statusText=(status.label==='Manual · unmatched'?'Manual':status.label)+(x.open?' · open/exit missing':'');tradeCell.append(link,el('span','('+statusText.toLowerCase()+')','dk-trade-status'));
+  tradeCell.append(link);cell(undefined,'dk-reconcile-cell').append(D.statusMark(x,el));
   cell(x.side,tone(x.name.direction),x.sideDetail);
   cell(thesis.display,'',thesis.timing);
   const stateCell=cell(undefined,'dk-market-compact',thesis.detail);
@@ -1630,9 +1625,10 @@ function journalTable(host,rows,{daily=false}={}){
   cell(x.account,'dk-journal-muted');
   cell(x.contract,'',x.option?'Expiry: '+x.option.expiry:x.contract);
   cell(x.qty==null?'—':String(x.qty),'dk-journal-num',x.qty==null?'Quantity unavailable':'Total opening quantity');
-  if(!daily){cell(journalPrice(x.entryPx),'dk-journal-num',x.sourceVerified?'Broker entry price':'Manual or unavailable');cell(journalPrice(x.exitPx),'dk-journal-num','Broker average exit price, if available');}
+  cell(journalPrice(x.entryPx),'dk-journal-num',x.sourceVerified?'Broker entry price':'Manual or unavailable');cell(journalPrice(x.exitPx),'dk-journal-num','Broker average exit price, if available');
   cell(journalMoney(x.net,x.currency,true),'dk-journal-num '+(x.net>0?'dk-good':x.net<0?'dk-bad':'dk-journal-muted'),x.closed?'Closed broker execution; net as imported':'Unknown / ineligible; not breakeven');
 
+  const rr=D.realized(x);cell(rr?.text||'—','dk-journal-num '+(rr?.value>0?'dk-good':rr?.value<0?'dk-bad':'dk-journal-muted'),rr?'Broker net P&L ÷ risk · '+rr.basis:'A closed, linked execution and recorded stop risk are required');
   const actions=cell(undefined,'dk-journal-actions-cell'),notes=el('button','Notes','dk-journal-link'),replay=el('button','▶','dk-journal-replay');notes.type=replay.type='button';notes.onclick=()=>openJournalTrade(r,e);replay.title='Replay at entry';replay.setAttribute('aria-label','Replay trade '+name.label+' at entry');replay.onclick=()=>show('replay',{day:replayDateOf(r),id:r.id});actions.append(notes,replay);body.append(tr);
  }
  table.append(head,body);wrap.append(table);host.append(wrap);
@@ -1731,46 +1727,44 @@ function renderJournalPerformance(filtered){
 function studioRows(host,rows){
  host.replaceChildren();
  if(!rows.length){host.append(el('p','No saved trades for this date.','dk-day-empty'));return;}
+ const D=window.DKDailyReview,headers=D.columns('daily'),wrap=el('div',undefined,'dk-journal-table-scroll dk-day-table-scroll'),table=el('table',undefined,'dk-journal-table dk-day-table'),body=el('tbody');
  for(const x of rows){
-  const {r,e,name,thesis,status}=x,rr=window.DKDailyReview.realized(x);
-  const tile=el('article',undefined,'dk-day-trade');
-  const notes=el('button',undefined,'dk-day-open'),replay=el('button',undefined,'dk-day-replay');
-  notes.type=replay.type='button';
-  notes.setAttribute('aria-label','Open trade '+name.label+' notes');
-  notes.onclick=()=>openJournalTrade(r,e);
-  const summary=el('span',undefined,'dk-day-description');
+  const {r,e,name,thesis}=x,rr=D.realized(x),tr=el('tr');
+  function cell(text,cls='',title=''){const td=el('td',text,cls);td.dataset.journalColumn=headers[tr.children.length];if(title)td.title=title;tr.append(td);return td;}
+  const notes=el('button',undefined,'dk-day-open'),replay=el('button','▷','dk-day-replay');notes.type=replay.type='button';
+  notes.setAttribute('aria-label','Open trade '+name.label+' notes');notes.onclick=()=>openJournalTrade(r,e);
+  const summary=el('span',undefined,'dk-day-description'),top=el('span',undefined,'dk-day-line'),bottom=el('span',undefined,'dk-day-line');
   const side=x.side.replace(/^(CALL|PUT|LONG|SHORT)(\*?)$/,(_,v,suffix)=>v[0]+v.slice(1).toLowerCase()+suffix);
   const sideTone=x.side.startsWith('PUT')||x.side==='SHORT'?'negative':x.side.startsWith('CALL')||x.side==='LONG'?'positive':'';
-  const top=el('span',undefined,'dk-day-line'),bottom=el('span',undefined,'dk-day-line');
   const time=el('strong',journalClock(x.inAt)+(x.sourceVerified?'':'*'));
   time.title=x.sourceVerified?'Eastern time':'Decision or reported time, unverified';
-  top.append(time,el('b',x.contract+' · '+name.label),el('small',status.label+(x.open?' · open':'')));
-  const direction=el('b',side,'dk-side '+sideTone);direction.title=x.sideDetail;
-  bottom.append(direction);
+  top.append(time,el('b',x.contract+' · '+name.label));
+  const direction=el('b',side,'dk-side '+sideTone);direction.title=x.sideDetail;bottom.append(direction);
   if(thesis.display!=='—')bottom.append(el('span',thesis.display,'dk-day-thesis'));
-  bottom.append(el('small',x.account));
-  summary.append(top,bottom);
-  const result=el('strong',rr?.text||'—','dk-day-rr '+(rr?.value>0?'positive':rr?.value<0?'negative':''));
-  result.title=rr?'Broker net P&L ÷ risk · '+rr.basis:'A closed, linked execution and recorded stop risk are required';
-  notes.append(summary,result,el('span','Notes','dk-day-notes'));
-  replay.textContent='▷';replay.title='Open in Replay';replay.setAttribute('aria-label','Replay trade '+name.label+' at entry');
-  replay.onclick=()=>show('replay',{day:replayDateOf(r),id:r.id});
-  tile.append(notes,replay);host.append(tile);
+  bottom.append(el('small',x.account),el('small','Notes','dk-day-notes'));
+  summary.append(top,bottom);notes.append(summary);cell(undefined,'dk-day-trade-detail').append(notes);
+  cell(undefined,'dk-reconcile-cell').append(D.statusMark(x,el));
+  cell(journalMoney(x.net,x.currency,true),'dk-journal-num '+(x.net>0?'dk-good':x.net<0?'dk-bad':'dk-journal-muted'),x.closed?'Closed broker execution; net as imported':'Unknown / ineligible; not breakeven');
+  cell(rr?.text||'—','dk-journal-num dk-day-rr '+(rr?.value>0?'dk-good':rr?.value<0?'dk-bad':'dk-journal-muted'),rr?'Broker net P&L ÷ risk · '+rr.basis:'A closed, linked execution and recorded stop risk are required');
+  replay.title='Open in Replay';replay.setAttribute('aria-label','Replay trade '+name.label+' at entry');replay.onclick=()=>show('replay',{day:replayDateOf(r),id:r.id});
+  cell(undefined,'dk-journal-actions-cell').append(replay);body.append(tr);
  }
+ table.append(D.columnHeader(el,headers),body);wrap.append(table);host.append(wrap);
 }
 function renderJournalTrades(){
  if(panels.dailyJournal.hidden)return;
  panels.dailyJournal.dataset.view=journalView;
  for(const b of journalSubnav.children)b.setAttribute('aria-selected',String(b.dataset.journalView===journalView));
  studio.visible(journalView==='daily');dailyImportBox.hidden=journalExportBox.hidden=journalView!=='daily';
+ if(journalView!=='daily')dailyColumns.close();if(journalView!=='history')historyColumns.close();
  journalFilters.hidden=journalView==='daily';journalHistoryPanel.hidden=journalView!=='history';journalPerformancePanel.hidden=journalView!=='performance';
  if(journalView==='daily'){
-  const day=$('dkJournalDay').value; tell('dkJournalExportDate',day+' ET · journal, broker executions and available market data in one JSON.'); const {rows,excluded}=journalTradeRows(day),all=rows.map(x=>journalRowInfo({...x,day})),trades=all.filter(x=>x.r.status==='live'),other=all.filter(x=>x.r.status!=='live'),linked=trades.filter(x=>!x.r.rawBroker&&x.r.brokerMatch).length,manual=trades.filter(x=>!x.r.rawBroker&&!x.r.brokerMatch).length,raw=trades.filter(x=>x.r.rawBroker).length,verified=journalClosedRows(trades);
+  const day=$('dkJournalDay').value; tell('dkJournalExportDate',day+' ET · journal, broker executions and available market data in one JSON.'); const {rows,excluded}=journalTradeRows(day),all=rows.map(x=>journalRowInfo({...x,day})),trades=all.filter(x=>x.r.status==='live'),other=all.filter(x=>x.r.status!=='live'),linked=trades.filter(x=>x.status.label==='Reconciled').length,manual=trades.filter(x=>x.status.label==='Manual · unmatched').length,review=trades.filter(x=>!x.r.rawBroker&&x.status.label==='Needs review').length,raw=trades.filter(x=>x.r.rawBroker).length,verified=journalClosedRows(trades);
   trades.reverse();other.reverse();
   const first=trades[0];
   studio.update(trades.length,first?()=>show('replay',{day:replayDateOf(first.r),id:first.r.id}):null);
-  tell('dkJournalTradeSummary',[linked&&linked+' reconciled',manual&&manual+' manual',raw&&raw+' broker-only / unresolved',verified.length&&verified.length+' verified closed',excluded.length&&excluded.length+' unresolved executions (reconciliation below)'].filter(Boolean).join(' · '));
-  studioRows($('dkJournalTradeRows'),trades);$('dkJournalOtherRecords').hidden=!other.length;studioRows($('dkJournalOtherRows'),other);refreshDailyImports(day);refreshBroker();
+  tell('dkJournalTradeSummary',[linked&&linked+' reconciled',manual&&manual+' manual',review&&review+' links need review',raw&&raw+' broker-only / unresolved',verified.length&&verified.length+' verified closed',excluded.length&&excluded.length+' unresolved executions (reconciliation below)'].filter(Boolean).join(' · '));
+  studioRows($('dkJournalTradeRows'),trades);$('dkJournalOtherRecords').hidden=!other.length;studioRows($('dkJournalOtherRows'),other);dailyColumns.apply();refreshDailyImports(day);refreshBroker();
   return;
  }
  const {rows,excluded}=journalHistoryRows(),all=rows.map(journalRowInfo);
@@ -1787,7 +1781,7 @@ function renderJournalTrades(){
  tell('dkJournalFilterStatus',invalid?'From date must not be after To date.':(from||to?(from||'Earliest')+' – '+(to||'Latest')+' ET':'All saved entry dates (ET)')+' · '+filtered.length+' records'+(excluded.length?' · '+excluded.length+' unresolved execution records across history (Settings)':'')+' · * unverified time/state · † last exit, not confirmed closed');
  if(isHistory){
   tell('dkJournalHistoryStatus','One row per available record or broker execution. Unconfirmed matches remain separate; unknown values stay blank. '+Math.min(journalLimit,filtered.length)+' of '+filtered.length+' displayed.');
-  journalTable($('dkJournalHistoryRows'),filtered.slice(0,journalLimit));$('dkJournalMore').hidden=filtered.length<=journalLimit;$('dkJournalMore').textContent='Show '+Math.min(100,Math.max(0,filtered.length-journalLimit))+' more';
+  journalTable($('dkJournalHistoryRows'),filtered.slice(0,journalLimit));historyColumns.apply();$('dkJournalMore').hidden=filtered.length<=journalLimit;$('dkJournalMore').textContent='Show '+Math.min(100,Math.max(0,filtered.length-journalLimit))+' more';
  }else renderJournalPerformance(filtered);
 }
 function refreshRecords(){

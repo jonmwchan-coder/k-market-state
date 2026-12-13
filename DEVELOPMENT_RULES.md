@@ -1,6 +1,10 @@
 # Market State — permanent development rules
 
-## Pending V30.5 — Daily Review Studio and purple branding — December 13, 2026
+## V30.6 requested — Journal columns
+
+Use dedicated icon-only reconciliation columns in Daily and All Trades, with accessible status names and a legend; never mark an ambiguous or missing broker link green. RR directly follows net P&L and uses the established V30.5 realized-risk formula. Independent column visibility settings persist per browser; the Trade identity column stays visible. Keep the Daily compact grouped trade details and preserve all ledger filters, notes and Replay actions. No data or reconciliation algorithm changes.
+
+## V30.5 — Daily Review Studio and purple branding — December 13, 2026
 
 The three fixed prompts are **What I did right**, **What I learned** and **What to improve**. Give each answer an independent vertical drag handle with mouse, touch and keyboard support. Preserve the user's response text and the original freeform entry. Keep revisions, conflict handling, undo/redo, dictation and ET dates together. No write just for viewing a day or resizing a field.
 

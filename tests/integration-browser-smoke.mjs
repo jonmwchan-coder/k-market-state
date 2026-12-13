@@ -423,6 +423,36 @@ try{
  // Direct previous-day journal archive with separate time row and a full
  // three-second monotonic broker confirmation (including cancellation).
  await evaluate(`(()=>{document.querySelector('[data-dk-tab="dailyJournal"]').click();const d=document.getElementById('dkJournalDay');d.value='2026-12-10';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ // Journal column controls use the existing isolated fixture records.
+ const columnSnapshot=async host=>evaluate(`(()=>{const t=document.querySelector('#${host} table');return t?{names:[...t.querySelectorAll('th')].map(e=>e.dataset.journalColumn),rows:[...t.querySelectorAll('tbody tr')].map(r=>[...r.children].map(e=>e.dataset.journalColumn)),marks:[...t.querySelectorAll('.dk-reconcile-mark')].map(e=>e.getAttribute('aria-label'))}:null;})()`);
+ const dailyTable=await columnSnapshot('dkJournalTradeRows');
+ assert.deepEqual(dailyTable.names,['Trade','Reconciled','Net P&L','RR','Actions']);
+ assert.ok(dailyTable.rows.length>=2);assert.ok(dailyTable.rows.every(r=>JSON.stringify(r)===JSON.stringify(dailyTable.names)));
+ assert.ok(dailyTable.marks.includes('Manual · unmatched'));
+ const toggleColumn=async(view,name)=>evaluate(`(()=>{const p=document.getElementById('dkJournalColumns-${view}');if(p.hidden)document.querySelector('[aria-controls="dkJournalColumns-${view}"]').click();const input=[...p.querySelectorAll('input')].find(e=>e.dataset.column===${JSON.stringify(name)});input.click();})()`);
+ await toggleColumn('daily','RR');
+ assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalTradeRows [data-journal-column=RR]')].every(e=>e.hidden)"),true);
+ await evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+ assert.equal(await evaluate("document.getElementById('dkJournalColumns-daily').hidden"),true);
+ await evaluate("document.querySelector('[data-journal-view=history]').click()");
+ const historyTable=await columnSnapshot('dkJournalHistoryRows');assert.ok(historyTable.names.includes('Reconciled'));
+ assert.equal(historyTable.names[historyTable.names.indexOf('Net P&L')+1],'RR');
+ assert.ok(historyTable.rows.every(r=>JSON.stringify(r)===JSON.stringify(historyTable.names)));
+ assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalHistoryRows [data-journal-column=RR]')].every(e=>!e.hidden)"),true);
+ await toggleColumn('history','Account');
+ assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalHistoryRows [data-journal-column=Account]')].every(e=>e.hidden)"),true);
+ await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+ assert.equal(await evaluate("document.getElementById('dkJournalColumns-history').hidden"),true);
+ assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('dk-journal-visible-columns-v1:daily'))"),['RR']);
+ assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('dk-journal-visible-columns-v1:history'))"),['Account']);
+ await evaluate("document.querySelector('[data-journal-view=daily]').click()");
+ assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalTradeRows [data-journal-column=RR]')].every(e=>e.hidden)"),true);
+ // Re-mount controls from persisted preferences, as on a fresh page load.
+ assert.deepEqual(await evaluate(`(()=>{const header=document.createElement('div'),host=document.createElement('div'),cell=document.createElement('span');cell.dataset.journalColumn='RR';host.append(cell);const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};const ui=window.DKDailyReview.mountColumns({header,hosts:[host],view:'daily',el});ui.apply();return [cell.hidden,[...header.querySelectorAll('input')].find(e=>e.dataset.column==='RR').checked];})()`),[true,false]);
+ await toggleColumn('daily','RR');
+ await evaluate("document.querySelector('[data-journal-view=history]').click()");
+ await toggleColumn('history','Account');
+ await evaluate("document.querySelector('[data-journal-view=daily]').click()");
  const openArchive=async id=>{
   const opened=await evaluate(`(()=>{for(const b of document.querySelectorAll('#dkJournalTradeRows button')){if(b.textContent.trim()!=='Notes'&& !b.textContent.includes('Notes'))continue;b.click();const d=document.getElementById('dkJournalTradeDialog');if(d.querySelector('[data-journal-archive="'+${JSON.stringify(id)}+'"]'))return true;d.close();}return false;})()`);
   assert.equal(opened,true,'previous-day journal trade available: '+id);
