@@ -1,8 +1,10 @@
 # Market State — architecture and data-safety map
 
-## Pending V30.6 — Journal columns
+## Pending V30.6 — Journal columns and Studio header
 
 `trade-lab-daily.js` provides shared column definitions, reconciliation display and visibility controls; `trade-lab.js` renders Daily and history tables using the existing journal row model. New local-only preference keys `dk-journal-visible-columns-v1:daily` and `dk-journal-visible-columns-v1:history` contain validated hidden-column names. No trading storage migrations or backend changes. Existing V30.5 `realized()` remains authoritative.
+
+`DKDailyReview.mount()` builds a common Studio header and moves the original navigation, native date input, ET date status and undo/redo buttons into it without recreating their handlers. `daily-review.css` uses container-width breakpoints for the title/tab row and date toolbar; the toolbar and reflection columns are hidden outside Daily, while the shared title and navigation remain visible. No date, note, revision or storage logic changes.
 
 ## V30.5 — Daily Review Studio and purple branding — December 13, 2026
 
