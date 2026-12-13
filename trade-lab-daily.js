@@ -67,6 +67,80 @@ function realized(row){
  const value=Math.round((Math.abs(t.net)/risk+Number.EPSILON)*100)/100*Math.sign(t.net);
  return {value,risk,basis,text:(value>0?'+':value<0?'−':'')+Math.abs(value).toFixed(2)+'R'};
 }
+// Only a current, unique broker execution receives a green check.
+const statusKinds={
+ reconciled:{symbol:'✓',label:'Reconciled',tone:'good'},
+ manual:{symbol:'○',label:'Manual · unmatched',tone:'warn'},
+ possible:{symbol:'↔',label:'Possible match',tone:'warn'},
+ ambiguous:{symbol:'?',label:'Ambiguous match',tone:'warn'},
+ conflict:{symbol:'!',label:'Needs review',tone:'warn'},
+ broker:{symbol:'≋',label:'Broker only',tone:'neutral'},
+ missed:{symbol:'↷',label:'Missed',tone:'neutral'},
+ unfilled:{symbol:'–',label:'Not filled',tone:'neutral'},
+ cancelled:{symbol:'×',label:'Cancelled',tone:'neutral'},
+ unknown:{symbol:'–',label:'Unknown status',tone:'neutral'}
+};
+// Filter journal presentation only; Replay, exports and storage keep all records.
+function executedRows(rows){return rows.filter(row=>row.r.status==='live');}
+function reconciliation(r,e){
+ if(r.status!=='live')return statusKinds[r.status]||statusKinds.unknown;
+ if(r.rawBroker)return statusKinds[e?.status==='suggested'?'possible':e?.status==='ambiguous'?'ambiguous':e?.status==='conflict'?'conflict':'broker'];
+ if(e?.status==='linked'&&e.recordId===r.id&&e.trade&&!e.trade.uncertainStart&&!e.trade.unresolved)return statusKinds.reconciled;
+ return statusKinds[r.brokerMatch||e?.status==='conflict'?'conflict':'manual'];
+}
+function statusMark(row,el){
+ const info=reconciliation(row.r,row.e),label=info.label+(row.open?' · open / exit missing':'');
+ const mark=el('span',info.symbol,'dk-reconcile-mark dk-reconcile-'+info.tone);
+ mark.setAttribute('role','img');mark.setAttribute('aria-label',label);mark.title=label;
+ if(row.open){const open=el('small','◷','dk-reconcile-open');open.setAttribute('aria-hidden','true');mark.append(open);}
+ return mark;
+}
+const columnNames={
+ daily:['Trade','Reconciled','Net P&L','RR','Actions'],
+ history:['Date','Trade','Reconciled','Side','Thesis','Market state','In (ET)','Out (ET)','Account','Instrument','Qty','Entry','Exit price','Net P&L','RR','Actions']
+};
+function columns(view){return (columnNames[view]||columnNames.history).slice();}
+function hiddenColumns(view,value){return Array.isArray(value)?columns(view).filter(k=>k!=='Trade'&&value.includes(k)):[];}
+function mountColumns({header,view,hosts,el}){
+ const names=columns(view),key='dk-journal-visible-columns-v1:'+view;
+ let hidden=[];
+ try{hidden=hiddenColumns(view,JSON.parse(localStorage.getItem(key)||'[]'));}catch{}
+ const root=el('div',undefined,'dk-columns-control'),button=el('button','⚙','dk-columns-gear'),panel=el('div',undefined,'dk-columns-menu');
+ button.type='button';button.title='Show or hide columns';button.setAttribute('aria-label','Show or hide '+(view==='daily'?'Daily':'All Trades')+' columns');
+ panel.id='dkJournalColumns-'+view;panel.hidden=true;button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls',panel.id);
+ const heading=el('strong','Visible columns'),options=el('div',undefined,'dk-columns-options'),inputs=new Map();
+ panel.append(heading,options);
+ function apply(){for(const host of hosts)for(const cell of host.querySelectorAll('[data-journal-column]'))cell.hidden=hidden.includes(cell.dataset.journalColumn);}
+ function save(){try{localStorage.setItem(key,JSON.stringify(hidden));}catch{}apply();}
+ for(const name of names){
+  const label=el('label'),input=el('input');input.type='checkbox';input.checked=!hidden.includes(name);input.disabled=name==='Trade';
+  input.dataset.column=name;inputs.set(name,input);
+  input.onchange=()=>{hidden=hiddenColumns(view,names.filter(n=>!inputs.get(n).checked));save();};
+  label.append(input,el('span',name));options.append(label);
+ }
+ const reset=el('button','Show all columns','dk-columns-reset');reset.type='button';reset.onclick=()=>{hidden=[];for(const input of inputs.values())input.checked=true;save();};
+ const legend=el('div',undefined,'dk-columns-legend');legend.append(el('strong','Reconciliation'));
+ for(const info of ['reconciled','manual','possible','ambiguous','conflict','broker'].map(k=>statusKinds[k])){const line=el('div'),mark=el('span',info.symbol,'dk-reconcile-mark dk-reconcile-'+info.tone);line.append(mark,el('span',info.label));legend.append(line);}
+ const openLine=el('div');openLine.append(el('span','◷','dk-reconcile-mark dk-reconcile-neutral'),el('span','Open / exit missing'));legend.append(openLine);
+ panel.append(reset,legend);root.append(button,panel);header.append(root);
+ function close(focus=false){if(panel.hidden)return;panel.hidden=true;button.setAttribute('aria-expanded','false');if(focus)button.focus();}
+ button.onclick=()=>{if(!panel.hidden){close();return;}panel.hidden=false;button.setAttribute('aria-expanded','true');
+  const rect=button.getBoundingClientRect();panel.style.position='fixed';panel.style.left=Math.max(8,Math.min(innerWidth-panel.offsetWidth-8,rect.right-panel.offsetWidth))+'px';panel.style.right='auto';panel.style.top=Math.max(8,Math.min(rect.bottom+6,innerHeight-panel.offsetHeight-8))+'px';};
+ document.addEventListener('pointerdown',e=>{if(!root.contains(e.target))close();},true);
+ document.addEventListener('focusin',e=>{if(!root.contains(e.target))close();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopPropagation();close(true);}},true);
+ document.addEventListener('scroll',e=>{if(!(e.target instanceof Node)||!panel.contains(e.target))close();},true);
+ window.addEventListener('resize',()=>close());
+ return {apply,close};
+}
+function columnHeader(el,names){
+ const head=el('thead'),row=el('tr');
+ for(const name of names){const th=el('th',name);th.scope='col';th.dataset.journalColumn=name;
+  if(['Qty','Entry','Exit price','Net P&L','RR'].includes(name))th.className='dk-journal-num';
+  if(name==='Reconciled')th.className='dk-reconcile-cell';
+  row.append(th);}
+ head.append(row);return head;
+}
 function resizeHandle(handle,input){
  let drag=null;
  const height=()=>Math.round(input.getBoundingClientRect().height);
@@ -88,14 +162,22 @@ function resizeHandle(handle,input){
  handle.addEventListener('dblclick',()=>set(72));
 }
 function mount({panel,editor,subnav,dateRow,trades,el}){
+ const header=el('section',undefined,'dk-card dk-studio-header');
+ const top=el('div',undefined,'dk-studio-top');
  const intro=el('header',undefined,'dk-studio-heading');
- intro.append(el('small','JOURNAL'),el('h1','Daily Review Studio'));
- panel.prepend(intro);
+ intro.append(el('small','JOURNAL'),el('h1','Daily Review Studio'),el('p','Trade reflection, lessons and daily review','dk-studio-subtitle'));
+ panel.prepend(header);top.append(intro,subnav);header.append(top);
  const date=el('section',undefined,'dk-card dk-studio-date');
  const actions=editor.querySelector('.dk-icon-actions');
- date.append(dateRow,document.getElementById('dkNoteDateStatus'),actions);
+ const controls=el('div',undefined,'dk-studio-date-controls');
+ const label=el('label','Review date (ET)','dk-studio-date-label');
+ const input=dateRow.querySelector('#dkJournalDay');
+ label.htmlFor=input.id;input.closest('label').replaceWith(input);
+ controls.append(label,dateRow);
+ date.append(controls,document.getElementById('dkNoteDateStatus'),actions);
+ header.append(date);
  const columns=el('div',undefined,'dk-studio-columns');
- subnav.after(date,columns);columns.append(editor,trades);
+ header.after(columns);columns.append(editor,trades);
  editor.classList.add('dk-reflections');trades.classList.add('dk-day-trades');
  editor.querySelector('.dk-head').remove();
  const base=document.getElementById('dkDailyNote'),group=el('div',undefined,'dk-reflection-list');
@@ -125,7 +207,7 @@ function mount({panel,editor,subnav,dateRow,trades,el}){
  history.querySelector('summary').textContent='Revision history';
  footer.append(history,status);editor.append(footer);
  const title=trades.querySelector('h2');
- title.append(el('small','','dk-day-count'),el('small','RR','dk-rr-title'));
+ title.append(el('small','','dk-day-count'));
  const replay=el('button','▷  Open First Trade in Replay','dk-replay-first');replay.type='button';trades.append(replay);
  let original='',loaded=empty();
  return {
@@ -139,13 +221,13 @@ function mount({panel,editor,subnav,dateRow,trades,el}){
    inputs[3].parentElement.hidden=!loaded[3];
    if(reset||inputs[3].parentElement.hidden&&inputs[3].hasAttribute('data-voice-target'))select(base);
   },
-  visible(daily){intro.hidden=date.hidden=columns.hidden=!daily;},
+  visible(daily){date.hidden=columns.hidden=!daily;},
   update(count,first){
    title.querySelector('.dk-day-count').textContent=count+' trade'+(count===1?'':'s');
    replay.disabled=!first;replay.onclick=first||null;
   }
  };
 }
-const api={template,encode,decode,realized,mount};
+const api={template,encode,decode,realized,executedRows,reconciliation,statusMark,columns,hiddenColumns,mountColumns,columnHeader,mount};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKDailyReview=api;
 })(typeof window==='undefined'?globalThis:window);

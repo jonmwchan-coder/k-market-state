@@ -1,19 +1,39 @@
 /* Daily Review Studio. History and Performance retain the existing tables. */
 #dk-dailyJournal[data-view=daily]{gap:10px;grid-template-columns:minmax(0,1fr);--studio-border:#3d334e;--studio-purple:#a57ae9;--studio-muted:#b5a8c7}
 #dk-dailyJournal[data-view=daily] .dk-card{border-radius:13px;border-color:#352d43;background:#17131f}
-#dk-dailyJournal .dk-studio-heading{padding:0 4px 3px}
-.dk-studio-heading small{color:#bfaada;font-size:10px;font-weight:600;letter-spacing:.18em}
-.dk-studio-heading h1{margin:2px 0 0;font-size:clamp(22px,2.4vw,30px);line-height:1.16;letter-spacing:-.035em}
-#dk-dailyJournal .dk-journal-subnav button{border-radius:9px;min-height:42px;min-width:0;font-size:14px;font-weight:550;padding:6px}
-#dk-dailyJournal .dk-journal-subnav button[aria-selected=true]{background:linear-gradient(115deg,#593095,#7542c2);border-color:#9867df;color:#fff}
-#dk-dailyJournal .dk-studio-date{display:flex;align-items:center;gap:10px;padding:9px 14px}
-#dk-dailyJournal .dk-studio-date .dk-journal-date-row{display:grid;grid-template-columns:auto minmax(125px,168px) auto auto;align-items:center;gap:6px}
-#dk-dailyJournal .dk-journal-date-row label{font-size:0;gap:0}
-#dk-dailyJournal .dk-studio-date :is(input,button){margin:0;padding:5px 10px;min-height:42px;height:42px;font-size:14px}
-#dk-dailyJournal .dk-studio-date input{width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none}
-#dk-dailyJournal .dk-studio-date #dkNoteDateStatus{margin:0;font-size:12px;line-height:1.4;flex:1}
-#dk-dailyJournal .dk-studio-date .dk-icon-actions{display:flex;gap:5px;margin-left:auto}
-#dk-dailyJournal .dk-studio-date .dk-icon-actions button{font-size:20px}
+/* Reference header: title + three equal tabs, then a compact date toolbar. */
+#dk-dailyJournal .dk-studio-header{container:studio-header / inline-size;display:grid;gap:12px;padding:12px;border:1px solid #3b304a;border-radius:16px;background:linear-gradient(135deg,#1c1528,#17131f 55%);min-width:0}
+#dk-dailyJournal .dk-studio-top{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1fr);align-items:center;gap:12px;min-width:0}
+#dk-dailyJournal .dk-studio-heading{padding:0 3px;min-width:0}
+#dk-dailyJournal .dk-studio-heading small{display:block;color:#d5c7e9;font-size:10px;font-weight:600;letter-spacing:.2em;line-height:1.2}
+.dk-studio-heading h1{margin:3px 0 1px;font-size:clamp(22px,2.5vw,32px);line-height:1.14;letter-spacing:-.035em}
+#dk-dailyJournal .dk-studio-subtitle{margin:0;color:#c7bed2;font-size:clamp(12px,1.25vw,15px);line-height:1.35}
+#dk-dailyJournal .dk-journal-subnav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-width:0}
+#dk-dailyJournal .dk-journal-subnav button{border-radius:9px;min-height:42px;min-width:0;font-size:15px;font-weight:550;padding:6px;background:#211b2c;border-color:#51445e}
+#dk-dailyJournal .dk-journal-subnav button[aria-selected=true]{background:linear-gradient(170deg,#8a4bda,#6425b6);border-color:#a66be9;color:#fff;box-shadow:inset 0 1px 3px #ffffff1a}
+#dk-dailyJournal .dk-studio-date{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"controls status actions";align-items:center;gap:9px;padding:8px 10px;border:1px solid #3c324a;border-radius:11px;background:#1a1522;min-width:0}
+#dk-dailyJournal .dk-studio-date-controls{grid-area:controls;display:flex;align-items:center;gap:14px;min-width:0}
+#dk-dailyJournal .dk-studio-date-label{font-size:13px;font-weight:550;white-space:nowrap;color:#eee6f9}
+#dk-dailyJournal .dk-studio-date .dk-journal-date-row{display:grid;grid-template-columns:40px minmax(125px,168px) 40px auto;align-items:center;gap:6px;min-width:0}
+#dk-dailyJournal .dk-studio-date :is(input,button){margin:0;padding:5px 10px;min-height:42px;height:42px;font-size:14px;border-color:#51445e;background:#211b2c;border-radius:8px}
+#dk-dailyJournal .dk-studio-date input{width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;color-scheme:dark}
+#dk-dailyJournal .dk-studio-date #dkNoteDateStatus{grid-area:status;margin:0;font-size:11px;line-height:1.35;min-width:0;overflow-wrap:anywhere}
+#dk-dailyJournal .dk-studio-date .dk-icon-actions{grid-area:actions;display:flex;gap:6px;justify-self:end;margin-left:0}
+#dk-dailyJournal .dk-studio-date .dk-icon-actions button{font-size:20px;min-width:44px}
+@container studio-header (max-width:880px){
+ #dk-dailyJournal .dk-studio-date{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"controls actions" "status status";gap:5px 9px}
+}
+@container studio-header (max-width:680px){
+ #dk-dailyJournal .dk-studio-top{grid-template-columns:minmax(0,1fr);gap:9px}
+ #dk-dailyJournal .dk-journal-subnav button{font-size:14px}
+}
+@container studio-header (max-width:590px){
+ #dk-dailyJournal .dk-studio-date{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"controls controls" "status actions";gap:6px}
+ #dk-dailyJournal .dk-studio-date-controls{flex-wrap:wrap;gap:5px}
+ #dk-dailyJournal .dk-studio-date .dk-journal-date-row{width:100%;grid-template-columns:38px minmax(0,1fr) 38px auto;gap:4px}
+ #dk-dailyJournal .dk-studio-date :is(input,button){min-width:0;padding:4px;font-size:13px}
+ #dk-dailyJournal .dk-studio-date .dk-icon-actions button{min-width:40px;font-size:20px}
+}
 .dk-studio-columns{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:12px;align-items:start}
 #dk-dailyJournal .dk-reflections,#dk-dailyJournal .dk-day-trades{padding:13px;min-width:0;overflow-wrap:anywhere}
 .dk-reflection-list{display:grid;gap:9px}
@@ -70,8 +90,6 @@
  #dk-dailyJournal .dk-studio-date input{font-size:16px}
 }
 @media(max-width:900px){
- #dk-dailyJournal .dk-studio-date{flex-wrap:wrap;gap:6px 9px}
- #dk-dailyJournal .dk-studio-date #dkNoteDateStatus{flex-basis:100%;order:3}
  .dk-studio-columns{gap:8px}
  #dk-dailyJournal .dk-reflections,#dk-dailyJournal .dk-day-trades{padding:10px}
 }
@@ -87,12 +105,37 @@
  #dkDailyVoice::after{margin-bottom:5px}
 }
 @media(max-width:540px){
- #dk-dailyJournal .dk-studio-date{padding:8px 9px}
- #dk-dailyJournal .dk-studio-date .dk-journal-date-row{width:100%;grid-template-columns:38px minmax(0,1fr) 38px auto;gap:4px}
- #dk-dailyJournal .dk-studio-date :is(input,button){min-width:0;padding:4px;font-size:13px}
- #dk-dailyJournal .dk-studio-date .dk-icon-actions{order:4}
- #dk-dailyJournal .dk-studio-date .dk-icon-actions button{min-width:40px}
- #dk-dailyJournal .dk-studio-date #dkNoteDateStatus{flex-basis:140px;font-size:11px}
+ #dk-dailyJournal .dk-studio-header{padding:9px;gap:9px}
+ #dk-dailyJournal .dk-studio-date{padding:7px}
  .dk-rr-title{margin-right:38px}
  #dk-dailyJournal .dk-day-trades h2{font-size:15px;gap:6px}
 }
+
+/* Shared column controls and compact Daily table. */
+#dk-dailyJournal .dk-columns-control{position:relative;display:inline-flex;align-items:center;margin-left:auto;flex:none;font-size:12px;font-weight:400;letter-spacing:normal;z-index:12}
+#dk-dailyJournal .dk-columns-gear{min-width:36px;min-height:36px;padding:4px 8px;border:1px solid #59456f;background:#261e35;color:#d8c1ff;font-size:19px;line-height:1;border-radius:8px}
+#dk-dailyJournal .dk-columns-gear[aria-expanded=true]{border-color:#b18beb;background:#3b2958}
+#dk-dailyJournal .dk-columns-menu{position:fixed;top:0;right:0;width:min(244px,calc(100vw - 40px));box-sizing:border-box;max-height:min(360px,55vh);overflow:auto;overscroll-behavior:contain;background:#241b32;border:1px solid #75589b;border-radius:10px;padding:12px;box-shadow:0 8px 25px #0008;color:#eee6fa;z-index:200;text-align:left}
+#dk-dailyJournal .dk-columns-options{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:5px 0}
+#dk-dailyJournal .dk-columns-options label{display:flex;flex-direction:row;align-items:center;gap:9px;min-height:32px;padding:3px 0;font-size:13px;cursor:pointer}
+#dk-dailyJournal .dk-columns-options input{appearance:auto;width:17px;height:17px;min-height:0;flex:none;margin:0;accent-color:#a781ef}
+#dk-dailyJournal .dk-columns-reset{width:100%;min-height:34px;font-size:12px;padding:4px 8px}
+.dk-columns-legend{display:grid;gap:3px;border-top:1px solid #584366;margin-top:9px;padding-top:7px}
+.dk-columns-legend>div{display:flex;align-items:center;gap:7px;font-size:11px;line-height:1.4}
+.dk-reconcile-mark{display:inline-flex;align-items:center;justify-content:center;gap:2px;font-size:16px;line-height:1;font-weight:700;min-width:20px}
+.dk-reconcile-good{color:#65e7ac}.dk-reconcile-warn{color:#fbbf24}.dk-reconcile-neutral{color:#b5a8c7}
+.dk-reconcile-open{font-size:11px;color:#b5a8c7}
+.dk-journal-table :is(th,td).dk-reconcile-cell{text-align:center}
+#dk-dailyJournal .dk-day-table-scroll{margin:0 0 4px}
+#dk-dailyJournal .dk-day-table th{font-size:9px;padding:7px 5px;letter-spacing:0}
+#dk-dailyJournal .dk-day-table td{padding:4px 5px}
+#dk-dailyJournal .dk-day-table .dk-day-trade-detail{min-width:128px;width:100%;white-space:normal}
+#dk-dailyJournal .dk-day-table .dk-day-open{display:block;width:100%;padding:5px 2px;text-align:left;background:transparent;border:0;min-height:44px;border-radius:6px}
+#dk-dailyJournal .dk-day-table .dk-day-open:hover,#dk-dailyJournal .dk-day-table .dk-day-open:focus-visible{background:#30233e}
+#dk-dailyJournal .dk-day-table .dk-day-description{gap:3px}
+#dk-dailyJournal .dk-day-table .dk-day-line{font-size:12px;gap:3px 7px}
+#dk-dailyJournal .dk-day-table .dk-day-rr{font-size:13px}
+#dk-dailyJournal .dk-day-table .dk-day-replay{min-width:32px;min-height:44px;padding:3px;background:transparent;border:0}
+#dk-dailyJournal .dk-day-table .positive{color:#65e7ac}
+#dk-dailyJournal .dk-day-table .negative{color:#ff829b}
+@media(pointer:coarse){#dk-dailyJournal .dk-columns-gear{min-width:40px;min-height:40px}#dk-dailyJournal .dk-columns-options label{min-height:40px}}

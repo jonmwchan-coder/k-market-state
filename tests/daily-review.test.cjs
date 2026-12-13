@@ -56,3 +56,36 @@ test('Service worker refreshes the offline HTML cache with the actual cloned nav
  assert.equal(await navigate(),response);await Promise.all(pending);assert.equal(cached.get('./index.html'),cloned);
  online=false;assert.equal(await navigate(),cloned);
 });
+
+test('Reconciliation symbols require a current unique broker link; all other statuses stay distinct',()=>{
+ const x=linked({},{});assert.equal(D.reconciliation(x.r,x.e).symbol,'✓');
+ assert.equal(D.reconciliation(x.r,undefined).symbol,'!');
+ assert.equal(D.reconciliation({...x.r,brokerMatch:null},undefined).symbol,'○');
+ for(const [status,symbol] of [['suggested','↔'],['ambiguous','?'],['conflict','!'],['unlogged','≋']])
+  assert.equal(D.reconciliation({...x.r,rawBroker:true},{status}).symbol,symbol);
+ for(const [status,symbol] of [['missed','↷'],['unfilled','–'],['cancelled','×']])
+  assert.equal(D.reconciliation({...x.r,status},x.e).symbol,symbol);
+ for(const e of [{...x.e,recordId:'different'},{...x.e,trade:{...x.e.trade,unresolved:true}}])
+  assert.notEqual(D.reconciliation(x.r,e).symbol,'✓');
+});
+test('Column choices are independent, validated and keep trade identity and RR next to P&L',()=>{
+ for(const view of ['daily','history']){
+  const names=D.columns(view);assert.equal(names[names.indexOf('Net P&L')+1],'RR');
+  assert.ok(names.includes('Reconciled'));
+  assert.deepEqual(D.hiddenColumns(view,['RR','Trade','RR','bogus']),['RR']);
+  assert.deepEqual(D.hiddenColumns(view,{RR:true}),[]);
+  names.length=0;assert.ok(D.columns(view).length>0);
+ }
+ assert.deepEqual(D.hiddenColumns('daily',['Market state','RR']),['RR']);
+ assert.deepEqual(D.hiddenColumns('history',['Market state','RR']),['Market state','RR']);
+});
+
+test('Journal execution view excludes opportunities without removing or mutating the source records',()=>{
+ const records=['live','missed','unfilled','cancelled','live'].map((status,i)=>({r:{id:String(i),status,notes:[{text:'original '+i}],...(i===4?{rawBroker:true}:{})}}));
+ const original=structuredClone(records);
+ const visible=D.executedRows(records);
+ assert.deepEqual(visible.map(x=>x.r.id),['0','4']);
+ assert.equal(visible[1],records[4]);
+ assert.deepEqual(D.executedRows(records.slice(1,4)),[]);
+ assert.deepEqual(records,original);
+});
