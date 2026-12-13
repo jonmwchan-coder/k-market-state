@@ -26,8 +26,9 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V29.2.11")'),true);
+ assert.equal(await evaluate('document.title.includes("V30.0")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
+ assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
 
  // Market State summary: actual controls and rendered colors, not a reconstructed mock.
  const marketStateChecks=await evaluate(String.raw`(()=>{
@@ -35,20 +36,24 @@ try{
    let now=originalNow();Date.now=()=>now;
    try{
     if(document.getElementById('summaryText')||document.querySelectorAll('#stateLine .summary-chip').length!==5||Array.from(document.querySelectorAll('#stateLine .summary-label'),n=>n.textContent).join(',')!=='65m HTF,Regime,Leg,Lean,Pressure')throw Error('Summary must have exactly five named values without duplicate prose');
-    if(document.querySelector('#stateGrid .state-card .card-title').textContent!=='65m HTF Trend'||document.querySelectorAll('#stateGrid .state-card .card-title')[1].textContent!=='5m Regime')throw Error('HTF/regime timeframe headings mismatch');
+    if(document.querySelector('#stateGrid .state-card .card-title').textContent!=='65m HTF'||document.querySelectorAll('#stateGrid .state-card .card-title')[1].textContent!=='5m Regime')throw Error('HTF/regime timeframe headings mismatch');
     if(!['htf','regime','leg','lean','pressure'].every(id=>value(id)==='Neutral'&&neutral(id)))throw Error('Initial neutral summary mismatch');
     chop.click();setPressure(1);if(snap().editUntil||snap().lockUntil||!tone('pressure','trend-bull')||value('pressure')!=='Bullish'||!chop.classList.contains('active'))throw Error('Live controls started a commit cycle');
     btn(0,0).click();const fixed=snap();if(fixed.editUntil-now!==10000||fixed.lockUntil-fixed.editUntil!==300000)throw Error('Wrong cycle duration');
+    if(!btn(0,0).classList.contains('trend-bull')||!btn(0,0).matches('[aria-pressed=true]'))throw Error('HTF bullish trend selection tone');
     btn(1,0).click();btn(2,0).click();btn(3,2).click();
-    if(value('htf')!=='Up'||value('regime')!=='Trend ↑'||value('leg')!=='Up'||value('lean')!=='Short'||!['htf','regime','leg'].every(id=>tone(id,'trend-bull'))||!tone('lean','trend-bear')||snap().state.htf!=='Bullish')throw Error('Bullish summary or underlying state mismatch');
-    btn(0,2).click();btn(1,0).click();btn(2,2).click();btn(3,0).click();setPressure(-1);chop.click();
-    if(value('htf')!=='Down'||value('regime')!=='Trend ↓'||value('leg')!=='Down'||value('lean')!=='Long'||value('pressure')!=='Bearish'||!['htf','regime','leg','pressure'].every(id=>tone(id,'trend-bear'))||!tone('lean','trend-bull')||snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Bearish summary or non-resetting timer mismatch');
+    if(value('htf')!=='Bullish'||value('regime')!=='Trend ↑'||value('leg')!=='Up'||value('lean')!=='Short'||!['htf','regime','leg'].every(id=>tone(id,'trend-bull'))||!tone('lean','trend-bear')||snap().state.htf!=='Bullish')throw Error('Bullish summary or underlying state mismatch');
+    btn(0,0).click();btn(1,0).click();btn(2,2).click();btn(3,0).click();setPressure(-1);chop.click();
+    if(value('htf')!=='Bearish'||value('regime')!=='Trend ↓'||value('leg')!=='Down'||value('lean')!=='Long'||value('pressure')!=='Bearish'||!['htf','regime','leg','pressure'].every(id=>tone(id,'trend-bear'))||!tone('lean','trend-bull')||snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Bearish summary or non-resetting timer mismatch');
+    if(!btn(0,0).classList.contains('trend-bear')||!btn(0,0).matches('[aria-pressed=true]'))throw Error('HTF bearish trend selection tone');
+    btn(0,0).click();if(snap().state.htf!==null||value('htf')!=='Neutral')throw Error('HTF trend third click must clear');
     btn(0,1).click();btn(1,1).click();btn(2,1).click();btn(3,1).click();setPressure(0);
-    if(value('regime')!=='Transition'||value('leg')!=='Rotational'||!['htf','regime','leg','lean','pressure'].every(neutral))throw Error('Neutral/transition/rotation colors mismatch');
-    btn(1,2).click();if(value('regime')!=='Range'||!neutral('regime'))throw Error('Range summary mismatch');
+    if(value('htf')!=='Transition'||snap().state.htf!=='Transition'||value('regime')!=='Transition'||value('leg')!=='Rotational'||!['htf','regime','leg','lean','pressure'].every(neutral))throw Error('Neutral/transition/rotation colors mismatch');
+    btn(0,2).click();btn(1,2).click();if(value('htf')!=='Range'||snap().state.htf!=='Range'||loadState().htf!=='Range'||value('regime')!=='Range'||!neutral('regime')||!neutral('htf'))throw Error('Range summary or persistence mismatch');
+    const stored=localStorage.getItem(STORAGE_KEY);try{for(const [v,expected] of [['Bullish','Bullish'],['Bearish','Bearish'],['Neutral','Transition'],['Transition','Transition'],['Range','Range']]){localStorage.setItem(STORAGE_KEY,JSON.stringify({...snap().state,htf:v}));if(loadState().htf!==expected)throw Error('HTF legacy/current persistence mismatch '+v);}}finally{localStorage.setItem(STORAGE_KEY,stored);}
     reset.click();if(!['htf','regime','leg','lean','pressure'].every(id=>value(id)==='Neutral')||snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Reset altered cycle or failed to clear summary');
     btn(0,0).click();now=fixed.editUntil+1;render();if(!reset.disabled||!btn(0,2).disabled||chop.disabled||pressure.disabled||!document.getElementById('lockStatus').textContent.startsWith('LOCKED'))throw Error('Lock control regression');
-    chop.click();setPressure(-1);reset.click();btn(0,2).click();if(value('htf')!=='Up'||!tone('pressure','trend-bear')||!snap().state.noTrade||snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Live controls/reset changed committed lock');
+    chop.click();setPressure(-1);reset.click();btn(0,2).click();if(value('htf')!=='Bullish'||!tone('pressure','trend-bear')||!snap().state.noTrade||snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Live controls/reset changed committed lock');
     now=fixed.lockUntil+1;clearExpiredCycle();render();reset.click();if(snap().editUntil||snap().lockUntil||reset.disabled||chop.disabled)throw Error('Cycle did not clear');
     return true;
    }finally{Date.now=originalNow;}
@@ -63,7 +68,21 @@ try{
    return {single:rows.size===1,rows:rows.size,full:[...rows.values()].every(xs=>Math.abs(Math.min(...xs.map(x=>x.left))-outer.left)<=1&&Math.abs(Math.max(...xs.map(x=>x.right))-outer.right)<=1),fit:chips.every(chip=>{const x=rect(chip),v=rect(chip.querySelector('.summary-value')),l=rect(chip.querySelector('.summary-label'));return v.left>=x.left&&v.right<=x.right&&l.left>=x.left&&l.right<=x.right;}),controls:r.parentElement===c.parentElement&&c.previousElementSibling===r&&Math.abs(rect(c).top+rect(c).height/2-(rect(r).top+rect(r).height/2))<=1&&Math.abs(rect(s).top+rect(s).height/2-(rect(r).top+rect(r).height/2))<=1&&rect(c).left>=rect(r).right&&rect(c).right<=bar.right+1&&rect(s).left>=bar.left-1,controlText:c.textContent==='NO TRADE'};
   })()`);
   assert.deepEqual(fit,{single:width>620,rows:width>620?1:2,full:true,fit:true,controls:true,controlText:true},'Market State summary viewport '+width+'x'+height);
+  const layout=await evaluate(`(()=>{const n=document.querySelector('nav.dk-nav'),r=document.querySelector('#stateGrid .state-card'),b=r.querySelector('.segment'),head=r.querySelector('.card-head'),v=document.querySelector('.summary-value'),t=document.getElementById('msRailToggle'),nr=n.getBoundingClientRect(),br=b.getBoundingClientRect(),hr=head.getBoundingClientRect();return {nav:getComputedStyle(n).display,position:getComputedStyle(n).position,width:nr.width,row:br.left>=hr.right-1,button:br.height>=44,summaryCase:getComputedStyle(v).textTransform,fit:document.documentElement.scrollWidth<=innerWidth+1,toggle:t.getBoundingClientRect().height>=44};})()`);
+  assert.equal(layout.nav,width>=700?'flex':'none');assert.equal(layout.position,'fixed');if(width>=700)assert.ok(layout.width<=70&&layout.row,'compact rail and decision rows');assert.ok(layout.button&&layout.fit&&layout.toggle);assert.equal(layout.summaryCase,'none');
  }
+
+ // The narrow phone drawer consumes no content width. Real nav buttons use the existing router.
+ const railChecks=await evaluate(`(()=>{
+   const toggle=document.getElementById('msRailToggle'),back=document.getElementById('msRailBackdrop'),nav=document.querySelector('nav.dk-nav'),main=document.querySelector('main.app');
+   const click=id=>nav.querySelector('[data-dk-tab='+id+']').click();
+   const originalWidth=main.getBoundingClientRect().width;
+   toggle.click();const open=getComputedStyle(nav).display==='flex'&&toggle.getAttribute('aria-expanded')==='true'&&getComputedStyle(back).display==='block'&&main.getBoundingClientRect().width===originalWidth;
+   back.click();const closed=getComputedStyle(nav).display==='none'&&toggle.getAttribute('aria-expanded')==='false';
+   toggle.click();click('journal');const other=main.hidden&&getComputedStyle(nav).position!=='fixed'&&getComputedStyle(toggle).display==='none';
+   click('market');return {open,closed,other,restored:!main.hidden&&getComputedStyle(nav).display==='none'};
+ })()`);assert.deepEqual(railChecks,{open:true,closed:true,other:true,restored:true});
+
  // Restore a clean synthetic state before existing Trade Lab/bridge tests.
  await evaluate("(()=>{const original=Date.now;try{Date.now=()=>window.dkMarketStateSnapshot().lockUntil+1;clearExpiredCycle();render();document.getElementById('resetBtn').click();}finally{Date.now=original;}})()");
  for(const width of [1280,390]){

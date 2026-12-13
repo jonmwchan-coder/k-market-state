@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=28-0" />
   <link rel="apple-touch-icon" href="mountain-v27-9-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v27-9.svg" />
-  <title>Market State — V29.2.11</title>
+  <title>Market State — V30.0</title>
   <style>
     :root {
       color-scheme: dark;
@@ -852,6 +852,100 @@
       border-radius: 50%;
     }
   </style>
+<style id="precision-rail-style">
+/* V30: scoped to the original Market State page and its navigation. */
+main.app{width:min(1260px,100%);gap:16px;min-width:0}
+main.app .summary-card{position:relative;top:auto;overflow:visible;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
+main.app .summary-accent,main.app .logo{display:none}
+main.app .summary-inner{padding:6px 0 0}
+main.app .eyebrow{font-size:10px;font-weight:550;letter-spacing:.15em;color:#bcb0d4}
+main.app h1{font-size:clamp(23px,3vw,32px);font-weight:650}
+main.app .topline{align-items:center;gap:12px}
+main.app .reset,main.app .no-trade-btn{min-height:44px;border-radius:9px;font-weight:600;letter-spacing:0;box-shadow:none}
+main.app .no-trade-btn{background:#6639b2;border-color:#9165d7}
+main.app .no-trade-btn.active{background:#852b40;border-color:#de8997}
+main.app .lock-status{min-height:40px;font-size:11px;font-weight:600;letter-spacing:0;box-shadow:none}
+main.app .lock-status::before,main.app .updated-dot{box-shadow:none}
+main.app .state-line{margin-top:18px;gap:0;background:#181421;border:0;box-shadow:inset 0 0 0 1px #393044;border-radius:12px;overflow:hidden;font-size:clamp(15px,2vw,22px)}
+main.app .summary-chip{min-width:0;min-height:68px;padding:9px 4px;gap:6px;background:none;border:0;border-radius:0;position:relative}
+main.app .summary-chip:not(:last-child)::after{content:'';position:absolute;right:0;top:22%;height:56%;width:1px;background:#3e344e}
+main.app .summary-label{font-size:clamp(10px,1.2vw,13px);font-weight:450;text-transform:none;letter-spacing:0;color:#b9aecb}
+main.app .summary-value{font-weight:550;letter-spacing:-.025em;text-transform:none}
+main.app .summary-chip.trend-bull{color:#bbf7d0}
+main.app .summary-chip.trend-bear{color:#fecaca}
+main.app .summary-chip.neutral{color:#c5bad7}
+main.app .updated{display:inline-flex;font-weight:450;font-size:11px;color:#a098af;margin-top:9px}
+main.app .precision-matrix{border:1px solid #393044;border-radius:12px;background:#15121d;overflow:hidden;min-width:0}
+main.app .precision-matrix-head{display:grid;grid-template-columns:minmax(140px,27%) minmax(0,1fr);padding:12px 16px;border-bottom:1px solid #3a3146;color:#b8a8d2;font-size:10px;letter-spacing:.15em;font-weight:500;text-transform:uppercase}
+main.app .precision-matrix-head span+span{padding-left:14px}
+main.app .grid{grid-template-columns:minmax(0,1fr);gap:0}
+main.app .state-card{display:grid;grid-template-columns:minmax(140px,27%) minmax(0,1fr);align-items:center;gap:0;background:none;border:0;border-radius:0;box-shadow:none;padding:13px 16px;min-width:0}
+main.app .state-card+.state-card{border-top:1px solid #393044}
+main.app .card-head,main.app .precision-pressure-label{display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:11px;row-gap:4px;align-items:center;margin:0;padding:4px 12px 4px 0;min-width:0;border-right:1px solid #3a3146}
+main.app .precision-icon{grid-row:1/3;align-self:center;width:22px;height:22px;color:#bca6e2}
+main.app .card-title{grid-column:2;font-size:clamp(14px,1.7vw,18px);font-weight:600;letter-spacing:-.02em;text-transform:none;color:#f2edf8}
+main.app .precision-description,main.app .pressure-copy{display:block;grid-column:2;color:#b0a5c0;font-size:12px;line-height:1.35;margin:0}
+main.app .card-value,main.app .pressure-value{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+main.app .segments{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding-left:14px;min-width:0}
+main.app .segment{min-height:57px;padding:8px 4px;border-radius:9px;background:#211c2b;border-color:#342b42;color:#ddd3eb;font-size:clamp(13px,1.65vw,17px);font-weight:500;box-shadow:none;line-height:1.15}
+main.app .segment.selected{background:#6239a5;border-color:#996fd6;color:#fff;font-weight:600}
+main.app .segment.trend-bull{background:#245c43;border-color:#65a784;color:#e0f9e9;font-weight:600}
+main.app .segment.trend-bear{background:#843f56;border-color:#c77a8e;color:#ffe9ef;font-weight:600}
+main.app .segment:hover:not(:disabled){border-color:#a18abf}
+main.app .segment:disabled{background:#1b1723;color:#857a92;opacity:.75;filter:none}
+main.app .segment.selected:disabled{background:#51367b;color:#d9c9f5;border-color:#77609e;opacity:.82;filter:none}
+main.app .segment.trend-bull:disabled{background:#254634;color:#bbdfc8;border-color:#49725a;opacity:.82;filter:none}
+main.app .segment.trend-bear:disabled{background:#563044;color:#ebc2ce;border-color:#8b5266;opacity:.82;filter:none}
+main.app .pressure-card{display:grid;grid-template-columns:minmax(140px,27%) minmax(0,1fr);align-items:center;padding:14px 16px;gap:0;border:0;border-top:1px solid #393044;border-radius:0;background:none;box-shadow:none;min-width:0}
+main.app .pressure-top{display:contents}
+main.app .precision-pressure-control{padding-left:14px;min-width:0}
+main.app .pressure-scale{margin:0;font-size:12px;letter-spacing:0;text-transform:none;font-weight:500;color:#c9bdd9}
+main.app .pressure-slider{height:44px;margin:0}
+main.app .pressure-footer{display:none}
+main.app .hint{display:block;color:#a79ab6;font-size:11px;line-height:1.5;padding:0 5px}
+main.app .trade-block-overlay{border-radius:0}
+#msRailToggle,#msRailBackdrop,.ms-nav-icon{display:none}
+body:has(>main.app:not([hidden])):has(>nav.dk-nav){--ms-rail-width:68px;--ms-rail-expanded-width:184px}
+body:has(>main.app:not([hidden]))>nav.dk-nav{display:flex;flex-direction:column;gap:5px;position:fixed;top:0;bottom:0;left:0;z-index:42;width:var(--ms-rail-width);max-width:none;margin:0;padding:max(10px,env(safe-area-inset-top)) 7px calc(66px + env(safe-area-inset-bottom));overflow:auto;background:#1a1426;border-right:1px solid #3a304a;scrollbar-width:thin}
+body:has(>main.app:not([hidden]))>nav.dk-nav::before{content:'';display:block;flex:0 0 53px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 32' fill='none' stroke='%23a477f0' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 26 17 5 29 21 35 12 45 26Z'/%3E%3C/svg%3E") center/34px auto no-repeat;border-bottom:1px solid #392e49;margin-bottom:7px}
+body:has(>main.app:not([hidden]))>nav.dk-nav>button[data-dk-tab]{display:flex;flex:0 0 auto;flex-direction:column;gap:4px;align-items:center;justify-content:center;min-width:0;min-height:55px;padding:7px 3px;border:1px solid transparent;border-radius:7px;background:none;color:#c0b3d3;font-size:0;font-weight:500;white-space:nowrap;cursor:pointer}
+body:has(>main.app:not([hidden]))>nav.dk-nav .ms-nav-icon{display:block;width:22px;height:22px;flex:0 0 22px;pointer-events:none}
+body:has(>main.app:not([hidden]))>nav.dk-nav>button[data-dk-tab]::after{content:attr(data-ms-short);font-size:10px;line-height:1.1}
+body:has(>main.app:not([hidden]))>nav.dk-nav>button[aria-selected=true]{background:#3e285f;color:#f0e2ff;border-color:#5a3e83;box-shadow:inset 3px 0 #ac83ef}
+body:has(>main.app:not([hidden]))>nav.dk-nav>button:focus-visible,#msRailToggle:focus-visible{outline:2px solid #d2b5ff;outline-offset:2px}
+body:has(>main.app:not([hidden]))>nav.dk-nav>button[data-dk-tab="settings"]{margin-top:8px;border-top-color:#3a304a}
+body:has(>main.app:not([hidden])):has(>nav.dk-nav)>#msRailToggle{display:grid;place-items:center;position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:10px;width:48px;height:46px;z-index:43;background:#302146;color:#e7d6ff;border:1px solid #5f467d;border-radius:8px;cursor:pointer;touch-action:manipulation}
+#msRailToggle svg{width:23px;height:23px;pointer-events:none}
+html.ms-rail-open body:has(>main.app:not([hidden]))>nav.dk-nav{width:var(--ms-rail-expanded-width);padding-left:10px;padding-right:10px}
+html.ms-rail-open body:has(>main.app:not([hidden]))>nav.dk-nav::before{content:'Market State';font-size:12px;letter-spacing:.07em;color:#c5b4e0;display:flex;align-items:center;padding-left:49px;background-position:5px center}
+html.ms-rail-open body:has(>main.app:not([hidden]))>nav.dk-nav>button[data-dk-tab]{flex-direction:row;justify-content:flex-start;gap:10px;padding:9px 10px;min-height:49px;font-size:14px}
+html.ms-rail-open body:has(>main.app:not([hidden]))>nav.dk-nav>button[data-dk-tab]::after{display:none}
+html.ms-rail-open body:has(>main.app:not([hidden]))>nav.dk-nav>button[data-dk-tab="settings"]{font-size:0}
+html.ms-rail-open body:has(>main.app:not([hidden]))>nav.dk-nav>button[data-dk-tab="settings"]::after{display:block;font-size:14px}
+@media(min-width:700px){body:has(>main.app:not([hidden])):has(>nav.dk-nav){padding-left:calc(var(--ms-rail-width) + max(15px,env(safe-area-inset-left)))}}
+@media(min-width:1050px){html.ms-rail-open body:has(>main.app:not([hidden])):has(>nav.dk-nav){padding-left:calc(var(--ms-rail-expanded-width) + max(15px,env(safe-area-inset-left)))}}
+@media(max-width:1049px){html.ms-rail-open body:has(>main.app:not([hidden])):has(>nav.dk-nav)>#msRailBackdrop{display:block;position:fixed;inset:0;z-index:41;border:0;background:rgba(5,3,9,.65);padding:0;cursor:pointer}}
+@media(max-width:699px){
+body:has(>main.app:not([hidden]))>nav.dk-nav{display:none}
+html.ms-rail-open body:has(>main.app:not([hidden]))>nav.dk-nav{display:flex;width:min(220px,82vw)}
+body:has(>main.app:not([hidden])):has(>nav.dk-nav){padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+body:has(>main.app:not([hidden])):has(>nav.dk-nav)>#msRailToggle{left:max(12px,env(safe-area-inset-left));background:#6037a5;border-color:#9d75de}
+main.app .precision-matrix-head{grid-template-columns:1fr;padding:10px 12px}
+main.app .precision-matrix-head span+span{display:none}
+main.app .state-card,main.app .pressure-card{grid-template-columns:minmax(0,1fr);gap:9px;padding:12px}
+main.app .card-head,main.app .precision-pressure-label{border-right:0;padding:0;grid-template-columns:20px minmax(0,1fr);column-gap:8px;row-gap:2px}
+main.app .precision-description,main.app .pressure-copy{font-size:11px}
+main.app .segments,main.app .precision-pressure-control{padding-left:0}
+main.app .segments{gap:6px}
+main.app .segment{min-height:48px}
+main.app .topline{align-items:stretch}
+main.app .state-line{margin-top:12px}
+main.app .summary-chip{min-height:58px}
+}
+@media(max-width:620px){main.app .summary-chip:nth-child(3)::after{display:none}main.app .summary-chip:nth-child(n+4){border-top:1px solid #393044}}
+@media(max-width:380px){main.app .summary-label{font-size:10px}main.app .summary-value{font-size:14px}main.app .segment{font-size:12px}main.app .status-row{gap:4px}}
+@media(orientation:landscape) and (max-height:700px){main.app{gap:10px}main.app .state-card{padding-top:8px;padding-bottom:8px}main.app .segment{min-height:48px}main.app .summary-chip{min-height:54px}main.app .pressure-card{padding-top:9px;padding-bottom:9px}}
+</style>
 </head>
 <body>
   <section id="marketStateStartup" aria-label="Market State startup">
@@ -1107,7 +1201,9 @@
       </div>
     </section>
 
+    <section class="precision-matrix" aria-label="Decision layers">
     <section class="grid-shell" aria-label="Primary market state">
+      <div class="precision-matrix-head" aria-hidden="true"><span>Decision layer</span><span>State (select one per row)</span></div>
       <section class="grid" id="stateGrid" aria-label="Market state controls"></section>
       <div class="trade-block-overlay" id="noTradeOverlay" aria-hidden="true">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="presentation" focusable="false">
@@ -1119,11 +1215,15 @@
     </section>
 
     <section class="pressure-card" aria-label="Pressure slider">
+      <div class="precision-pressure-label">
+      <svg class="precision-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5 20v-8M12 20V7M19 20V3"/></svg>
       <div class="pressure-top">
         <h2 class="card-title">Pressure</h2>
         <div class="pressure-value" id="pressureValue">Neutral</div>
       </div>
       <p class="pressure-copy">Immediate buying/selling pressure, independent of your broader lean.</p>
+      </div>
+      <div class="precision-pressure-control">
       <div class="pressure-scale" aria-hidden="true">
         <span>Bearish</span>
         <span>Neutral</span>
@@ -1131,10 +1231,14 @@
       </div>
       <input class="pressure-slider" id="pressureSlider" type="range" min="-1" max="1" step="1" value="0" aria-label="Pressure: Bearish, Neutral, or Bullish (three positions)" aria-valuetext="Neutral" />
       <div class="pressure-footer" id="pressureHint">Three positions: Bearish · Neutral · Bullish.</div>
+      </div>
+    </section>
     </section>
 
     <p class="hint">HTF, Regime, Leg and Lean start a 10-second edit window, then lock for 5 minutes. CHOP / NO TRADE and Pressure stay adjustable at all times and never affect that timer. Reset clears selections without changing the timer. Settings persist on this device.</p>
   </main>
+  <button type="button" id="msRailBackdrop" aria-label="Close navigation" tabindex="-1"></button>
+  <button type="button" id="msRailToggle" aria-expanded="false" aria-label="Expand navigation" title="Expand navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m3-11 3 3-3 3"/></svg></button>
 
   <script>
     const STORAGE_KEY = 'dk-market-state-v1';
@@ -1146,25 +1250,33 @@
     const groups = [
       {
         id: 'htf',
-        title: '65m HTF Trend',
+        title: '65m HTF',
+        description: 'Higher-timeframe structure',
+        icon: 'm12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5',
         summaryLabel: 'HTF',
-        options: ['Bullish', 'Neutral', 'Bearish']
+        options: ['Trend', 'Transition', 'Range']
       },
       {
         id: 'regime',
         title: '5m Regime',
+        description: 'Execution regime',
+        icon: 'M3 17l6-6 5 4 7-8',
         summaryLabel: 'Regime',
         options: ['Trend', 'Transition', 'Range']
       },
       {
         id: 'leg',
         title: '1m Leg',
+        description: 'Immediate leg direction',
+        icon: 'M7 20V4m-4 4 4-4 4 4M17 4v16m-4-4 4 4 4-4',
         summaryLabel: 'Leg',
         options: ['Up', 'Rotational', 'Down']
       },
       {
         id: 'lean',
         title: 'Lean',
+        description: 'Trade bias / posture',
+        icon: 'M4 20 20 4m-7 0h7v7M4 20h13',
         summaryLabel: 'Lean',
         options: ['Long', 'Neutral', 'Short']
       }
@@ -1187,6 +1299,10 @@
           if (group.id === 'regime') {
             if (value === 'Trend') clean.regime = 'TrendBull';
             else if (['TrendBull', 'TrendBear', 'Transition', 'Range'].includes(value)) clean.regime = value;
+          } else if (group.id === 'htf') {
+            // Interpret only live legacy Neutral; never rewrite historical snapshots.
+            if (value === 'Neutral') clean.htf = 'Transition';
+            else if (['Bullish', 'Bearish', 'Transition', 'Range'].includes(value)) clean.htf = value;
           } else if (group.options.includes(value)) {
             clean[group.id] = value;
           }
@@ -1341,7 +1457,12 @@
       return '';
     }
 
+    function htfTone() {
+      return state.htf === 'Bullish' ? 'trend-bull' : state.htf === 'Bearish' ? 'trend-bear' : '';
+    }
+
     function isOptionActive(group, option) {
+      if (group.id === 'htf' && option === 'Trend') return state.htf === 'Bullish' || state.htf === 'Bearish';
       if (group.id === 'regime' && option === 'Trend') {
         return state.regime === 'TrendBull' || state.regime === 'TrendBear';
       }
@@ -1349,6 +1470,10 @@
     }
 
     function cycleOption(group, option) {
+      if (group.id === 'htf' && option === 'Trend') {
+        state.htf = state.htf === 'Bullish' ? 'Bearish' : state.htf === 'Bearish' ? null : 'Bullish';
+        return;
+      }
       if (group.id === 'regime' && option === 'Trend') {
         if (state.regime === 'TrendBull') state.regime = 'TrendBear';
         else if (state.regime === 'TrendBear') state.regime = null;
@@ -1422,11 +1547,13 @@
         title.textContent = group.title;
 
         const value = document.createElement('div');
-        const tone = group.id === 'regime' ? regimeTone() : '';
+        const tone = group.id === 'regime' ? regimeTone() : group.id === 'htf' ? htfTone() : '';
         value.className = 'card-value' + (state[group.id] ? '' : ' neutral') + (tone ? ` ${tone}` : '');
         value.textContent = displayValue(group);
 
-        head.append(title, value);
+        const icon = precisionIcon(group.icon,'precision-icon');
+        const description = document.createElement('p'); description.className = 'precision-description'; description.textContent = group.description;
+        head.append(icon, title, description, value);
 
         const segments = document.createElement('div');
         segments.className = 'segments';
@@ -1438,10 +1565,14 @@
           const active = isOptionActive(group, option);
           let buttonTone = '';
           if (group.id === 'regime' && option === 'Trend') buttonTone = regimeTone();
+          if (group.id === 'htf' && option === 'Trend') buttonTone = htfTone();
           button.className = 'segment' + (active && !buttonTone ? ' selected' : '') + (buttonTone ? ` ${buttonTone}` : '');
           button.type = 'button';
           button.textContent = option;
           button.setAttribute('aria-pressed', active ? 'true' : 'false');
+          if (group.id === 'htf' && option === 'Trend') {
+            button.setAttribute('aria-label', state.htf === 'Bullish' ? 'Trend: bullish. Tap to switch to bearish trend.' : state.htf === 'Bearish' ? 'Trend: bearish. Tap to clear trend.' : 'Trend. Tap for bullish trend.');
+          }
           if (group.id === 'regime' && option === 'Trend') {
             if (state.regime === 'TrendBull') button.setAttribute('aria-label', 'Trend: bullish. Tap to switch to bearish trend.');
             else if (state.regime === 'TrendBear') button.setAttribute('aria-label', 'Trend: bearish. Tap to clear trend.');
@@ -1469,7 +1600,7 @@
     function renderSummary() {
       const stateLine = document.getElementById('stateLine');
       const entries = [
-        { id: 'htf', label: '65m HTF', value: state.htf === 'Bullish' ? 'Up' : state.htf === 'Bearish' ? 'Down' : 'Neutral', tone: state.htf === 'Bullish' ? 'trend-bull' : state.htf === 'Bearish' ? 'trend-bear' : '' },
+        { id: 'htf', label: '65m HTF', value: displayValue(groups[0]), tone: htfTone() },
         { id: 'regime', label: 'Regime', value: displayValue(groups[1]), tone: regimeTone() },
         { id: 'leg', label: 'Leg', value: displayValue(groups[2]), tone: state.leg === 'Up' ? 'trend-bull' : state.leg === 'Down' ? 'trend-bear' : '' },
         { id: 'lean', label: 'Lean', value: displayValue(groups[3]), tone: state.lean === 'Long' ? 'trend-bull' : state.lean === 'Short' ? 'trend-bear' : '' },
@@ -1523,21 +1654,61 @@
       renderPressure();
     });
 
-    window.dkMarketStateSnapshot = () => ({state: {...state}, updatedAt: lastUpdated?.getTime() ?? null, editUntil, lockUntil, source: 'user selection', definitions: {htf:'65m structural swings',regime:'5m structural trend/state: established directional swings, transition when expected 1m/5m behavior and control deteriorate, range when defended two-sided boundaries are established',leg:'1m current directional or rotational leg',pressure:'1m structure and closes',lean:'actionable preference'}});
+    window.dkMarketStateSnapshot = () => ({state: {...state}, updatedAt: lastUpdated?.getTime() ?? null, editUntil, lockUntil, source: 'user selection', definitions: {htf:'65m structural state: Bullish or Bearish trend, Transition, or Range; older observations may say Neutral',regime:'5m structural trend/state: established directional swings, transition when expected 1m/5m behavior and control deteriorate, range when defended two-sided boundaries are established',leg:'1m current directional or rotational leg',pressure:'1m structure and closes',lean:'actionable preference'}});
     normalizeCycle();
     render();
     startCycleTimer();
 
+
+    function precisionIcon(d,cls){
+      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+      for(const [k,v] of Object.entries({class:cls,viewBox:'0 0 24 24','aria-hidden':'true',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round'}))svg.setAttribute(k,v);
+      p.setAttribute('d',d);svg.append(p);return svg;
+    }
+    // Reuse the real Trade Lab navigation and its save guards.
+    (() => {
+      const main=document.querySelector('main.app'),toggle=document.getElementById('msRailToggle'),backdrop=document.getElementById('msRailBackdrop'),root=document.documentElement;
+      const icons={market:['State','m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5'],journal:['Order','M12 4v16M4 12h16'],replay:['Replay','M6 4l14 8-14 8z'],dailyJournal:['Journal','M5 3h14v18H5zM8 8h8M8 12h8M8 16h5'],levels:['Levels','M4 6h16M4 12h16M4 18h16'],settings:['Settings','m10 3-1 3-3 1-3 3 2 2-1 3 3 3 3-1 2 3 3-1 1-3 3-1 2-3-2-2 1-3-3-3-3 1-2-3z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6']};
+      let nav;
+      function setOpen(open,focus=false){
+        root.classList.toggle('ms-rail-open',open);toggle.setAttribute('aria-expanded',String(open));
+        const name=open?'Collapse navigation':'Expand navigation';toggle.setAttribute('aria-label',name);toggle.title=name;
+        if(focus&&!main.hidden){if(open&&innerWidth<1050)nav?.querySelector('[aria-selected="true"]')?.focus();else toggle.focus();}
+      }
+      function bindNav(){
+        const found=document.querySelector('nav.dk-nav[aria-label="App sections"]');if(!found||nav===found)return;
+        nav=found;nav.id='msAppNavigation';toggle.setAttribute('aria-controls',nav.id);
+        for(const b of nav.querySelectorAll('[data-dk-tab]')){
+          const item=icons[b.dataset.dkTab];if(!item)continue;
+          b.dataset.msShort=item[0];if(!b.hasAttribute('aria-label'))b.setAttribute('aria-label',b.textContent.trim());b.prepend(precisionIcon(item[1],'ms-nav-icon'));
+        }
+        nav.addEventListener('click',e=>{if(e.target.closest('[data-dk-tab]')?.dataset.dkTab==='market'&&root.classList.contains('ms-rail-open'))setOpen(false,true);});
+      }
+      toggle.addEventListener('click',()=>setOpen(!root.classList.contains('ms-rail-open'),true));
+      backdrop.addEventListener('click',()=>setOpen(false,true));
+      document.addEventListener('keydown',e=>{
+        if(main.hidden||!root.classList.contains('ms-rail-open'))return;
+        if(e.key==='Escape'){e.preventDefault();setOpen(false,true);}
+        if(e.key==='Tab'&&innerWidth<1050&&nav){
+          const items=[...nav.querySelectorAll('button[data-dk-tab]'),toggle],at=items.indexOf(document.activeElement);
+          if(at<0||(!e.shiftKey&&at===items.length-1)||(e.shiftKey&&at===0)){e.preventDefault();items[e.shiftKey?items.length-1:0]?.focus();}
+        }
+      });
+      new MutationObserver(()=>{if(main.hidden)setOpen(false);}).observe(main,{attributes:true,attributeFilter:['hidden']});
+      const observer=new MutationObserver(()=>{bindNav();if(nav)observer.disconnect();});observer.observe(document.body,{childList:true});
+      bindNav();window.addEventListener('marketstate:layout-ready',bindNav,{once:true});
+    })();
+
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-29-2-11-mobile-replay-snap').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-30-0-precision-rail').catch(() => {});
       });
     }
   </script>
   <script defer src="./trade-lab-core.js?v=29-2-9-entry-polish"></script>
   <script defer src="./trade-lab-broker.js?v=28-0-reconciliation-2"></script>
   <script defer src="./trade-lab-cloud.js?v=29-2-5-2b-ux"></script>
-  <script defer src="./trade-lab-review.js?v=29-2-8-planned-stop"></script>
+  <script defer src="./trade-lab-review.js?v=30-0-precision-rail"></script>
   <script defer src="./trade-lab-history-storage.js?v=27-6-timestamped-trade-notes"></script>
   <script defer src="./trade-lab-plan.js?v=29-2-9-entry-polish"></script>
   <script defer src="./trade-lab-risk-bridge.js?v=29-2-8-planned-stop"></script>
