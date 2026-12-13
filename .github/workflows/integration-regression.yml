@@ -20,6 +20,7 @@ on:
       - "v29-2-10-entry-polish"
       - "v29-2-10-state-summary"
       - "v29-2-11-mobile-replay-snap"
+      - "v30-0-precision-rail"
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,15 +36,16 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production f603b380da31de4856472311b530003863406405
+          git worktree add --detach /tmp/market-production eb2fef5ed029dd5665e399a387fbfe844b0ae7ff
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
-          const baseline=fs.readFileSync('/tmp/market-production/trade-lab.js','utf8'),candidate=fs.readFileSync('trade-lab.js','utf8');
-          const start=candidate.indexOf('// Restore the original V12/V25.8'),end=candidate.indexOf('// Desktop replay uses a gentle native proximity snap',start);
-          assert.ok(start>=0&&end>start,'Missing targeted mobile snap override');
-          assert.equal(candidate.slice(0,start)+candidate.slice(end),baseline,'Only mobile snap CSS may differ from live Trade Lab code for this release');
-          console.log('Desktop/chart logic exactly matches production outside mobile CSS insertion');
+          const unchanged=['trade-lab.js','trade-lab-core.js','trade-lab-plan.js','trade-lab-broker.js','trade-lab-cloud.js','trade-lab-history-storage.js','trade-lab-risk-bridge.js','trade-lab-risk-ui.js','trade-lab-risk-view.js','trade-lab-dictation.js','vercel.json'];
+          for(const f of unchanged)assert.equal(fs.readFileSync(f,'utf8'),fs.readFileSync('/tmp/market-production/'+f,'utf8'),f+' must remain identical to V29.2.11');
+          console.log('Other-tab layout/router, Replay, execution and storage code byte-identical to production');
+          const html=fs.readFileSync('index.html','utf8');
+          for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){if(match[1].trim())new Function(match[1]);}
+          console.log('Inline scripts parse successfully');
           JS
           (cd /tmp/market-production && node --test tests/*.test.cjs > /tmp/market-base.tap 2>&1) || true
           node --test tests/*.test.cjs > /tmp/market-candidate.tap 2>&1 || true
