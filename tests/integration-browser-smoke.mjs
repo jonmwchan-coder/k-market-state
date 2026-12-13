@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V30.0")'),true);
+ assert.equal(await evaluate('document.title.includes("V30.1")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
 
@@ -72,17 +72,41 @@ try{
   assert.equal(layout.nav,width>=700?'flex':'none');assert.equal(layout.position,'fixed');if(width>=700)assert.ok(layout.width<=70&&layout.row,'compact rail and decision rows');assert.ok(layout.button&&layout.fit&&layout.toggle);assert.equal(layout.summaryCase,'none');
  }
 
- // The narrow phone drawer consumes no content width. Real nav buttons use the existing router.
- const railChecks=await evaluate(`(()=>{
-   const toggle=document.getElementById('msRailToggle'),back=document.getElementById('msRailBackdrop'),nav=document.querySelector('nav.dk-nav'),main=document.querySelector('main.app');
-   const click=id=>nav.querySelector('[data-dk-tab='+id+']').click();
-   const originalWidth=main.getBoundingClientRect().width;
-   toggle.click();const open=getComputedStyle(nav).display==='flex'&&toggle.getAttribute('aria-expanded')==='true'&&getComputedStyle(back).display==='block'&&main.getBoundingClientRect().width===originalWidth;
-   back.click();const closed=getComputedStyle(nav).display==='none'&&toggle.getAttribute('aria-expanded')==='false';
-   toggle.click();click('journal');const other=main.hidden&&getComputedStyle(nav).position!=='fixed'&&getComputedStyle(toggle).display==='none';
-   click('market');return {open,closed,other,restored:!main.hidden&&getComputedStyle(nav).display==='none'};
- })()`);assert.deepEqual(railChecks,{open:true,closed:true,other:true,restored:true});
-
+ // All normal pages share one navigation rail. Verify the actual router, narrow drawer,
+ // fixed scroll access, outside dismissal, wide expanded persistence and full-width Replay.
+ for(const [width,height] of [[1280,900],[1194,834],[820,844],[700,844],[390,844],[320,844]]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});await wait(100);
+  const navChecks=await evaluate(String.raw`(()=>{
+    const nav=document.querySelector('nav.dk-nav'),toggle=document.getElementById('msRailToggle'),back=document.getElementById('msRailBackdrop');
+    const css=e=>getComputedStyle(e),r=e=>e.getBoundingClientRect(),open=()=>toggle.getAttribute('aria-expanded')==='true',active=()=>nav.querySelector('[aria-selected=true]')?.dataset.dkTab;
+    const click=id=>nav.querySelector('[data-dk-tab='+id+']').click(),ensure=(condition,msg)=>{if(!condition)throw Error(msg+' at '+innerWidth+' tab '+active());};
+    const panel=()=>active()==='market'?document.querySelector('main.app'):document.getElementById('dk-'+active());
+    if(active()!=='market')click('market');if(open())toggle.click();
+    for(const id of ['journal','dailyJournal','levels','settings','market']){
+      const narrow=innerWidth<700,oldWidth=r(panel()).width;
+      if(narrow){toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','mobile drawer open');ensure(r(panel()).width===oldWidth,'drawer changed content width');}
+      click(id);
+      ensure(active()===id&&!panel().hidden,'navigation failed');
+      ensure(css(toggle).display==='grid'&&r(toggle).height>=44,'persistent toggle missing');
+      ensure(css(nav).display===(narrow?'none':'flex')&&css(nav).position==='fixed','rail visibility');
+      ensure(!open(),'overlay failed to dismiss');
+      if(!narrow)ensure(r(panel()).left>=r(nav).right-1&&r(nav).width<=70,'content behind compact rail');
+      window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+      ensure(r(toggle).top>=0&&r(toggle).bottom<=innerHeight+1,'menu unavailable when scrolled');
+      if(!narrow)ensure(r(nav).top>=-1&&r(nav).bottom<=innerHeight+1,'rail not fixed on scroll');
+    }
+    toggle.click();ensure(open()&&css(nav).display==='flex','expand');
+    if(innerWidth<1050){ensure(css(back).display==='block','overlay backdrop missing');back.click();ensure(!open(),'outside dismissal');toggle.click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));ensure(!open(),'escape dismissal');}
+    else {click('journal');ensure(open()&&active()==='journal'&&r(nav).width>=180&&r(panel()).left>=r(nav).right-1,'expanded dock not persistent');click('dailyJournal');ensure(open()&&active()==='dailyJournal','expanded dock lost');}
+    click('replay');ensure(active()==='replay'&&!open()&&css(nav).display==='none','Replay did not hide rail');
+    const chart=document.getElementById('dkChart'),before=r(chart).width;
+    ensure(before>innerWidth-30,'Replay lost horizontal chart space');
+    toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','Replay drawer inaccessible');ensure(Math.abs(r(chart).width-before)<=1,'Replay drawer shrank chart');click('market');ensure(active()==='market','Replay drawer navigation failed');
+    if(innerWidth>=1050)ensure(open(),'normal dock preference not restored after Replay');else ensure(!open(),'overlay retained after leaving Replay');
+    if(open())toggle.click();return true;
+  })()`);assert.equal(navChecks,true);
+ }
+ 
  // Restore a clean synthetic state before existing Trade Lab/bridge tests.
  await evaluate("(()=>{const original=Date.now;try{Date.now=()=>window.dkMarketStateSnapshot().lockUntil+1;clearExpiredCycle();render();document.getElementById('resetBtn').click();}finally{Date.now=original;}})()");
  for(const width of [1280,390]){
@@ -358,14 +382,14 @@ try{
   const bounds=await evaluate(`(()=>{const root=document.getElementById('dkChart'),r=root.getBoundingClientRect(),hosts=[...root.querySelectorAll('.dk-chart-host')];return {count:hosts.length,within:r.left>=-1&&r.right<=innerWidth+1,fit:hosts.every(h=>{const a=h.getBoundingClientRect(),b=h.parentElement.getBoundingClientRect();return a.width>0&&a.right<=b.right+1&&a.left>=b.left-1;})};})()`);
   assert.deepEqual(bounds,{count:3,within:true,fit:true},'Replay viewport '+width+'x'+height);
    const snapping=await evaluate("(()=>{const w=document.getElementById('dkReplayWorkspace'),nav=document.querySelector('.dk-nav'),details=w.nextElementSibling,style=e=>getComputedStyle(e);return {touch:matchMedia('(pointer:coarse)').matches,active:document.documentElement.classList.contains('dk-replay-active'),root:style(document.documentElement).scrollSnapType.replace(/^y$/,'y proximity'),nav:style(nav).scrollSnapAlign,workspace:style(w).scrollSnapAlign,stop:style(w).scrollSnapStop,details:style(details).scrollSnapAlign,toolbar:style(document.getElementById('dkReplaySticky')).position,bottom:style(document.getElementById('dkReplayBottom')).position};})()");
-   assert.deepEqual(snapping,{touch:true,active:true,root:'y proximity',nav:'start',workspace:'start',stop:'normal',details:'start',toolbar:'relative',bottom:'relative'},'Restored mobile native snap '+width+'x'+height);
+   assert.deepEqual(snapping,{touch:true,active:true,root:'y proximity',nav:'none',workspace:'start',stop:'normal',details:'start',toolbar:'relative',bottom:'relative'},'Restored mobile native snap '+width+'x'+height);
    // Actual root scrolling near the workspace must land at its native snap point.
    await evaluate("(()=>{const w=document.getElementById('dkReplayWorkspace');window.scrollTo({top:Math.max(0,scrollY+w.getBoundingClientRect().top-12),behavior:'instant'});})()");
    await wait(180);
    const landed=await evaluate("(()=>{const w=document.getElementById('dkReplayWorkspace').getBoundingClientRect(),top=document.getElementById('dkReplaySticky').getBoundingClientRect(),bottom=document.getElementById('dkReplayBottom').getBoundingClientRect(),padding=parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0;return {snapped:Math.abs(w.top-padding)<=2,toolbarVisible:top.top>=-2,bottomVisible:bottom.bottom<=innerHeight+2};})()");
    assert.deepEqual(landed,{snapped:true,toolbarVisible:true,bottomVisible:true},'Mobile snap includes chart and both toolbars '+width+'x'+height);
    await evaluate("window.scrollTo({top:0,behavior:'instant'})");await wait(120);
-   assert.equal(await evaluate("document.querySelector('.dk-nav').getBoundingClientRect().top>=-2"),true,'Mobile can scroll back to navigation');
+   assert.equal(await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight&&getComputedStyle(document.querySelector('.dk-nav')).display==='none';})()"),true,'Replay menu accessible without a top tab bar');
    await evaluate("document.getElementById('dkReplayWorkspace').nextElementSibling.scrollIntoView({block:'start',behavior:'instant'})");await wait(120);
    assert.equal(await evaluate("(()=>{const d=document.getElementById('dkReplayWorkspace').nextElementSibling.getBoundingClientRect();return d.top>=-2&&d.top<innerHeight;})()"),true,'Mobile can scroll down to Replay data');
 
@@ -374,12 +398,12 @@ try{
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await send('Emulation.setTouchEmulationEnabled',{enabled:false});await wait(120);
   const desktopSnap=await evaluate("(()=>{const css=e=>getComputedStyle(e),w=document.getElementById('dkReplayWorkspace');return {fine:matchMedia('(pointer:fine)').matches,noPointer:matchMedia('(pointer:none)').matches,root:css(document.documentElement).scrollSnapType.replace(/^y$/,'y proximity'),nav:css(document.querySelector('.dk-nav')).position,workspace:css(w).scrollSnapAlign,stop:css(w).scrollSnapStop,details:css(w.nextElementSibling).scrollSnapAlign};})()");
   if(desktopSnap.fine){
-   assert.deepEqual(desktopSnap,{fine:true,noPointer:false,root:'y proximity',nav:'sticky',workspace:'start',stop:'normal',details:'none'},'Desktop V26.6 behavior unchanged');
+   assert.deepEqual(desktopSnap,{fine:true,noPointer:false,root:'y proximity',nav:'fixed',workspace:'start',stop:'normal',details:'none'},'Desktop native snap preserved with overlay navigation');
   }else{
-   assert.deepEqual(desktopSnap,{fine:false,noPointer:true,root:'none',nav:'static',workspace:'none',stop:'normal',details:'none'},'Headless pointer-none fallback must not activate mobile or desktop snap');
+   assert.deepEqual(desktopSnap,{fine:false,noPointer:true,root:'none',nav:'fixed',workspace:'none',stop:'normal',details:'none'},'Headless pointer-none fallback must not activate mobile or desktop snap');
    // Exercise the identical existing desktop CSS in the real DOM when headless Chrome has no fine pointer.
    const desktopEmulated=await evaluate(`(()=>{const styles=[...document.querySelectorAll('style')],rules=styles.flatMap(s=>[...(s.sheet?.cssRules||[])]).filter(r=>r.conditionText?.includes('(pointer: fine)')&&r.cssText.includes('dk-replay-active'));const desktop=rules.find(r=>r.cssText.includes('scroll-snap-type: y !important')||r.cssText.includes('scroll-snap-type: y proximity !important'));if(!desktop)throw Error('Missing desktop snap rule');const override=document.createElement('style');override.textContent=desktop.cssText.replace(/\\(pointer:\\s*fine\\)/g,'(min-width: 0px)');document.head.append(override);try{const css=e=>getComputedStyle(e),w=document.getElementById('dkReplayWorkspace');return {root:css(document.documentElement).scrollSnapType.replace(/^y$/,'y proximity'),nav:css(document.querySelector('.dk-nav')).position,workspace:css(w).scrollSnapAlign,stop:css(w).scrollSnapStop,details:css(w.nextElementSibling).scrollSnapAlign};}finally{override.remove();}})()`);
-   assert.deepEqual(desktopEmulated,{root:'y proximity',nav:'sticky',workspace:'start',stop:'normal',details:'none'},'Existing fine-pointer rule applied in desktop DOM (media gate simulated)');
+   assert.deepEqual(desktopEmulated,{root:'y proximity',nav:'fixed',workspace:'start',stop:'normal',details:'none'},'Fine-pointer snap with overlay navigation (media gate simulated)');
   }
   await evaluate("document.querySelector('[data-dk-tab=market]').click()");
   assert.equal(await evaluate("!document.documentElement.classList.contains('dk-replay-active')&&getComputedStyle(document.documentElement).scrollSnapType==='none'"),true,'Snap does not leak to other tabs');
