@@ -26,7 +26,7 @@ try{
  await until('window.__marketStateLayoutReady === true');
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V30.3")'),true);
+ assert.equal(await evaluate('document.title.includes("V30.4")'),true);
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
 
@@ -93,15 +93,31 @@ try{
       if(!narrow)ensure(r(panel()).left>=r(nav).right-1&&r(nav).width<=70,'content behind compact rail');
       window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
       ensure(r(toggle).top>=0&&r(toggle).bottom<=innerHeight+1,'menu unavailable when scrolled');
-      if(!narrow)ensure(r(nav).top>=-1&&r(nav).bottom<=innerHeight+1,'rail not fixed on scroll');
+      if(!narrow)ensure(Math.abs(r(nav).top)<=1&&Math.abs(r(nav).bottom-innerHeight)<=1,'rail must span full viewport on scroll');
     }
     toggle.click();ensure(open()&&css(nav).display==='flex','expand');
     if(innerWidth<1050){ensure(css(back).display==='block','overlay backdrop missing');back.click();ensure(!open(),'outside dismissal');toggle.click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));ensure(!open(),'escape dismissal');}
     else {click('journal');ensure(open()&&active()==='journal'&&r(nav).width>=180&&r(panel()).left>=r(nav).right-1,'expanded dock not persistent');click('dailyJournal');ensure(open()&&active()==='dailyJournal','expanded dock lost');}
-    click('replay');ensure(active()==='replay'&&!open()&&css(nav).display==='none','Replay did not hide rail');
+    const normalToggle=r(toggle);click('replay');ensure(active()==='replay'&&!open()&&css(nav).display==='none','Replay did not hide rail');
+    const replayToggle=r(toggle),bar=r(document.getElementById('dkReplayBottom')),toolbar=r(document.getElementById('dkReplayToolbar'));
+    ensure(Math.abs(normalToggle.left-replayToggle.left)<=1&&Math.abs(normalToggle.bottom-replayToggle.bottom)<=1&&Math.abs(normalToggle.width-replayToggle.width)<=1&&Math.abs(normalToggle.height-replayToggle.height)<=1,'menu moved between tabs');
+    ensure(bar.left>=replayToggle.right+3&&Math.abs((bar.left+bar.right)/2-innerWidth/2)<=1,'Replay bar overlaps shelf or not screen-centered');
+    ensure(Math.abs((toolbar.left+toolbar.right)/2-innerWidth/2)<=1&&document.documentElement.scrollWidth<=innerWidth+1,'Replay controls not centered or overflow');
+    for(const b of document.querySelectorAll('#dkReplayToolbar button'))ensure(r(b).left>=bar.left-1&&r(b).right<=bar.right+1,'playback button spills outside bar '+b.id);
+    const buttons=[...document.querySelectorAll('#dkReplayToolbar button')].map(r);
+    const rows=new Map();
+    for(const button of buttons){
+      const center=Math.round(button.top+button.height/2);
+      if(!rows.has(center))rows.set(center,[]);
+      rows.get(center).push(button);
+    }
+    for(const row of rows.values()){
+      const left=Math.min(...row.map(b=>b.left)),right=Math.max(...row.map(b=>b.right));
+      ensure(Math.abs((left+right)/2-innerWidth/2)<=1,'playback button group shifted off screen center');
+    }
     const chart=document.getElementById('dkChart'),before=r(chart).width;
     ensure(before>innerWidth-30,'Replay lost horizontal chart space');
-    toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','Replay drawer inaccessible');ensure(Math.abs(r(chart).width-before)<=1,'Replay drawer shrank chart');click('market');ensure(active()==='market','Replay drawer navigation failed');
+    toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','Replay drawer inaccessible');ensure(r(nav).width<=70&&Math.abs(r(nav).bottom-innerHeight)<=1&&css(nav.querySelector('[data-dk-tab=market]')).flexDirection==='column','Replay drawer must use compact full-height rail');ensure(Math.abs(r(chart).width-before)<=1,'Replay drawer shrank chart');ensure(Math.abs(r(document.getElementById('dkReplayBottom')).left-bar.left)<=1,'Replay bar moved with drawer');click('market');ensure(active()==='market','Replay drawer navigation failed');
     if(innerWidth>=1050)ensure(open(),'normal dock preference not restored after Replay');else ensure(!open(),'overlay retained after leaving Replay');
     if(open())toggle.click();return true;
   })()`);assert.equal(navChecks,true);
@@ -386,7 +402,7 @@ try{
  await evaluate(`document.getElementById('dkClear').click()`);
  // Tablet grid/host sizing uses real browser layout with oversized chart child.
  await evaluate(`(()=>{document.querySelector('[data-dk-tab="replay"]').click();const c=document.getElementById('dkChart');c.replaceChildren();for(const slot of ['main','spx','context']){const p=document.createElement('section');p.className='dk-replay-pane';p.dataset.slot=slot;const host=document.createElement('div');host.className='dk-chart-host';const canvas=document.createElement('canvas');canvas.width=1800;canvas.style.width='1800px';host.append(canvas);p.append(host);c.append(p);}})()`);
- for(const [width,height] of [[834,1194],[1194,834],[768,1024],[390,844]]){
+ for(const [width,height] of [[834,1194],[1194,834],[768,1024],[850,390],[344,880],[390,844]]){
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:true});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});await wait(120);
   const bounds=await evaluate(`(()=>{const root=document.getElementById('dkChart'),r=root.getBoundingClientRect(),hosts=[...root.querySelectorAll('.dk-chart-host')];return {count:hosts.length,within:r.left>=-1&&r.right<=innerWidth+1,fit:hosts.every(h=>{const a=h.getBoundingClientRect(),b=h.parentElement.getBoundingClientRect();return a.width>0&&a.right<=b.right+1&&a.left>=b.left-1;})};})()`);
   assert.deepEqual(bounds,{count:3,within:true,fit:true},'Replay viewport '+width+'x'+height);
@@ -397,6 +413,11 @@ try{
    await wait(180);
    const landed=await evaluate("(()=>{const w=document.getElementById('dkReplayWorkspace').getBoundingClientRect(),top=document.getElementById('dkReplaySticky').getBoundingClientRect(),bottom=document.getElementById('dkReplayBottom').getBoundingClientRect(),padding=parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0;return {snapped:Math.abs(w.top-padding)<=2,toolbarVisible:top.top>=-2,bottomVisible:bottom.bottom<=innerHeight+2};})()");
    assert.deepEqual(landed,{snapped:true,toolbarVisible:true,bottomVisible:true},'Mobile snap includes chart and both toolbars '+width+'x'+height);
+   assert.equal(await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect(),bar=document.getElementById('dkReplayBottom').getBoundingClientRect();return bar.left>=b.right+3&&b.top<bar.bottom&&b.bottom>bar.top&&Math.abs((bar.left+bar.right)/2-innerWidth/2)<=1})()"),true,'Replay bottom-left shelf shares centered controls row '+width+'x'+height);
+   if(width>=700){
+     const centerError=await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect(),bar=document.getElementById('dkReplayBottom').getBoundingClientRect();return Math.abs((bar.top+bar.bottom-b.top-b.bottom)/2)})()");
+     assert.ok(centerError<=1,'Replay control row vertically aligned to shelf '+width+'x'+height);
+   }
    await evaluate("window.scrollTo({top:0,behavior:'instant'})");await wait(120);
    assert.equal(await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight&&getComputedStyle(document.querySelector('.dk-nav')).display==='none';})()"),true,'Replay menu accessible without a top tab bar');
    await evaluate("document.getElementById('dkReplayWorkspace').nextElementSibling.scrollIntoView({block:'start',behavior:'instant'})");await wait(120);
