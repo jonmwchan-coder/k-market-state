@@ -949,15 +949,23 @@ main.app .summary-chip{min-height:58px}
 /* Replay uses the same persistent navigation as a temporary overlay; it never
    reserves chart width or contributes to the legacy measured top-nav height. */
 html.dk-replay-active{--dk-replay-nav-height:0px!important}
-html.dk-replay-active body:has(>nav.dk-nav){--ms-replay-edge:max(5px,env(safe-area-inset-left),env(safe-area-inset-right));--ms-replay-gutter:max(66px,calc(66px + env(safe-area-inset-left) - var(--ms-replay-edge)));padding-left:var(--ms-replay-edge);padding-right:var(--ms-replay-edge)}
+html.dk-replay-active body:has(>nav.dk-nav){--ms-replay-edge:max(5px,env(safe-area-inset-left),env(safe-area-inset-right));--ms-replay-gutter:66px;padding-left:var(--ms-replay-edge);padding-right:var(--ms-replay-edge)}
 html.dk-replay-active body:has(>nav.dk-nav)>nav.dk-nav{display:none;position:fixed;scroll-snap-align:none}
 html.dk-replay-active.ms-rail-open body:has(>nav.dk-nav)>nav.dk-nav{display:flex;width:var(--ms-rail-width);top:0;bottom:0;padding:max(10px,env(safe-area-inset-top)) 7px calc(66px + env(safe-area-inset-bottom));background:#1a1426;border:0;border-right:1px solid #3a304a;border-radius:0;box-shadow:none;z-index:52}
 html.dk-replay-active.ms-rail-open body:has(>nav.dk-nav)>#msRailBackdrop{display:block;position:fixed;inset:0;z-index:51;border:0;background:rgba(5,3,9,.65);padding:0;cursor:pointer}
 /* Keep the same fixed bottom-left control on every page. Replay's centered bar
-   reserves symmetrical space, so the drawer never shifts the playback controls. */
+   reserves symmetrical space, so the drawer never shifts the playback controls.
+   The grid excludes classic scrollbars. Offset by half the difference between
+   the viewport and the grid plus its two safe-area edges. */
 html.dk-replay-active body:has(>nav.dk-nav)>#msRailToggle{top:auto;z-index:53}
-html.dk-replay-active body #dkReplayWorkspace{height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 6px)}
-html.dk-replay-active body #dkReplayBottom{justify-self:center;width:min(740px,calc(100% - 2 * var(--ms-replay-gutter,66px)));max-width:100%;min-width:0;min-height:54px;display:flex;align-items:center;margin:0 auto}
+/* Fit the bottom row even in phone landscape. In windows without native snap
+   the single-line sync status and its 6px margin stay above the workspace. */
+@media(pointer:none),(pointer:fine) and (max-width:767px){
+  html.dk-replay-active body:has(>nav.dk-nav){padding-top:env(safe-area-inset-top,0px);--ms-sync-line:16px;--ms-sync-space:calc(var(--ms-sync-line) + 6px)}
+  html.dk-replay-active #dkSyncMini{line-height:var(--ms-sync-line)}
+}
+html.dk-replay-active body #dkReplayWorkspace{min-height:0;height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--ms-sync-space,0px) - 6px)}
+html.dk-replay-active body #dkReplayBottom{justify-self:center;left:calc(50vw - 50% - var(--ms-replay-edge));width:calc(100% - 2 * var(--ms-replay-gutter));max-width:100%;min-width:0;min-height:54px;display:flex;align-items:center;margin:0 auto}
 html.dk-replay-active body #dkReplayBottom #dkReplayToolbar{justify-content:center;flex-wrap:wrap;max-width:100%;min-width:0}
 html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:center;flex-wrap:wrap;max-width:100%;min-width:0}
 @media(max-width:760px){html.dk-replay-active body #dkReplayBottom .dk-jump-row{border-left:0;padding-left:0}}
