@@ -2,7 +2,7 @@
 
 ## Pending V30.6 — Journal columns
 
-`trade-lab-daily.js` provides shared column definitions, reconciliation display and visibility controls; `trade-lab.js` renders Daily and history tables using the existing journal row model. New local-only preference keys `dk-journal-visible-columns-v1:daily` and `dk-journal-visible-columns-v1:history` contain validated hidden-column names. No trading storage migrations or backend changes. Existing V30.5 `realized()` remains authoritative.
+`trade-lab-daily.js` provides shared column definitions, reconciliation display and visibility controls; `trade-lab.js` renders Daily and history tables using the existing journal row model. New local-only preference keys `dk-journal-visible-columns-v1:daily` and `dk-journal-visible-columns-v1:history` contain validated hidden-column names. No trading storage migrations or backend changes. Existing V30.5 `realized()` remains authoritative. `executedRows()` filters only Daily and All Trades presentation rows to live status (including raw broker rows); canonical journal history, Replay, storage, exports and performance still use the original unfiltered records.
 
 ## V30.5 — Daily Review Studio and purple branding — December 13, 2026
 

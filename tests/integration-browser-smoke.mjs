@@ -20,7 +20,7 @@ try{
  const send=(method,params={})=>new Promise((ok,bad)=>{const id=++seq;jobs.set(id,{ok,bad});ws.send(JSON.stringify({id,method,params}));});
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Network.setBlockedURLs',{urls:['https://*','http://*.com/*','http://*.co/*']});
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
- await send('Page.addScriptToEvaluateOnNewDocument',{source:`if(location.hostname==='127.0.0.1'&&!localStorage.getItem('dk-journal-archive-fixtures')){const at=Date.parse('2026-12-10T15:30:00Z'),base={calendarDate:'2026-12-10',status:'live',recordedAt:at,fields:{instrument:'Futures',direction:'Long',account:'Topstep',label:'A'},notes:[]};const manual={...base,id:'archive-manual-fixture'};const broker={...base,id:'archive-broker-fixture',fields:{...base.fields,label:'B'},brokerMatch:{sourceIds:['fixture-source'],trade:{id:'fixture-broker',broker:'Topstep',account:'Topstep',direction:'Long',instrument:'Futures',contract:'NQ',entryAt:at,exitAt:at+60000,quantity:1,entryPrice:20000,exitPrice:20010,net:200,currency:'USD',status:'closed'}}};localStorage.setItem('dk-trade-lab-v1',JSON.stringify({schema:'dk-trade-lab-v1',records:[manual,broker],states:[],levels:[],visibility:[]}));localStorage.setItem('dk-journal-archive-fixtures','1');}`});
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`if(location.hostname==='127.0.0.1'&&!localStorage.getItem('dk-journal-archive-fixtures')){const at=Date.parse('2026-12-10T15:30:00Z'),base={calendarDate:'2026-12-10',status:'live',recordedAt:at,fields:{instrument:'Futures',direction:'Long',account:'Topstep',label:'A'},notes:[]};const manual={...base,id:'archive-manual-fixture'};const broker={...base,id:'archive-broker-fixture',fields:{...base.fields,label:'B'},brokerMatch:{sourceIds:['fixture-source'],trade:{id:'fixture-broker',broker:'Topstep',account:'Topstep',direction:'Long',instrument:'Futures',contract:'NQ',entryAt:at,exitAt:at+60000,quantity:1,entryPrice:20000,exitPrice:20010,net:200,currency:'USD',status:'closed'}}};localStorage.setItem('dk-trade-lab-v1',JSON.stringify({schema:'dk-trade-lab-v1',records:[manual,broker,...['missed','unfilled','cancelled'].map((status,i)=>({...base,id:'journal-opportunity-fixture-'+status,status,recordedAt:at+(i+2)*60000,fields:{...base.fields,label:['C','D','E'][i],notes:'opportunity fixture '+status}}))],states:[],levels:[],visibility:[]}));localStorage.setItem('dk-journal-archive-fixtures','1');}`});
  await send('Page.navigate',{url:'http://127.0.0.1:8765/'});
  const until=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await wait(150);}throw Error('DOM readiness check timed out: '+expression);};
  await until('window.__marketStateLayoutReady === true');
@@ -429,6 +429,8 @@ try{
  assert.deepEqual(dailyTable.names,['Trade','Reconciled','Net P&L','RR','Actions']);
  assert.ok(dailyTable.rows.length>=2);assert.ok(dailyTable.rows.every(r=>JSON.stringify(r)===JSON.stringify(dailyTable.names)));
  assert.ok(dailyTable.marks.includes('Manual · unmatched'));
+ assert.equal(await evaluate("!document.getElementById('dkJournalOtherRecords')&&!document.getElementById('dkJournalOtherRows')"),true,'Daily no longer renders opportunity section');
+ assert.ok(dailyTable.marks.every(s=>!['Missed','Not filled','Cancelled'].includes(s)));
  const toggleColumn=async(view,name)=>evaluate(`(()=>{const p=document.getElementById('dkJournalColumns-${view}');if(p.hidden)document.querySelector('[aria-controls="dkJournalColumns-${view}"]').click();const input=[...p.querySelectorAll('input')].find(e=>e.dataset.column===${JSON.stringify(name)});input.click();})()`);
  await toggleColumn('daily','RR');
  assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalTradeRows [data-journal-column=RR]')].every(e=>e.hidden)"),true);
@@ -438,6 +440,14 @@ try{
  const historyTable=await columnSnapshot('dkJournalHistoryRows');assert.ok(historyTable.names.includes('Reconciled'));
  assert.equal(historyTable.names[historyTable.names.indexOf('Net P&L')+1],'RR');
  assert.ok(historyTable.rows.every(r=>JSON.stringify(r)===JSON.stringify(historyTable.names)));
+ assert.ok(historyTable.marks.every(s=>!['Missed','Not filled','Cancelled'].includes(s)));
+ assert.equal(await evaluate("[...document.getElementById('dkJournalStatus').options].every(o=>!['Missed','Not filled','Cancelled'].includes(o.value))"),true,'Only executed statuses in All Trades filters');
+ assert.equal(await evaluate("!document.getElementById('dkJournalColumns-history').innerText.includes('Cancelled')"),true);
+ // Opportunity notes remain searchable in saved history/Replay, not the execution ledger.
+ await evaluate("(()=>{const i=document.getElementById('dkJournalSearch');i.value='opportunity fixture';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate("!document.querySelector('#dkJournalHistoryRows tbody tr')"),true,'Search cannot reintroduce non-executed trades');
+ await evaluate("(()=>{const i=document.getElementById('dkJournalSearch');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.ok((await columnSnapshot('dkJournalHistoryRows')).rows.length>=2);
  assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalHistoryRows [data-journal-column=RR]')].every(e=>!e.hidden)"),true);
  await toggleColumn('history','Account');
  assert.equal(await evaluate("[...document.querySelectorAll('#dkJournalHistoryRows [data-journal-column=Account]')].every(e=>e.hidden)"),true);
@@ -473,6 +483,12 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,mobile:false,deviceScaleFactor:1});
  await evaluate("document.querySelector('[data-journal-view=daily]').click()");
  await wait(150);
+ // Open Replay for the very same day and verify all three hidden records
+ // are still selectable. This exercises the actual replay picker, not a copy.
+ await evaluate("document.getElementById('dkDailyReplay').click()");
+ assert.deepEqual(await evaluate(`(()=>{const opts=[...document.getElementById('dkReplayPick').options];return ['missed','unfilled','cancelled'].map(s=>{const o=opts.find(o=>o.value==='journal-opportunity-fixture-'+s);return !!o&&o.textContent.includes(s==='unfilled'?'not filled':s);});})()`),[true,true,true]);
+ await evaluate(`(()=>{document.querySelector('[data-dk-tab="dailyJournal"]').click();const d=document.getElementById('dkJournalDay');d.value='2026-12-10';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ assert.ok((await columnSnapshot('dkJournalTradeRows')).marks.every(s=>!['Missed','Not filled','Cancelled'].includes(s)));
  const openArchive=async id=>{
   const opened=await evaluate(`(()=>{for(const b of document.querySelectorAll('#dkJournalTradeRows button')){if(b.textContent.trim()!=='Notes'&& !b.textContent.includes('Notes'))continue;b.click();const d=document.getElementById('dkJournalTradeDialog');if(d.querySelector('[data-journal-archive="'+${JSON.stringify(id)}+'"]'))return true;d.close();}return false;})()`);
   assert.equal(opened,true,'previous-day journal trade available: '+id);

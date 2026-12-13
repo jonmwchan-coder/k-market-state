@@ -2,7 +2,7 @@
 
 ## V30.6 requested — Journal columns
 
-Use dedicated icon-only reconciliation columns in Daily and All Trades, with accessible status names and a legend; never mark an ambiguous or missing broker link green. RR directly follows net P&L and uses the established V30.5 realized-risk formula. Independent column visibility settings persist per browser; the Trade identity column stays visible. Keep the Daily compact grouped trade details and preserve all ledger filters, notes and Replay actions. No data or reconciliation algorithm changes.
+Use dedicated icon-only reconciliation columns in Daily and All Trades, with accessible status names and a legend; never mark an ambiguous or missing broker link green. RR directly follows net P&L and uses the established V30.5 realized-risk formula. Independent column visibility settings persist per browser; the Trade identity column stays visible. Keep the Daily compact grouped trade details and preserve all ledger filters, notes and Replay actions. No data or reconciliation algorithm changes. Daily and All Trades must show executed records and broker executions only; missed, unfilled and cancelled records remain preserved and reviewable in Replay, and must never be deleted or archived just to hide them from the ledger. Do not change performance, exports or order-entry history for this presentation filter.
 
 ## V30.5 — Daily Review Studio and purple branding — December 13, 2026
 

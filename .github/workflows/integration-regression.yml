@@ -57,7 +57,7 @@ jobs:
               assert.ok(allowed.some(([a,b=a])=>line>=a&&last<=b),'Unexpected '+file+' change at V30.5 lines '+line+'–'+last);
             }
           }
-          checkScope('trade-lab.js',[[164],[1452,1456],[1610,1639],[1731,1792]]);
+          checkScope('trade-lab.js',[[147],[164],[218],[1452,1456],[1610,1639],[1731,1792]]);
           checkScope('index.html',[[14,15],[1749],[1762,1763]]);
           for(const file of ['trade-lab.js','trade-lab-daily.js','trade-lab-dictation.js','sw.js'])new Function(fs.readFileSync(file,'utf8'));
           console.log('V30.6 change boundaries and scripts verified');
