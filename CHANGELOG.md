@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V30.0 — Precision Rail and directional HTF — December 13, 2026
+
+**Production release authorized; exact functional candidate verified.** PR #38; candidate `320c4f358076f6aa301b1c44fc6c4b4db0f72315`, [CI 49158662812](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49158662812) success. 30/30 regression, 17/17 linked return, 4/4 planned stop, 5/5 paired, desktop/mobile Chromium smoke. Production verification follows merge. Matte-purple Market State decision matrix, collapsible navigation, normal-case summary, HTF Trend/Transition/Range, original pressure slider. Other tab layout and Replay unchanged; retrospective validator preserves new and historical HTF values. No data/schema/auth/Desk change. Version/cache updated. Previous rollback pin V29.2.11 `eb2fef5ed029dd5665e399a387fbfe844b0ae7ff` / `dpl_Ct4WGDV5w6dKA6RWqHMcaTRRPTDd`; after recording new HTF states, prefer layout-only rollback retaining state compatibility. No preview. Physical-device testing outstanding.
+
 ## V29.2.11 — restore mobile Replay proximity snapping — December 12, 2026
 
 **Verified production release:** READY `dpl_Ct4WGDV5w6dKA6RWqHMcaTRRPTDd` at main `eb2fef5ed029dd5665e399a387fbfe844b0ae7ff`. Prior release checkpoint `269d98024380e9aa48eb394e4293ee9d9c25bd32` records successful Actions 49041385289 (30/30 regression, 17/17 linked, 4/4 planned stop, 5/5 paired and browser smoke). Alias reconfirmed December 13, 2026. V30.0 remains pending; see PENDING_CHANGES.md.
