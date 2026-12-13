@@ -1,0 +1,28 @@
+name: Reconstruct approved splash asset (isolated transfer)
+on:
+  push:
+    branches: [v30-8-splash-transfer]
+    paths: ['.splash-transfer/**', '.github/workflows/splash-transfer.yml']
+permissions:
+  contents: write
+jobs:
+  transfer:
+    if: github.ref == 'refs/heads/v30-8-splash-transfer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Reassemble exact approved bytes and verify
+        run: |
+          set -euo pipefail
+          test "$(find .splash-transfer -name '*.b64' | wc -l)" = 13
+          cat .splash-transfer/*.b64 | base64 -d > market-state-opening-v30-8.mp4
+          test "$(wc -c < market-state-opening-v30-8.mp4)" = 9479441
+          echo 'df9292b54e323c2801c8c4a07259360952868e0c16729edb21fe4364c7d57fa7  market-state-opening-v30-8.mp4' | sha256sum -c -
+          test "$(git hash-object market-state-opening-v30-8.mp4)" = 37a343fb864296a60dc5712f616b925478c219d7
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add market-state-opening-v30-8.mp4
+          git rm -r .splash-transfer
+          git commit -m 'Reassemble and verify exact approved splash MP4'
+          git push origin HEAD:refs/heads/v30-8-splash-transfer
