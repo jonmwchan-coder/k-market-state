@@ -27,6 +27,7 @@ on:
       - "v30-4-replay-rail"
       - "v30-5-journal-purple"
       - "v30-6-journal-columns"
+      - "v30-6-journal-header"
   workflow_dispatch:
 permissions:
   contents: read
