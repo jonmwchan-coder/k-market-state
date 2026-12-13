@@ -160,14 +160,22 @@ function resizeHandle(handle,input){
  handle.addEventListener('dblclick',()=>set(72));
 }
 function mount({panel,editor,subnav,dateRow,trades,el}){
+ const header=el('section',undefined,'dk-card dk-studio-header');
+ const top=el('div',undefined,'dk-studio-top');
  const intro=el('header',undefined,'dk-studio-heading');
- intro.append(el('small','JOURNAL'),el('h1','Daily Review Studio'));
- panel.prepend(intro);
+ intro.append(el('small','JOURNAL'),el('h1','Daily Review Studio'),el('p','Trade reflection, lessons and daily review','dk-studio-subtitle'));
+ panel.prepend(header);top.append(intro,subnav);header.append(top);
  const date=el('section',undefined,'dk-card dk-studio-date');
  const actions=editor.querySelector('.dk-icon-actions');
- date.append(dateRow,document.getElementById('dkNoteDateStatus'),actions);
+ const controls=el('div',undefined,'dk-studio-date-controls');
+ const label=el('label','Review date (ET)','dk-studio-date-label');
+ const input=dateRow.querySelector('#dkJournalDay');
+ label.htmlFor=input.id;input.closest('label').replaceWith(input);
+ controls.append(label,dateRow);
+ date.append(controls,document.getElementById('dkNoteDateStatus'),actions);
+ header.append(date);
  const columns=el('div',undefined,'dk-studio-columns');
- subnav.after(date,columns);columns.append(editor,trades);
+ header.after(columns);columns.append(editor,trades);
  editor.classList.add('dk-reflections');trades.classList.add('dk-day-trades');
  editor.querySelector('.dk-head').remove();
  const base=document.getElementById('dkDailyNote'),group=el('div',undefined,'dk-reflection-list');
@@ -211,7 +219,7 @@ function mount({panel,editor,subnav,dateRow,trades,el}){
    inputs[3].parentElement.hidden=!loaded[3];
    if(reset||inputs[3].parentElement.hidden&&inputs[3].hasAttribute('data-voice-target'))select(base);
   },
-  visible(daily){intro.hidden=date.hidden=columns.hidden=!daily;},
+  visible(daily){date.hidden=columns.hidden=!daily;},
   update(count,first){
    title.querySelector('.dk-day-count').textContent=count+' trade'+(count===1?'':'s');
    replay.disabled=!first;replay.onclick=first||null;
