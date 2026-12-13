@@ -1,10 +1,14 @@
 # Market State — permanent development rules
 
-## Pending V30.4 — Replay navigation and full-height rail — December 13, 2026
+## V30.4 — Replay drawer and full-height navigation — December 13, 2026
 
-**Implement/commit/hold.** Branch `v30-4-replay-rail`; verified live/rollback V30.3 `479a6495ab370571e8700af2151e784b30f4459b` / `dpl_DV234VRdmfmtsd6Qv2AcEQH7BhAZ`. Same fixed 48×46px menu at bottom left across tabs; full dynamic viewport rail height. Replay drawer is compact 68px overlay with normal icon labels, not expanded dock; no chart width reserved. Playback bar remains outside the drawer button and horizontally centered by equal reserved margins, wraps controls on narrow devices, and aligns at the bottom of the snapped workspace. Remove old top-left Replay menu reservation; chart/transport/gesture/snap code unchanged, existing routing, save guards and dock preferences preserved. CSS-only runtime change plus title and SW cache version. No data/auth/Desk mutations; CI and physical-device verification outstanding; no preview or production deployment.
+Keep the purple rail full height. Anchor the drawer button in the same bottom-left position across tabs including Replay. On Replay open the compact icon-and-label overlay, preserve the full chart width and restore the ordinary dock preference on exit. Preserve existing routing and save guards, native touch snap, desktop snap and gesture handling.
 
-**Separate approved design / not implemented in this branch:** Daily Review Studio mockup with three fields (What I did right, What I learned, What to improve), daily trade list displays existing realized R-multiple rather than dollars (unavailable if risk/realized result unknown; no invented RR). Earlier Trade Ledger design also approved in principle. Preserve legacy freeform note text, revision/undo/redo/dictation, date handling, archive/Replay, reconciliation/export and Performance. User requested visual preview of latest Journal revisions; await final layout approval before implementing the redesign.
+Keep the button outside the playback rectangle. Center the rectangle and each row of controls on the viewport even when the desktop has a scrollbar. On single-row displays align the vertical centers of the drawer and bar. Verify phone landscape, narrow wrapped controls, tap and Escape dismissal, and full-height navigation after scrolling. The initial [V30.4 run](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49165889924) caught a 7.5px shift with a 15px scrollbar. Retain the one-pixel centering tolerance.
+
+### Journal design review remains pending
+
+The Daily Review Studio mockup shows **What I did right**, **What I learned** and **What to improve** beside daily trades. The RR column shows signed realized R multiples in place of dollars. Use the existing realized R result and display an unavailable value when inputs are missing. Example values in the mockup are illustrative. Await final layout approval before implementing. Keep legacy freeform notes, revisions, undo/redo, dictation, dates, archive safeguards, Replay links, reconciliation, export, All Trades and Performance intact. The earlier Trade Ledger concept remains separate.
 
 ## V30.3 — Level Workspace import polish — December 13, 2026
 

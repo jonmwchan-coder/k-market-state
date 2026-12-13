@@ -1,10 +1,10 @@
 # Market State — architecture and data-safety map
 
-## Pending V30.4 — Replay navigation and full-height rail — December 13, 2026
+## V30.4 — Replay drawer and full-height navigation — December 13, 2026
 
-**Implement/commit/hold.** Branch `v30-4-replay-rail`; verified live/rollback V30.3 `479a6495ab370571e8700af2151e784b30f4459b` / `dpl_DV234VRdmfmtsd6Qv2AcEQH7BhAZ`. Same fixed 48×46px menu at bottom left across tabs; full dynamic viewport rail height. Replay drawer is compact 68px overlay with normal icon labels, not expanded dock; no chart width reserved. Playback bar remains outside the drawer button and horizontally centered by equal reserved margins, wraps controls on narrow devices, and aligns at the bottom of the snapped workspace. Remove old top-left Replay menu reservation; chart/transport/gesture/snap code unchanged, existing routing, save guards and dock preferences preserved. CSS-only runtime change plus title and SW cache version. No data/auth/Desk mutations; CI and physical-device verification outstanding; no preview or production deployment.
+The existing `#msRailToggle` controls the single Trade Lab navigation. Replay uses a 68px fixed overlay and reserves no chart width. The button has a fixed 48×46px footprint across pages. A symmetric inset keeps `#dkReplayBottom` clear of the toggle. Its relative offset accounts for the difference between the viewport and the grid after safe-area padding, including the classic scrollbar. The workspace height allows for the sync line when native snap is inactive and no longer forces a 440px minimum in short landscape windows.
 
-**Separate approved design / not implemented in this branch:** Daily Review Studio mockup with three fields (What I did right, What I learned, What to improve), daily trade list displays existing realized R-multiple rather than dollars (unavailable if risk/realized result unknown; no invented RR). Earlier Trade Ledger design also approved in principle. Preserve legacy freeform note text, revision/undo/redo/dictation, date handling, archive/Replay, reconciliation/export and Performance. User requested visual preview of latest Journal revisions; await final layout approval before implementing the redesign.
+Runtime changes are confined to CSS, title and worker registration in `index.html` and the `market-state-trade-lab-30-4-replay-rail` cache in `sw.js`. Trade Lab modules and their URLs remain unchanged. The chart, router, cloud, broker, storage, APIs and database are unchanged from V30.3.
 
 ## V30.3 — Level Workspace import polish — December 13, 2026
 
