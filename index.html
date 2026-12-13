@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="mountain-v30-5-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v30-5.svg" />
   <link rel="stylesheet" href="./daily-review.css?v=30-6" />
-  <title>Market State — V30.7</title>
+  <title>Market State — V30.8</title>
   <style>
     :root {
       color-scheme: dark;
@@ -1194,7 +1194,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
       startDeadline = setTimeout(useFallback, 4000);
       warmTimer = setTimeout(warmDecoder, 750);
       poll = setInterval(maybePrime, 100);
-      video.src = './market-state-opening-v30-5.mp4';
+      video.src = './market-state-opening-v30-8.mp4';
       video.load();
       maybePrime();
     })();
@@ -1746,7 +1746,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-30-7-realized-risk').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-30-8-teal-splash').catch(() => {});
       });
     }
   </script>

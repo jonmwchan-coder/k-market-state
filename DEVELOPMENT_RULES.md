@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V30.8 — Approved splash palette
+
+Retain the approved opening and HUD. Closing landscape and sky are teal with no violet peak gradient; only the mountain brand icon is violet. Preserve the exact approved MP4, five-second timing, skip/reduced-motion/offline behavior, versioned media reference and existing purple app icon. Retain previous files for code-only rollback. Never change trading data for a branding release.
+
 ## V30.7 requested — RR from actual saved planning risk
 
 Calculate RR from broker net P&L over recorded execution stop risk in points for futures, and saved stressed risk (planned loss × stress multiplier, capped 100%, lotto 100%) for options using actual broker fill quantity/premium. The submitted trade plan is authoritative; do not confuse frozen market state with final risk inputs or exclude a valid saved plan solely because the trade was logged after the fill. Prefer confirmed options execution stress when contract matches. If original risk is absent, use a compatible pre-entry frozen snapshot or unique saved historical revision, explicitly qualify retrospective provenance. Never infer missing risk from current defaults, budget, targets or planned quantity. Preserve original data and broker reconciliation; show why genuinely unavailable.
