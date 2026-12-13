@@ -2771,9 +2771,46 @@ const isZone=k=>k.endsWith('AOI');
  const scopeRow=el('div',undefined,'dk-lw-actions'),categoryScope=lwButton('dkLWCategoryStyle','Category',()=>{workspaceStyleScope='category';loadStyle();}),selectedScope=lwButton('dkLWSelectedStyle','Selected levels',()=>{workspaceStyleScope='selected';loadStyle();});scopeRow.append(categoryScope,selectedScope);
  const styleHelp=el('p','','dk-muted');styleHelp.id='dkLWStyleHelp';levelPanels.style.querySelector('summary').after(scopeRow,styleHelp);
  editor.append(levelPanels.quick,levelPanels.style);grid.append(categories,center,editor);
- const bulkDialog=el('dialog',undefined,'dk-modal dk-lw-import');bulkDialog.id='dkLWImportDialog';bulkDialog.setAttribute('aria-label','Bulk import / replace levels');
- const bulkClose=lwButton('dkLWCloseImport','Close',()=>bulkDialog.close());bulkDialog.append(bulkClose,levelPanels.bulk);levelPanels.bulk.open=true;
+ // Keep the original inputs and parser, but replace the legacy accordion with a focused modal.
+ const bulkDialog=el('dialog',undefined,'dk-modal dk-lw-import');bulkDialog.id='dkLWImportDialog';bulkDialog.setAttribute('aria-labelledby','dkLWImportTitle');
+ const oldBulk=levelPanels.bulk,importSymbol=$('dkLevelSymbol'),importKind=$('dkLevelKind'),importTime=$('dkLevelTime'),importText=$('dkLevelText'),importFile=$('dkLevelFile'),importPreview=$('dkLevelPreview'),importStatus=$('dkLevelStatus'),importSave=$('dkSaveLevels'),previewBtn=$('dkPreviewLevels'),templateBtn=$('dkLevelTemplate');
+ const importHead=el('div',undefined,'dk-li-head'),importHeading=el('div'),importTitle=el('h2','Bulk Import / Replace');importTitle.id='dkLWImportTitle';
+ importHeading.append(importTitle,el('p','Add new levels or update matching entries. Existing details and history are retained.','dk-muted'));
+ const bulkClose=lwButton('dkLWCloseImport','×',()=>bulkDialog.close());bulkClose.setAttribute('aria-label','Close import');importHead.append(importHeading,bulkClose);
+ const importTarget=el('div',undefined,'dk-li-target');importTarget.id='dkLWImportTarget';
+ const importFields=el('div',undefined,'dk-li-fields');const symbolLabel=importSymbol.closest('label'),kindLabel=importKind.closest('label');symbolLabel.firstChild.textContent='Instrument';importFields.append(symbolLabel,kindLabel);
+ const sourceTabs=el('div',undefined,'dk-li-tabs');sourceTabs.setAttribute('role','group');sourceTabs.setAttribute('aria-label','Import source');
+ const pasteTab=lwButton('dkLWPasteTab','Paste levels',()=>setImportSource('paste')),fileTab=lwButton('dkLWFileTab','Upload file',()=>setImportSource('file'));sourceTabs.append(pasteTab,fileTab);
+ const pastePanel=el('div',undefined,'dk-li-source'),filePanel=el('div',undefined,'dk-li-source');pastePanel.id='dkLWPastePanel';filePanel.id='dkLWFilePanel';
+ const pasteLabel=importText.closest('label');pasteLabel.firstChild.textContent='Paste level text';pastePanel.append(pasteLabel);importText.setAttribute('aria-label','Paste level text');
+ const dropzone=el('label',undefined,'dk-li-drop');dropzone.id='dkLWDropzone';const uploadIcon=el('span','↑','dk-li-uploadicon');uploadIcon.setAttribute('aria-hidden','true');
+ const fileName=el('strong','Drop file here or click to upload');fileName.id='dkLWFileName';dropzone.append(uploadIcon,fileName,el('small','CSV or TXT'),importFile);importFile.setAttribute('aria-label','Upload levels file');filePanel.append(dropzone);
+ const importMeta=el('div',undefined,'dk-li-meta');importMeta.append(importTime.closest('label'),templateBtn);templateBtn.textContent='Download template';templateBtn.type='button';
+ const importHelp=el('p','','dk-muted');importHelp.id='dkLWImportHelp';
+ const previewArea=el('div',undefined,'dk-li-preview');previewArea.append(importStatus,importPreview);importStatus.setAttribute('role','status');importStatus.setAttribute('aria-live','polite');
+ const importFooter=el('div',undefined,'dk-li-footer'),cancelImport=lwButton('dkLWCancelImport','Cancel',()=>bulkDialog.close());previewBtn.textContent='Preview';previewBtn.type='button';importSave.type='button';importSave.textContent='Import to DK';
+ importFooter.append(cancelImport,previewBtn,importSave);
+ bulkDialog.append(importHead,importTarget,importFields,sourceTabs,pastePanel,filePanel,importHelp,importMeta,previewArea,importFooter);oldBulk.remove();
+ let importSource='paste',fileReadToken=0;
+ function setImportSource(source){
+  importSource=source;pastePanel.hidden=source!=='paste';filePanel.hidden=source!=='file';
+  pasteTab.setAttribute('aria-pressed',String(source==='paste'));fileTab.setAttribute('aria-pressed',String(source==='file'));
+ }
+ setImportSource('paste');
+ function updateImportTarget(){
+  const sym=importSymbol.value,k=importKind.value;
+  for(const o of importKind.options)o.textContent=o.value+' ('+uniqueActive(groupRows(sym,o.value)).length+' existing)';
+  const count=uniqueActive(groupRows(sym,k)).length;
+  importTarget.textContent=sym+' → '+k+' · '+count+' existing';
+  importHelp.textContent=isZone(k)?'Enter one lower–upper bound pair per line. Labels are optional.':'Paste prices separated by spaces, commas, pipes or new lines. Explicit ticker/category headers and mixed DK price routing are supported.';
+  const groups=new Set(levelPreview.map(levelGroup)),only=groups.size===1?[...groups][0]:null,selectedKey=sym+'|'+k;
+  importSave.textContent=groups.size>1?'Import to '+groups.size+' groups':only&&only!==selectedKey?'Import to '+only.replace('|',' · '):'Import to '+k;
+ }
  bulkDialog.addEventListener('click',e=>{if(e.target!==bulkDialog)return;const r=bulkDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)bulkDialog.close();});
+ bulkDialog.addEventListener('close',()=>{fileReadToken++;dropzone.classList.remove('is-dragging');});
+ dropzone.addEventListener('dragover',e=>{e.preventDefault();dropzone.classList.add('is-dragging');});
+ dropzone.addEventListener('dragleave',()=>dropzone.classList.remove('is-dragging'));
+ dropzone.addEventListener('drop',e=>{e.preventDefault();dropzone.classList.remove('is-dragging');const files=e.dataTransfer?.files;if(files?.length===1)readBulkFile(files[0]);else tell('dkLevelStatus','Choose one TXT or CSV file.');});
  workspace.append(header,instrumentBar,grid,bulkDialog);oldSection.remove();levelPage.append(workspace);
  function workspaceRows(){return uniqueActive(groupRows(browseTicker,workspaceKind)).sort((a,b)=>a.low-b.low);}
  function selectedWorkspaceRows(){return workspaceRows().filter(r=>workspaceSelected.has(r.id));}
@@ -2815,7 +2852,7 @@ const isZone=k=>k.endsWith('AOI');
   $('dkLevelSymbol').value=browseTicker;$('dkLevelKind').value=kind;invalidateLevelPreview();startWorkspaceAdd();
  }
  function openWorkspaceImport(){
-  $('dkLevelSymbol').value=browseTicker;$('dkLevelKind').value=workspaceKind;$('dkLevelTime').value=C.etInput();invalidateLevelPreview();levelPanels.bulk.open=true;bulkDialog.showModal();$('dkLevelText').focus();
+  $('dkLevelSymbol').value=browseTicker;$('dkLevelKind').value=workspaceKind;$('dkLevelTime').value=C.etInput();fileReadToken++;setImportSource('paste');invalidateLevelPreview();bulkDialog.showModal();bulkClose.focus();
  }
  function deleteWorkspaceSelection(){
   const selected=selectedWorkspaceRows();if(!selected.length)return;
@@ -2826,6 +2863,7 @@ const isZone=k=>k.endsWith('AOI');
  }
 
 layout.textContent+="\n #dk-levels{width:min(1380px,100%);min-width:0;container-type:inline-size}\n #dkLevelWorkspace{display:grid;gap:12px;min-width:0;color:#eee8f7}\n #dkLevelWorkspace [hidden]{display:none!important}\n #dkLevelWorkspace h2,#dkLevelWorkspace h3,#dkLevelWorkspace p{margin:0}\n #dkLevelWorkspace h2{font-size:clamp(23px,3vw,30px);font-weight:620;letter-spacing:-.035em}\n #dkLevelWorkspace h3{font-size:15px;font-weight:620}\n #dkLevelWorkspace .dk-lw-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}\n #dkLevelWorkspace .dk-lw-header small{font-size:10px;letter-spacing:.12em;color:#c7b7df}\n #dkLevelWorkspace .dk-lw-actions,#dkLevelWorkspace .dk-lw-instruments{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0}\n #dkLevelWorkspace button{font-size:12px;min-height:42px;border-radius:7px;padding:7px 10px;font-weight:500;box-shadow:none}\n #dkLevelWorkspace button[aria-pressed=true],#dkLevelWorkspace button[aria-selected=true]{background:#4e2c80;border-color:#9366d1;color:#fff}\n #dkLevelWorkspace .dk-lw-instruments>.dk-level-tickerbar{flex:1 1 260px;margin:0;max-width:560px;min-width:0}\n #dkLevelWorkspace .dk-lw-instruments>button{min-width:70px}\n #dkLevelWorkspace .dk-lw-grid{display:grid;grid-template-columns:minmax(128px,.8fr) minmax(0,2.35fr) minmax(235px,1.38fr);gap:10px;align-items:start;min-width:0}\n #dkLevelWorkspace .dk-lw-panel{padding:11px;background:#15121e;border:1px solid #3a3047;border-radius:10px;min-width:0}\n #dkLevelWorkspace .dk-lw-catlist{display:grid;gap:3px;margin-top:10px}\n #dkLevelWorkspace .dk-lw-catlist button{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:normal;text-align:left;background:transparent;border-color:transparent;border-bottom-color:#2c2538;border-radius:5px;min-width:0;min-height:40px}\n #dkLevelWorkspace .dk-lw-catlist button[aria-selected=true]{background:#462a6d;border-color:#71529f}\n #dkLevelWorkspace .dk-lw-count{font-variant-numeric:tabular-nums;color:#cbbbe2;background:#272034;border:1px solid #4a3b60;padding:2px 6px;border-radius:5px;min-width:23px;text-align:center;font-size:11px}\n #dkLevelWorkspace .dk-lw-centerhead{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}\n #dkLevelWorkspace .dk-lw-selection{background:#2c2044;border:1px solid #7450aa;border-radius:7px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px;margin-bottom:8px}\n #dkLevelWorkspace .dk-lw-selection strong{font-size:12px;margin-right:auto}\n #dkLevelWorkspace .dk-lw-danger{color:#fecaca;border-color:#884354;background:#361d2b}\n #dkLevelWorkspace .dk-lw-tablewrap{overflow-x:auto;max-width:100%;min-width:0;margin:0 0 9px}\n #dkLevelWorkspace table{width:100%;border-collapse:collapse;font-size:12px;min-width:295px;table-layout:auto}\n #dkLevelWorkspace th{font-weight:550;color:#b5a9c8;font-size:11px;text-align:left}\n #dkLevelWorkspace th,#dkLevelWorkspace td{padding:7px 5px;border-bottom:1px solid #352c44;vertical-align:middle}\n #dkLevelWorkspace th:first-child,#dkLevelWorkspace td:first-child{width:32px;text-align:center;padding-left:0;padding-right:2px}\n #dkLevelWorkspace td:nth-child(3){font-variant-numeric:tabular-nums;white-space:nowrap}\n #dkLevelWorkspace td:nth-child(4){font-size:11px;color:#afa4bf;white-space:normal}\n #dkLevelWorkspace td:nth-child(2){overflow-wrap:anywhere}\n #dkLevelWorkspace tr[data-selected=true]{background:#2a203d}\n #dkLevelWorkspace tr button{min-height:34px;padding:4px 7px;font-size:11px}\n #dkLevelWorkspace .dk-lw-sample{display:inline-block;vertical-align:middle;width:29px;margin-right:5px;min-height:2px}\n #dkLevelWorkspace input[type=checkbox]{accent-color:#a78bfa;width:21px;height:21px;margin:5px;cursor:pointer;vertical-align:middle}\n #dkLevelWorkspace .dk-lw-editor>.dk-level-editor{padding:10px 0 0;border:0;border-radius:0;background:transparent;margin-top:8px;border-top:1px solid #392f47}\n #dkLevelWorkspace .dk-lw-editor .dk-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}\n #dkLevelWorkspace .dk-lw-editor .dk-form label{font-size:11px;font-weight:500;gap:4px}\n #dkLevelWorkspace .dk-lw-editor input:not([type=checkbox]),#dkLevelWorkspace .dk-lw-editor select{font-size:13px;min-height:40px;padding:7px;border-radius:6px}\n #dkLevelWorkspace #dkQuickSave,#dkLevelWorkspace #dkStyleSave{width:100%;margin-top:8px}\n #dkLevelWorkspace .dk-lw-editor .dk-status,#dkLevelWorkspace #dkGroupStatus{font-size:12px;margin:6px 0;min-height:0}\n #dkLevelWorkspace .dk-lw-footer{font-size:11px;color:#aa9dbf;margin:8px 0}\n #dkLWImportDialog{width:min(680px,calc(100% - 28px));max-height:90dvh;overflow:auto;border:1px solid #594675;border-radius:12px;background:#171321;color:#eee8f7;padding:16px}\n #dkLWImportDialog::backdrop{background:#08060caa}\n #dkLWImportDialog .dk-level-editor{border:0;padding:6px 0;background:transparent}\n #dkLWImportDialog textarea{min-height:140px}\n #dkLWCloseImport{float:right}\n @container (max-width:850px){#dkLevelWorkspace .dk-lw-grid{grid-template-columns:minmax(110px,.7fr) minmax(0,2fr)}#dkLevelWorkspace .dk-lw-editor{grid-column:1/-1}}\n @container (max-width:520px){#dkLevelWorkspace .dk-lw-grid{grid-template-columns:minmax(0,1fr)}#dkLevelWorkspace .dk-lw-catlist{display:flex;overflow-x:auto;gap:5px;scrollbar-width:thin;padding-bottom:4px}#dkLevelWorkspace .dk-lw-catlist button{flex:0 0 auto;white-space:nowrap}#dkLevelWorkspace .dk-lw-panel{padding:9px}#dkLevelWorkspace .dk-lw-instruments>.dk-level-tickerbar{flex-basis:100%}#dkLevelWorkspace .dk-lw-header{gap:7px}}\n";
+layout.textContent+="\n #dkLWImportDialog{box-sizing:border-box;width:min(610px,calc(100% - 24px));max-height:calc(100dvh - 28px);margin:auto;padding:20px;border:1px solid #635084;border-radius:14px;background:#1b1428;color:#f0e9fa;box-shadow:0 20px 70px #0009;overflow-y:auto}\n #dkLWImportDialog [hidden]{display:none!important}\n #dkLWImportDialog .dk-li-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}\n #dkLWImportDialog .dk-li-head h2{margin:0 0 5px;font-size:21px;letter-spacing:-.025em;font-weight:650}\n #dkLWImportDialog .dk-li-head p{margin:0;color:#baadcb;font-size:12px;line-height:1.4}\n #dkLWImportDialog #dkLWCloseImport{float:none;flex:none;background:transparent;border-color:transparent;font-size:24px;min-width:44px;height:44px;padding:0;line-height:1}\n #dkLWImportDialog .dk-li-target{padding:10px 12px;margin-bottom:13px;background:#2b2040;border:1px solid #54416f;border-radius:8px;color:#e6d5ff;font-size:13px;font-weight:600;letter-spacing:.01em}\n #dkLWImportDialog .dk-li-fields,#dkLWImportDialog .dk-li-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin-bottom:12px}\n #dkLWImportDialog label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#c9bddb;font-weight:500;min-width:0}\n #dkLWImportDialog input:not([type=file]),#dkLWImportDialog select,#dkLWImportDialog textarea{font-size:14px;min-height:44px;border-radius:8px;background:#221a30;border-color:#493960;color:#f1ebfa}\n #dkLWImportDialog .dk-li-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#161020;border:1px solid #40334f;border-radius:9px;padding:4px;margin-bottom:12px}\n #dkLWImportDialog .dk-li-tabs button{min-height:42px;border-color:transparent;background:transparent;border-radius:6px;color:#bfb0d4}\n #dkLWImportDialog .dk-li-tabs button[aria-pressed=true]{background:#593498;border-color:#8a5aca;color:#fff}\n #dkLWImportDialog .dk-li-source{min-width:0}\n #dkLWImportDialog textarea{min-height:136px;width:100%;resize:vertical;line-height:1.5;font-size:14px}\n #dkLWImportDialog .dk-li-drop{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-height:126px;border:1px dashed #8970ad;border-radius:10px;background:#21182f;padding:14px;text-align:center;cursor:pointer;overflow:hidden}\n #dkLWImportDialog .dk-li-drop:focus-within,#dkLWImportDialog .dk-li-drop.is-dragging{outline:2px solid #b892ff;background:#39245a}\n #dkLWImportDialog .dk-li-drop input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0}\n #dkLWImportDialog .dk-li-drop strong{font-weight:550;color:#e1d3f3;overflow-wrap:anywhere}\n #dkLWImportDialog .dk-li-uploadicon{font-size:27px;line-height:1;color:#c4a2f6}\n #dkLWImportDialog #dkLWImportHelp{font-size:11px;line-height:1.5;color:#ae9fc3;margin:8px 0 12px}\n #dkLWImportDialog #dkLevelTemplate{font-size:12px;min-height:44px;white-space:normal}\n #dkLWImportDialog #dkLevelStatus{font-size:12px;line-height:1.5;min-height:0;margin:0;color:#c9b9e0}\n #dkLWImportDialog #dkLevelPreview{margin:5px 0 0;max-height:180px;overflow:auto;min-width:0}\n #dkLWImportDialog #dkLevelPreview:empty{display:none}\n #dkLWImportDialog #dkLevelPreview .dk-record{padding:8px 10px;border-radius:7px;background:#1e172b;font-size:12px;min-width:0}\n #dkLWImportDialog .dk-li-footer{display:grid;grid-template-columns:minmax(70px,.75fr) minmax(70px,.75fr) minmax(120px,1.5fr);gap:7px;margin-top:15px;align-items:stretch}\n #dkLWImportDialog .dk-li-footer button{border-radius:8px;min-height:46px;white-space:normal;padding:8px;font-size:13px;font-weight:550}\n #dkLWImportDialog #dkSaveLevels{background:#6535b6;border-color:#a478f2;color:#fff}\n #dkLWImportDialog #dkSaveLevels:disabled{opacity:.45;cursor:not-allowed}\n #dkLevelWorkspace .dk-lw-sample{width:36px;height:0;min-height:0;margin-right:7px;vertical-align:middle;box-sizing:content-box}\n @media(max-width:420px){#dkLWImportDialog{padding:13px;max-height:calc(100dvh - 18px)}#dkLWImportDialog .dk-li-head h2{font-size:18px}#dkLWImportDialog .dk-li-fields{gap:7px}#dkLWImportDialog .dk-li-meta{grid-template-columns:minmax(0,1fr);gap:6px}#dkLWImportDialog #dkLevelTemplate{justify-self:start;min-height:36px}#dkLWImportDialog .dk-li-footer{grid-template-columns:minmax(62px,.7fr) minmax(62px,.7fr) minmax(105px,1.3fr);gap:5px}#dkLWImportDialog .dk-li-footer button{font-size:12px;padding:6px}}\n";
 function levelGroup(x){return x.symbol+'|'+x.kind;}
 function version(r,at=Date.now(),retired=false){const now=Date.now();return {...r,id:uid(),key:r.key||[r.symbol,r.kind,r.label].join('|'),effectiveAt:at,recordedAt:now,timing:now-at>120000?'historical_user_report':'recorded_now',retired};}
 function activeNow(){return C.activeLevels(store.levels,Date.now());}
@@ -2877,31 +2915,65 @@ $('dkLevelTemplate').onclick=()=>download(new File(['NQ DK Levels below\n26933.0
 $('dkLevelTime').value=C.etInput();
 let previewErrors=[],levelPreviewSignature='';
 function importSignature(){return JSON.stringify(['dkLevelSymbol','dkLevelKind','dkLevelTime','dkLevelText'].map(id=>$(id).value));}
-function invalidateLevelPreview(){levelPreview=[];previewErrors=[];levelPreviewSignature='';$('dkSaveLevels').disabled=true;$('dkReplaceLevels').disabled=true;$('dkLevelPreview').replaceChildren();tell('dkLevelStatus','Preview again after editing.');}
-function previewLevels(){invalidateLevelPreview();try{C.fromET($('dkLevelTime').value);const p=C.parseLevels($('dkLevelText').value,$('dkLevelSymbol').value,$('dkLevelKind').value);const invalid=p.rows.filter(r=>isZone(r.kind)&&r.low===r.high);p.errors.push(...invalid.map(r=>'Incorrect price/bounds for '+r.symbol+' '+r.kind+': '+r.label));p.rows=p.rows.filter(r=>!invalid.includes(r));levelPreview=p.rows;previewErrors=p.errors;levelPreviewSignature=importSignature();$('dkSaveLevels').disabled=!p.rows.length;$('dkReplaceLevels').disabled=!p.rows.length||p.errors.length>0;
- const groups=new Map();for(const r of p.rows){const key=levelGroup(r);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
- $('dkLevelPreview').replaceChildren(...[...groups.entries()].map(([key,rows])=>{const box=el('details',undefined,'dk-record');box.append(el('summary',key.replace('|',' · ')+' · '+rows.length+' prices'),el('p',rows.map(r=>r.label+': '+r.low+(r.high!==r.low?'–'+r.high:'')).join('\n')));return box;}));
- tell('dkLevelStatus',p.rows.length+' valid levels · '+groups.size+' groups. '+(p.errors.length?'Fix '+p.errors.length+' malformed values before replacing a group:\n'+p.errors.slice(0,20).join('\n'):'No parse errors.')+(p.warnings?.length?'\n'+p.warnings.length+' instrument assignments inferred from prices. Check grouped counts.':''));
-}catch(e){tell('dkLevelStatus',e.message);}}
-$('dkLevelFile').onchange=async e=>{try{if(e.target.files[0]){$('dkLevelText').value=await e.target.files[0].text();invalidateLevelPreview();previewLevels();}}catch(err){tell('dkLevelStatus',err.message);}finally{e.target.value='';}};
-for(const id of ['dkLevelText','dkLevelKind','dkLevelSymbol','dkLevelTime'])$(id).addEventListener('input',invalidateLevelPreview);
-$('dkPreviewLevels').onclick=previewLevels;
-function commitLevels(replace){try{if(!levelPreview.length||levelPreviewSignature!==importSignature())throw Error('Preview the current target and text first.');const at=C.fromET($('dkLevelTime').value),now=Date.now();if(at>now+1000)throw Error('Future effective time is not allowed.');if(replace&&previewErrors.length)throw Error('Fix malformed rows before replacing.');
- const groups=new Set(levelPreview.map(levelGroup)),active=C.activeLevels(store.levels,at),retire=replace?active.filter(x=>groups.has(levelGroup(x))):[];
- if(replace&&!confirm('Replace only these groups: '+[...groups].map(x=>x.replace('|',' ')).join(', ')+'? '+retire.length+' active versions will be retired at the selected effective time.'))return;
- if(!replace&&[...groups].some(g=>g!==levelGroup({symbol:$('dkLevelSymbol').value,kind:$('dkLevelKind').value}))&&!confirm('Import into these previewed instrument/category groups: '+[...groups].map(x=>x.replace('|',' · ')).join(', ')+'?'))return;
- if(!replace&&previewErrors.length&&!confirm('Import only valid rows and leave malformed rows out?'))return;
- const incoming=new Set(levelPreview.map(r=>[r.symbol,r.kind,r.label].join('|'))),events=retire.filter(x=>!incoming.has(x.key)).map(x=>version(x,at,true));let count=0,duplicates=0;
- for(const r of levelPreview){const key=[r.symbol,r.kind,r.label].join('|'),same=active.filter(x=>levelGroup(x)===levelGroup(r)&&(x.key===key||r.kind==='DK'&&x.low===r.low));
- if(!replace&&same.some(x=>x.low===r.low&&x.high===r.high)){duplicates++;continue;}
- if(!replace)for(const x of same.filter(x=>x.key!==key))events.push(version(x,at,true));
- events.push(version({...r,key},at));count++;}
- if(events.length&&!persist({...store,levels:[...store.levels,...events]}))return;
- levelPreview=[];previewErrors=[];levelPreviewSignature='';$('dkSaveLevels').disabled=true;$('dkReplaceLevels').disabled=true;$('dkLevelPreview').replaceChildren();refreshLevels();tell('dkLevelStatus',count+' level versions saved; '+duplicates+' identical prices skipped.');tell('dkGroupStatus',count+' level versions saved; '+duplicates+' identical prices skipped.');if(bulkDialog.open)bulkDialog.close();
-}catch(e){tell('dkLevelStatus',e.message);}}
-$('dkSaveLevels').onclick=()=>commitLevels(false);$('dkReplaceLevels').onclick=()=>commitLevels(true);
+function invalidateLevelPreview(){
+ levelPreview=[];previewErrors=[];levelPreviewSignature='';importSave.disabled=true;importPreview.replaceChildren();updateImportTarget();
+ tell('dkLevelStatus',importText.value.trim()?'Preview to check destination groups before importing.':'');
+}
+function previewLevels(){
+ invalidateLevelPreview();
+ try{
+  const at=C.fromET(importTime.value);if(at>Date.now()+1000)throw Error('Future effective time is not allowed.');
+  const p=C.parseLevels(importText.value,importSymbol.value,importKind.value);
+  const invalid=p.rows.filter(r=>isZone(r.kind)&&r.low===r.high);p.errors.push(...invalid.map(r=>'Incorrect bounds for '+r.symbol+' '+r.kind+': '+r.label));p.rows=p.rows.filter(r=>!invalid.includes(r));
+  // Multiple distinct values for the same labeled identity cannot be ordered safely.
+  const byIdentity=new Map(),conflicts=new Set();
+  for(const r of p.rows){const key=[r.symbol,r.kind,r.label].join('|'),old=byIdentity.get(key);if(old&&(old.low!==r.low||old.high!==r.high))conflicts.add(key);else byIdentity.set(key,r);}
+  for(const key of conflicts)p.errors.push('Conflicting values for '+key.replaceAll('|',' · '));
+  levelPreview=[...byIdentity].filter(([key])=>!conflicts.has(key)).map(([,row])=>row);previewErrors=p.errors;levelPreviewSignature=importSignature();
+  const groups=new Map();for(const r of levelPreview){const key=levelGroup(r);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
+  importPreview.replaceChildren(...[...groups].map(([key,rows])=>{const box=el('details',undefined,'dk-record');box.append(el('summary',key.replace('|',' · ')+' · '+rows.length+' level(s)'),el('p',rows.map(r=>r.label+': '+r.low+(r.high!==r.low?'–'+r.high:'')).join('\n')));return box;}));
+  importSave.disabled=!levelPreview.length;updateImportTarget();
+  tell('dkLevelStatus',levelPreview.length+' valid level(s) · '+groups.size+' destination group(s). '+(p.errors.length?'Review '+p.errors.length+' invalid or conflicting row(s):\n'+p.errors.slice(0,20).join('\n'):'Ready to import.')+(p.warnings?.length?'\n'+p.warnings.length+' instrument assignments inferred from prices. Check destination groups.':''));
+ }catch(e){tell('dkLevelStatus',e.message);}
+}
+async function readBulkFile(file){
+ if(!file||!bulkDialog.open)return;
+ if(!/\.(?:txt|csv)$/i.test(file.name)&&!['text/plain','text/csv'].includes(file.type)){tell('dkLevelStatus','Choose a TXT or CSV file.');return;}
+ const token=++fileReadToken;invalidateLevelPreview();
+ fileName.textContent='Reading '+file.name+'…';
+ try{const contents=await file.text();if(token!==fileReadToken||!bulkDialog.open)return;importText.value=contents;fileName.textContent=file.name;previewLevels();}
+ catch(err){if(token===fileReadToken){fileName.textContent='Drop file here or click to upload';tell('dkLevelStatus',err.message);}}
+}
+importFile.onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readBulkFile(file);};
+for(const input of [importText,importKind,importSymbol,importTime])input.addEventListener('input',()=>{if(input===importText)fileReadToken++;invalidateLevelPreview();});
+for(const input of [importKind,importSymbol,importTime])input.addEventListener('change',()=>{if(levelPreviewSignature!==importSignature())invalidateLevelPreview();});
+previewBtn.onclick=previewLevels;
+function commitLevels(){
+ try{
+  if(!levelPreview.length||levelPreviewSignature!==importSignature())throw Error('Preview the current target and text first.');
+  const at=C.fromET(importTime.value),now=Date.now();if(at>now+1000)throw Error('Future effective time is not allowed.');
+  const groups=new Set(levelPreview.map(levelGroup)),target=importSymbol.value+'|'+importKind.value;
+  if([...groups].some(g=>g!==target)&&!confirm('Import into these previewed instrument/category groups: '+[...groups].map(x=>x.replace('|',' · ')).join(', ')+'?'))return;
+  if(previewErrors.length&&!confirm('Import only valid rows and leave malformed or conflicting rows out?'))return;
+  // Upsert matching identities only. An omitted level is never retired by an import.
+  // Keep identical versions, including original timestamps and metadata; changed prices
+  // or bounds append a version of the same key, retaining all other existing details.
+  const active=C.activeLevels(store.levels,at),events=[];let added=0,updated=0,duplicates=0;
+  for(const r of levelPreview){
+   const key=[r.symbol,r.kind,r.label].join('|'),matches=active.filter(x=>levelGroup(x)===levelGroup(r)&&(x.key===key||r.kind==='DK'&&x.low===r.low&&x.high===r.high));
+   const old=matches.sort((a,b)=>b.effectiveAt-a.effectiveAt||b.recordedAt-a.recordedAt)[0];
+   if(old&&old.low===r.low&&old.high===r.high){duplicates++;continue;}
+   if(old){events.push(version({...old,low:r.low,high:r.high},at));updated++;}
+   else {events.push(version({...r,key},at));added++;}
+  }
+  if(events.length&&!persist({...store,levels:[...store.levels,...events]}))return;
+  invalidateLevelPreview();refreshLevels();const msg=added+' added · '+updated+' updated · '+duplicates+' already present. Existing details and history retained.';
+  tell('dkLevelStatus',msg);tell('dkGroupStatus',msg);if(bulkDialog.open)bulkDialog.close();
+ }catch(e){tell('dkLevelStatus',e.message);}
+}
+importSave.onclick=commitLevels;
 function refreshLevels(){
- refreshTickerPicks();const all=activeNow().filter(x=>x.symbol===browseTicker),items=workspaceRows(),valid=new Set(items.map(r=>r.id));
+ refreshTickerPicks();if(bulkDialog.open)updateImportTarget();const all=activeNow().filter(x=>x.symbol===browseTicker),items=workspaceRows(),valid=new Set(items.map(r=>r.id));
  for(const id of workspaceSelected)if(!valid.has(id))workspaceSelected.delete(id);
  if(workspaceEdit&&!valid.has(workspaceEdit.id))tell('dkQuickStatus','Level changed elsewhere. Select its latest version or add a new level.');
  nqButton.setAttribute('aria-pressed',String(browseTicker==='NQ'));spxButton.setAttribute('aria-pressed',String(browseTicker==='SPX'));
@@ -2919,7 +2991,10 @@ function refreshLevels(){
   const tr=el('tr');tr.dataset.levelId=r.id;tr.dataset.selected=String(workspaceSelected.has(r.id)&&!workspaceHistory);
   const selection=el('td'),label=el('td'),price=el('td',r.low===r.high?String(r.low):String(r.low)+' – '+String(r.high)),date=el('td'),actions=el('td');
   if(!workspaceHistory){const checkbox=el('input');checkbox.type='checkbox';checkbox.checked=workspaceSelected.has(r.id);checkbox.setAttribute('aria-label','Select '+r.label);checkbox.onchange=()=>{const next=new Set(workspaceSelected);if(checkbox.checked)next.add(r.id);else next.delete(r.id);setWorkspaceSelection(next);};selection.append(checkbox);}
-  const style=levelStyleFor(r),sample=el('span',undefined,'dk-lw-sample'),color=/^#[0-9a-f]{6}$/i.test(style.color||'')?style.color:(colors[r.kind]||'#94a3b8');sample.style.opacity=String(levelOpacity(r.kind,style));sample.style.borderTop=Math.max(1,Math.min(4,Number(style.width)||1))+'px '+(style.pattern===1?'dotted':style.pattern===2?'dashed':'solid')+' '+color;if(isZone(r.kind)){sample.style.background=color;sample.style.height='12px';}label.append(sample,document.createTextNode(r.label+(r.retired?' · removed':'')+(r.projectionDate?' · Replay model':'')));
+  const saved=levelStyleFor(r),visual=styleLevel(r)||(r.projectionDate?R.projectionStyle(r,{opacity:secretSauceOpacity(),width:1.5}):{color:saved.color||colors[r.kind]||'#94a3b8',width:Math.min(4,Math.max(1,saved.width||1)),pattern:saved.pattern??(r.kind==='Personal S/R'?1:2),opacity:levelOpacity(r.kind,saved),zone:isZone(r.kind)});
+  const sample=el('span',undefined,'dk-lw-sample'),color=visual.color,pattern=visual.pattern===1?'dotted':visual.pattern===2||visual.pattern===3?'dashed':'solid';sample.style.opacity=String(visual.opacity);sample.style.borderTop=visual.width+'px '+pattern+' '+color;
+  sample.title=(visual.zone?'AOI fill':pattern+' line')+' · '+color+(saved.hidden?' · hidden on chart':'');sample.setAttribute('aria-hidden','true');
+  if(visual.zone){sample.style.background=color;sample.style.height='12px';}label.append(sample,document.createTextNode(r.label+(r.retired?' · removed':'')+(r.projectionDate?' · Replay model':'')));
   date.textContent=Number.isFinite(workspaceHistory?r.effectiveAt:r.recordedAt)?C.etInput(workspaceHistory?r.effectiveAt:r.recordedAt).replace('T',' '):'Unknown';
   if(!workspaceHistory&&!r.projectionDate)actions.append(lwButton(null,'Edit',()=>{setWorkspaceSelection([r.id]);if(innerWidth<800)editor.scrollIntoView({block:'start'});}));
   tr.append(selection,label,price,date,actions);body.append(tr);
