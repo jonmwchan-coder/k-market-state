@@ -1,6 +1,10 @@
 # Market State — architecture and data-safety map
 
-## Pending V30.7 — Journal RR source selection
+## V30.8 — Splash-only media replacement
+
+Startup loads the versioned exact approved MP4 directly by normal HTTP range requests. No change to startup state machine, purple icon, service-worker asset allowlist, offline fallback or data paths. The cache generation and registration advance together. The larger 9.48 MB video is not precached.
+
+## V30.7 — Journal RR source selection
 
 `DKDailyReview.realizedInfo` is a pure read-only calculation using original trade planning fields, immutable confirmed 0DTE stress snapshot, eligible frozen fallback or unique saved details revision if original risk unavailable. Uses the existing Order Entry stress-percent helper; closed unique linked broker execution provides actual USD P&L and actual fill size/premium. Timing provenance is explicit, and blank RR has a reason. No record migration or change to risk logic.
 
