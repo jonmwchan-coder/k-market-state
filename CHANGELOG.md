@@ -1,5 +1,11 @@
 # Market State — production release history
 
+## V31.2 — Non-executed trade confirmations — December 14, 2026
+
+Missed, Not filled and Cancelled records now show yellow checkmarked success receipt and banner fading after three seconds. Clear active notes only after durable save; preserve submitted notes in the historical opportunity, reset draft, immediately scroll to the top. Executed trade success remains green and storage failures stay persistent. No Desk, risk, auth or data-model changes.
+
+**DEPLOYED AND VERIFIED.** Production [Market State V31.2](https://k-market-state.vercel.app) READY `dpl_FsVeqGjVVZ9xE6yi6WbpPx4UABjT`, main `2bda85bcfbc58c2deebddd2f571b4d03620cb81b`, [PR #51](https://github.com/jonmwchan-coder/k-market-state/pull/51). Corrected candidate `90ae557cc62145da7f4a2d90286c0826d77a1cf4` passed [CI 49354868217](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49354868217): 49/49 regression (49/49 baseline), 10/10 daily review, 17/17 linked return, 4/4 planned stop, 9/9 Google auth, 5/5 paired Desk and actual Chromium desktop/mobile smoke. Earlier browser scroll failures corrected by switching only non-executed successful captures to immediate top scroll; scroll assertion retained. All nine changed files match tested candidate; production build 6.530s. Live HTML, trade-lab JS and service worker HTTP 200 and identical to Git. Initial production error/fatal scan found no logs; no external drains. No production records edited; no schema, risk, account, timer or auth changes. Physical-device and authenticated production UI testing outstanding. Rollback V31.1 `fc3fc4bcca77f222a51c535f78c00147e5b6f51a` / `dpl_ELw9UPZ3uZRZd2GDzZctpGLMfDNk`, code only. No outstanding implementation in V31.2.
+
 ## V31.1 — Google account area appearance — December 13, 2026
 
 Authorized appearance update: Google-branded sign-in/link buttons, compact signed-in account status, collapsed email/password fallback and separate cloud sync area. Manual-linking-disabled guidance improved; authenticated identity and sync behavior unchanged. Verified existing linked identity remains on original account. Final browser and production verification passed; rollback V31.0 `3fd109ce148828c969913e4e9765d01047e2db3e` / `dpl_CTYTbmKwQgUtnnwLq8jsfd5j4XZ9` (code only).

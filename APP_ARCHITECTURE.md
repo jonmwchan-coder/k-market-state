@@ -1,8 +1,12 @@
 # Market State — architecture and data-safety map
 
-## V31.2 — Opportunity confirmation (pending)
+## V31.3 — Visible capture receipt and notes-only clear (pending)
 
-`trade-lab.js` uses a separate `opportunity` success tone for Missed, Not filled and Cancelled. Reuses fixed receipt and top saved banner, 3-second confirmation timeout, durable checkpoint and draft reset, then immediate scroll to top (non-executed only); saved record retains the submitted note history. Storage-error `warning` stays persistent; live and revision success remain green. No new storage or data model. Versioned script and SW cache references updated only on the candidate.
+Opportunity receipt renders fixed at safe-area top after successful reset and scroll; timer starts after a painted frame. Green execution and error-warning semantics preserved. Notes-only Clear is scoped to `dkTradeNoteDraft`, moves beside the dictation model; native app-themed dialog, pre-clear durable checkpoint, same capture ID, remove only active fields `notes`, `tradeNotes`, `tradeNoteDraft`. Frozen plan history, saved journal and recovered voice transcripts remain independent. No storage keys or sync semantics changed.
+
+## V31.2 — Opportunity confirmation
+
+`trade-lab.js` uses a separate `opportunity` success tone for Missed, Not filled and Cancelled. Reuses fixed receipt and top saved banner, 3-second confirmation timeout, durable checkpoint and draft reset, then immediate scroll to top (non-executed only); saved record retains the submitted note history. Storage-error `warning` stays persistent; live and revision success remain green. No new storage or data model. Versioned script and SW cache references updated on production V31.2.
 
 ## V31.1 — Account presentation
 
