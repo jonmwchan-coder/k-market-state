@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.6 — AI review corrections (permanent)
+
+Futures execution comes first. The user can submit trades with stale classifications. During daily review, independently reconstruct entry-time structure using only pre-entry evidence, then compare original selections and timestamped notes. Administrative versus analytical error requires actual pre-entry non-copied narration; otherwise classify interpretation difference or insufficient evidence. Preserve original selections, notes, actual fills, manual edits, all risk/Desk data, and original timeline. Import proposed field corrections by permanent record ID, exact broker entry timestamp, date, original value and revision heads. Preview with explicit approve/reject/skip; append revisions, never overwrite. Duplicate packages must not write duplicates; conflicting reviews must be flagged. Revert by appending a new event. Reviewed analytics must expose original/AI/compare and indicate fallback/unknown; no retroactive evidence or hindsight grading. Keep the user’s own historical state corrections distinct from AI. Supply daily corrections JSON with every completed eligible DK futures review; no private real-trade fixtures in the repository.
+
 ## V31.5 — CSV filename labels (pending)
 
 Show chosen filenames where upload/coverage status previously appeared for every daily broker and market-data upload row. Show selection immediately, preserve distinct pending/error/coverage states, isolate each account and instrument/source, wrap long names on mobile, and restore saved status when selection is cleared. Use existing saved filenames; do not change original CSVs or reconciliation/import rules.
