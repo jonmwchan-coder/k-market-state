@@ -155,7 +155,7 @@ panels.dailyJournal.append(journalExportBox);
  panels.dailyJournal.append(aiImportBox);
  const aiSourceBox=el('section',undefined,'dk-card');aiSourceBox.id='dkAIReviewSource';
  aiSourceBox.innerHTML='<label>Classification view <select id="dkAIReviewMode"><option value="reviewed">AI reviewed · approved, original otherwise</option><option value="original">Original selections</option></select></label><small class="dk-muted">Approved reviews are retrospective. Original timing and all execution figures stay unchanged.</small>';
- journalSubnav.after(aiSourceBox);
+ panels.dailyJournal.append(aiSourceBox);
  let aiPreview=null,aiPreviewDay=null;
  $('dkAIReviewMode').onchange=()=>{journalLimit=100;renderJournalTrades();};
  $('dkAIReviewFile').onchange=async()=>{const input=$('dkAIReviewFile'),file=input.files[0],day=$('dkJournalDay').value;input.value='';if(!file)return;
@@ -169,6 +169,7 @@ layout.textContent+='#dkDailyImports h2{margin:12px 0 7px}#dkDailyImports>h2:fir
 let dailyCandleLoaded=false,dailyCandleError='';
 const journalSubnav=el('nav',undefined,'dk-journal-subnav');journalSubnav.setAttribute('aria-label','Journal sections');panels.dailyJournal.prepend(journalSubnav);
 const studio=window.DKDailyReview.mount({panel:panels.dailyJournal,editor:dailyEditor,subnav:journalSubnav,dateRow:journalDateRow,trades:journalTrades,el});
+ panels.dailyJournal.querySelector('.dk-studio-header').after(aiSourceBox);
 let journalView='daily',journalLimit=100;
 const journalFilters=el('section',undefined,'dk-card dk-journal-filters');
 journalFilters.innerHTML='<div class="dk-journal-filter-grid"><label>Period<select id="dkJournalRange"><option value="all">All dates</option><option value="today">Today</option><option value="week">This week</option><option value="30">Last 30 days</option><option value="custom">Custom</option></select></label><label id="dkJournalFromLabel" hidden>From<input id="dkJournalFrom" type="date"></label><label id="dkJournalToLabel" hidden>To<input id="dkJournalTo" type="date"></label><label>Account<select id="dkJournalAccount"></select></label><label>Instrument<select id="dkJournalInstrument"></select></label><label>Thesis<select id="dkJournalThesis"></select></label><label>Regime<select id="dkJournalRegime"></select></label><label>Currency<select id="dkJournalCurrency"></select></label><label id="dkJournalStatusLabel">Status<select id="dkJournalStatus"></select></label><label id="dkJournalEligibleLabel">Execution<select id="dkJournalEligible"><option value="">All records</option><option value="closed">Verified closed</option></select></label><label id="dkJournalSearchLabel">Search<input id="dkJournalSearch" type="search" placeholder="Symbol, trade, notes"></label></div><p id="dkJournalFilterStatus" class="dk-muted" role="status"></p>';
