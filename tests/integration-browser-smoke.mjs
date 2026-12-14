@@ -722,10 +722,14 @@ try{
       button.click();dialog=$('dkSavedStateDialog');choice().click();
       const bounds=dialog.getBoundingClientRect();check(bounds.left>=0&&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight+1,'dialog fits viewport');
       $('dkSaveHistoricalState').click();await new Promise(r=>setTimeout(r,40));
-      const records=read().records,after=records.find(x=>x.id===r.id),rev=after.notes.at(-1),recalled=R.retrospectiveStateValue(rev.fields),original={...after,notes:after.notes.slice(0,-1)};
-      check(records.length===before.length&&JSON.stringify(original)===JSON.stringify(r),'original record, fills, snapshots, notes and status byte-for-byte unchanged');
+      const records=read().records,after=records.find(x=>x.id===r.id),oldIds=new Set((r.notes||[]).map(n=>n.id)),added=after.notes.filter(n=>!oldIds.has(n.id));
+      const canonical=v=>Array.isArray(v)?'['+v.map(canonical).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}':JSON.stringify(v)??'null';
+      check(added.length===1,'exactly one revision appended: '+added.length);const rev=added[0],recalled=R.retrospectiveStateValue(rev.fields),original={...after,notes:after.notes.filter(n=>oldIds.has(n.id))};
+      const diff=[...new Set([...Object.keys(original),...Object.keys(r)])].filter(k=>canonical(original[k])!==canonical(r[k]));
+      check(records.length===before.length&&canonical(original)===canonical(r),'original record, fills, snapshots, notes and status unchanged; differences: '+JSON.stringify(diff));
+      check(before.filter(x=>x.id!==r.id).every(x=>records.some(y=>y.id===x.id&&canonical(x)===canonical(y))),'every other record unchanged');
       check(rev.kind==='journal_details_revision'&&recalled.state.htf===opposite&&recalled.captureMethod==='saved_trade_correction'&&Number.isFinite(recalled.recordedAt),'new timestamped state revision');
-      const fields={...rev.fields};delete fields.retrospectiveMarketState;check(JSON.stringify(fields)===JSON.stringify(r.fields),'all other fields unchanged');
+      const fields={...rev.fields};delete fields.retrospectiveMarketState;check(canonical(fields)===canonical(r.fields),'all other fields unchanged');
       check(C.tradeNarrationNotes(rev.fields).some(n=>n.text===note),'submitted notes retained');
       check(JSON.stringify(R.thesis(after))===thesis,'original decision thesis preserved');
       check(JSON.stringify(window.dkMarketStateSnapshot())===liveBefore&&localStorage.getItem('dk-trade-lab-v1-draft')===draftBefore,'live state, timers and active draft unchanged');
