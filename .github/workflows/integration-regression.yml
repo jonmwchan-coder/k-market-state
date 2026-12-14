@@ -55,7 +55,7 @@ jobs:
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
           const base='fc3fc4bcca77f222a51c535f78c00147e5b6f51a';
-          const allowed=['.github/workflows/integration-regression.yml','APP_ARCHITECTURE.md','DEVELOPMENT_RULES.md','PENDING_CHANGES.md','index.html','sw.js','trade-lab.js','tests/integration-browser-smoke.mjs'].sort();
+          const allowed=['CHANGELOG.md','.github/workflows/integration-regression.yml','APP_ARCHITECTURE.md','DEVELOPMENT_RULES.md','PENDING_CHANGES.md','index.html','sw.js','trade-lab.js','tests/integration-browser-smoke.mjs'].sort();
           const changed=execFileSync('git',['diff','--name-only',base,'HEAD'],{encoding:'utf8'}).trim().split('\n').sort();
           assert.deepEqual(changed,allowed,'Opportunity confirmation release scope');
           const before=f=>fs.readFileSync('/tmp/market-production/'+f,'utf8');
