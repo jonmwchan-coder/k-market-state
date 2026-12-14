@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V30.9 — Market State decision-window preference
+
+The timer remains in index.html; dedicated localStorage preference key `dk-market-state-decision-window-seconds-v1` holds allowed seconds (5–60, step 5; default 10). The Settings card mounts once on the existing marketstate:layout-ready event. Each new cycle reads the preference once to create the existing editUntil and lockUntil deadlines; no writes to active deadlines from Settings. No schema, record, cloud, auth, Desk or trading logic change.
+
 ## V30.8 — Splash-only media replacement
 
 Startup loads the versioned exact approved MP4 directly by normal HTTP range requests. No change to startup state machine, purple icon, service-worker asset allowlist, offline fallback or data paths. The cache generation and registration advance together. The larger 9.48 MB video is not precached.

@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="mountain-v30-5-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v30-5.svg" />
   <link rel="stylesheet" href="./daily-review.css?v=30-6" />
-  <title>Market State — V30.8</title>
+  <title>Market State — V30.9</title>
   <style>
     :root {
       color-scheme: dark;
@@ -1260,7 +1260,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
     </section>
     </section>
 
-    <p class="hint">HTF, Regime, Leg and Lean start a 10-second edit window, then lock for 5 minutes. CHOP / NO TRADE and Pressure stay adjustable at all times and never affect that timer. Reset clears selections without changing the timer. Settings persist on this device.</p>
+    <p class="hint">HTF, Regime, Leg and Lean start a <span id="decisionWindowHint">10-second</span> edit window, then lock for 5 minutes. CHOP / NO TRADE and Pressure stay adjustable at all times and never affect that timer. Reset clears selections without changing the timer. Settings persist on this device.</p>
   </main>
   <button type="button" id="msRailBackdrop" aria-label="Close navigation" tabindex="-1"></button>
   <button type="button" id="msRailToggle" aria-expanded="false" aria-label="Expand navigation" title="Expand navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m3-11 3 3-3 3"/></svg></button>
@@ -1269,7 +1269,54 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
     const STORAGE_KEY = 'dk-market-state-v1';
     const EDIT_UNTIL_KEY = 'dk-market-state-edit-until-v1';
     const LOCK_UNTIL_KEY = 'dk-market-state-lock-until-v1';
-    const EDIT_WINDOW_MS = 10 * 1000;
+    const DECISION_WINDOW_KEY = 'dk-market-state-decision-window-seconds-v1';
+    const DECISION_WINDOW_CHOICES = Object.freeze([5,10,15,20,25,30,35,40,45,50,55,60]);
+    const DEFAULT_DECISION_SECONDS = 10;
+    function decisionWindowSeconds() {
+      try {
+        const seconds = Number(localStorage.getItem(DECISION_WINDOW_KEY));
+        return DECISION_WINDOW_CHOICES.includes(seconds) ? seconds : DEFAULT_DECISION_SECONDS;
+      } catch { return DEFAULT_DECISION_SECONDS; }
+    }
+    function refreshDecisionWindowUI() {
+      const seconds = decisionWindowSeconds();
+      const hint = document.getElementById('decisionWindowHint');
+      if (hint) hint.textContent = seconds + '-second';
+      const select = document.getElementById('dkDecisionWindowSeconds');
+      if (select) select.value = String(seconds);
+    }
+    function mountDecisionWindowSettings() {
+      const panel = document.getElementById('dk-settings');
+      if (!panel || document.getElementById('dkDecisionWindowSeconds')) return;
+      const card = document.createElement('section');
+      card.className = 'dk-card';
+      card.innerHTML = '<h2>Market State</h2><label class="dk-field">Decision window<select id="dkDecisionWindowSeconds" aria-describedby="dkDecisionWindowHelp"></select></label><p id="dkDecisionWindowHelp" class="dk-muted">Time to select HTF, Regime, Leg and Lean after the first tap. The five-minute lock is unchanged. Applies to the next decision cycle on this device.</p><p id="dkDecisionWindowStatus" class="dk-status" role="status"></p>';
+      const select = card.querySelector('select');
+      const status = card.querySelector('[role="status"]');
+      for (const seconds of DECISION_WINDOW_CHOICES) {
+        const option = document.createElement('option');
+        option.value = String(seconds);
+        option.textContent = seconds + ' seconds' + (seconds === DEFAULT_DECISION_SECONDS ? ' (default)' : '');
+        select.append(option);
+      }
+      select.addEventListener('change', () => {
+        const seconds = Number(select.value);
+        if (!DECISION_WINDOW_CHOICES.includes(seconds)) { refreshDecisionWindowUI(); return; }
+        try {
+          localStorage.setItem(DECISION_WINDOW_KEY, String(seconds));
+          status.textContent = 'Saved for the next decision cycle.';
+        } catch {
+          status.textContent = 'Could not save setting. Previous duration retained.';
+        }
+        refreshDecisionWindowUI();
+      });
+      panel.prepend(card);
+      refreshDecisionWindowUI();
+    }
+    window.addEventListener('marketstate:layout-ready', mountDecisionWindowSettings);
+    window.addEventListener('storage', event => {
+      if (event.key === DECISION_WINDOW_KEY || event.key === null) refreshDecisionWindowUI();
+    });
     const LOCK_DURATION_MS = 5 * 60 * 1000;
 
     const groups = [
@@ -1370,11 +1417,11 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
     }
 
     function beginCommitCycle() {
-      // The first change starts one fixed 10-second edit window. Additional
+      // The first change starts one fixed edit window at the saved duration. Additional
       // changes inside it do not extend the window.
       if (isEditing() || isLocked()) return;
       const now = Date.now();
-      editUntil = now + EDIT_WINDOW_MS;
+      editUntil = now + decisionWindowSeconds() * 1000;
       lockUntil = editUntil + LOCK_DURATION_MS;
       localStorage.setItem(EDIT_UNTIL_KEY, String(editUntil));
       localStorage.setItem(LOCK_UNTIL_KEY, String(lockUntil));
@@ -1460,7 +1507,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
         updateLockUI();
 
-        // When the 10-second edit window expires, redraw to lock only the
+        // When the edit window expires, redraw to lock only the
         // four market-state panels and Reset; the live controls stay active.
         if (wasEditing && !isEditing()) {
           render();
@@ -1681,6 +1728,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
     window.dkMarketStateSnapshot = () => ({state: {...state}, updatedAt: lastUpdated?.getTime() ?? null, editUntil, lockUntil, source: 'user selection', definitions: {htf:'65m structural state: Bullish or Bearish trend, Transition, or Range; older observations may say Neutral',regime:'5m structural trend/state: established directional swings, transition when expected 1m/5m behavior and control deteriorate, range when defended two-sided boundaries are established',leg:'1m current directional or rotational leg',pressure:'1m structure and closes',lean:'actionable preference'}});
     normalizeCycle();
+    refreshDecisionWindowUI();
     render();
     startCycleTimer();
 
@@ -1746,7 +1794,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-30-8-teal-splash').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-30-9-decision-window').catch(() => {});
       });
     }
   </script>

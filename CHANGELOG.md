@@ -1,10 +1,14 @@
 # Market State — production release history
 
+## V30.9 — Configurable decision window — December 13, 2026
+
+Settings > Market State > Decision window offers 5–60 seconds in five-second increments (default 10), saved per device. Only a new decision cycle samples the preference. The absolute edit/lock deadlines, five-minute lock, Reset, Pressure and CHOP behavior remain unchanged. No record, database, account, sync or trading-risk changes. Functional candidate `e0c1b4542877a2eb2ee43955edb9a6d607b0fd7d` passed [CI 49193222095](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49193222095): 40/40 baseline and candidate regressions, zero new failures, 10/10 daily review, 17/17 linked-return, 4/4 planned-stop, 5/5 paired Desk, and actual desktop/mobile Chromium smoke. The 19 additional simulated timer checks also passed. Physical devices and live authenticated trading not tested. User authorized release; production verification pending. Rollback: V30.8 `f3e85af8794ba1d5ce0162ccc6252f51ffcca8d2` / `dpl_GTyevNQ9RCUSBqjhLNnDiCRUxjcv`, code-only, preserve newer records.
+
 ## V30.8 — Teal landscape splash — December 13, 2026
 
 User-approved exact splash MP4: preserve the revised first three seconds with purple branding and subtle teal HUD accents; final sky, glow and mountains uniformly teal, with purple icon only. No purple gradient on mountain peaks. H.264, 1920×1080, 60 fps, 300 frames, five seconds, 9,479,441 bytes. SHA-256 `df9292b54e323c2801c8c4a07259360952868e0c16729edb21fe4364c7d57fa7`. New filename `market-state-opening-v30-8.mp4`, version/cache registration synchronized; icon and other runtime assets unchanged. Video remains outside service-worker precache. Existing skip, reduced motion, offline fallback and playback deadlines unchanged. Previous V30.7 production `63281a2f401045967508732f788becde07fbebd4` / `dpl_37y44W27mpN58Zx6qEkMQrCpP8uS` is rollback target. Preserve every trading record; no database, auth, sync, Desk or risk logic changes.
 
-Production release authorized; verify candidate CI and deployment before recording READY.
+**DEPLOYED AND VERIFIED.** Production READY `dpl_GTyevNQ9RCUSBqjhLNnDiCRUxjcv`, main `f3e85af8794ba1d5ce0162ccc6252f51ffcca8d2`. [V30.8 verified checkpoint](https://github.com/jonmwchan-coder/k-market-state/blob/v30-8-teal-splash/PENDING_CHANGES.md).
 
 ## V30.7 — Realized RR saved risk recovery — December 13, 2026
 
