@@ -1,6 +1,10 @@
 # Market State — permanent development rules
 
-## V31.2 — Non-execution completion (pending)
+## V31.3 — Notes-only clear and visible success (pending)
+
+Show yellow successful opportunity receipt on-screen for the full three seconds after reset/scroll and first paint, not merely in DOM. Blocked saves visibly warn and must not appear successful. Add Clear next to Fast in the current trade-note row only; themed explicit confirmation, preserve all other inputs, checkpoint previous notes, never erase historical records or frozen plan snapshots, retain dictation safety and separate recovered transcripts.
+
+## V31.2 — Non-execution completion
 
 For successful Missed, Not filled and Cancelled submissions, use the same confirmation as executed trade capture but yellow and checkmarked, fade after three seconds, stay on Order Entry and immediately return to the top (reliable even after a large form reset). Clear only active trade notes and stale note-status text after successful durable save and draft reset. Never erase the saved opportunity or its timestamped notes; retain existing explicit Submit Note and dictation safety, failure warnings, account and Desk boundaries.
 
