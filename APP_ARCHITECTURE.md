@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.4 — Historical market-state corrections (pending)
+
+Use existing append-only journal_details_revision notes and retrospectiveMarketState metadata for corrections, seeded from the chosen saved decision state or latest revision. Direct correction copies all existing fields except the state metadata and changes no other record property; guard against changed revision heads. Full details edits retain normal draft/revision flow. Replay shows corrected state explicitly as hindsight, while original thesis, pre-entry verification, gate, state events and exported original evidence are unchanged. No schema, storage keys, risk, auth, live state or timer changes.
+
 ## V31.3 — Visible capture receipt and notes-only clear (pending)
 
 Opportunity receipt renders fixed at safe-area top after successful reset and scroll; timer starts after a painted frame. Green execution and error-warning semantics preserved. Notes-only Clear is scoped to `dkTradeNoteDraft`, moves beside the dictation model; native app-themed dialog, pre-clear durable checkpoint, same capture ID, remove only active fields `notes`, `tradeNotes`, `tradeNoteDraft`. Frozen plan history, saved journal and recovered voice transcripts remain independent. No storage keys or sync semantics changed.

@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.3")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.4")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate("document.querySelector('#dk-settings').firstElementChild.id==='dkCloudAccountCard'"),true,'account card first in Settings');
@@ -698,6 +698,54 @@ try{
     check(after.captureDrafts.some(x=>x.draftId===prior.handoffId&&C.tradeNarrationNotes(x.draft.fields).some(n=>n.text===submitted)&&x.draft.fields.tradeNoteDraft===unfinished),'recoverable previous draft with all notes');
     $('dkClear').click();return true;
    })()`),true,'notes-only clear and confirmation '+width);
+  }
+  // Isolated historical state corrections use real saved records, not the live state.
+  for(const width of [1280,390,320]){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
+   assert.equal(await evaluate(String.raw`(async()=>{
+    const $=id=>document.getElementById(id),C=window.DKTradeLabCore,H=window.DKTradeLabHistoryStorage,R=window.DKTradeLabReview,f=$('dkForm'),cloud=window.DKTradeLabCloud;
+    const history=H.create(localStorage,null,'dk-trade-lab-v1',cloud?.mergeLocal,()=>localStorage.getItem('dk-trade-lab-owner-v1')),read=()=>history.read();
+    const check=(v,m)=>{if(!v)throw Error('Historical state correction: '+m);},set=(n,v)=>{const e=f.elements.namedItem(n);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));};
+    document.querySelector('[data-dk-tab=journal]').click();$('dkClear').click();
+    const old=cloud.syncRiskDeskRecord,calls=[];cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Synthetic offline');};
+    try{
+     for(const kind of ['live','cancelled']){
+      const ids=new Set(read().records.map(r=>r.id));set('instrument','Futures');set('direction','Long');
+      const note='Historical correction test '+kind+' '+innerWidth,input=$('dkTradeNoteDraft');input.value=note;input.dispatchEvent(new Event('input',{bubbles:true}));$('dkTradeNoteSubmit').click();
+      $(kind==='live'?'dkSubmit':'dkCancel').click();
+      const r=read().records.find(x=>!ids.has(x.id));check(r&&r.status===kind&&!r.retrospective,'normal submitted record '+kind);
+      const liveBefore=JSON.stringify(window.dkMarketStateSnapshot()),before=read().records,thesis=JSON.stringify(R.thesis(r)),draftBefore=localStorage.getItem('dk-trade-lab-v1-draft');
+      const button=$('dkRecords').querySelector('[data-edit-market-state="'+r.id+'"]');check(button,'record action');button.click();
+      let dialog=$('dkSavedStateDialog');check(dialog?.open&&$('dkSaveHistoricalState').disabled,'seed from stored state; unchanged disabled');
+      const opposite=r.marketAtRecord?.state?.htf==='Bullish'?'Bearish':'Bullish',choice=()=>dialog.querySelector('[data-state-field=htf][data-state-value='+opposite+']');
+      choice().click();$('dkCancelHistoricalState').click();await new Promise(r=>setTimeout(r,30));check(JSON.stringify(read().records)===JSON.stringify(before),'cancel creates no revision');
+      button.click();dialog=$('dkSavedStateDialog');choice().click();
+      const bounds=dialog.getBoundingClientRect();check(bounds.left>=0&&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight+1,'dialog fits viewport');
+      $('dkSaveHistoricalState').click();await new Promise(r=>setTimeout(r,40));
+      const records=read().records,after=records.find(x=>x.id===r.id),oldIds=new Set((r.notes||[]).map(n=>n.id)),added=after.notes.filter(n=>!oldIds.has(n.id));
+      const canonical=v=>Array.isArray(v)?'['+v.map(canonical).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}':JSON.stringify(v)??'null';
+      check(added.length===1,'exactly one revision appended: '+added.length);const rev=added[0],recalled=R.retrospectiveStateValue(rev.fields),original={...after,notes:after.notes.filter(n=>oldIds.has(n.id))};
+      const diff=[...new Set([...Object.keys(original),...Object.keys(r)])].filter(k=>canonical(original[k])!==canonical(r[k]));
+      check(records.length===before.length&&canonical(original)===canonical(r),'original record, fills, snapshots, notes and status unchanged; differences: '+JSON.stringify(diff));
+      check(before.filter(x=>x.id!==r.id).every(x=>records.some(y=>y.id===x.id&&canonical(x)===canonical(y))),'every other record unchanged');
+      check(rev.kind==='journal_details_revision'&&recalled.state.htf===opposite&&recalled.captureMethod==='saved_trade_correction'&&Number.isFinite(recalled.recordedAt),'new timestamped state revision');
+      const fields={...rev.fields};delete fields.retrospectiveMarketState;check(canonical(fields)===canonical(r.fields),'all other fields unchanged');
+      check(C.tradeNarrationNotes(rev.fields).some(n=>n.text===note),'submitted notes retained');
+      check(JSON.stringify(R.thesis(after))===thesis,'original decision thesis preserved');
+      check(JSON.stringify(window.dkMarketStateSnapshot())===liveBefore&&localStorage.getItem('dk-trade-lab-v1-draft')===draftBefore,'live state, timers and active draft unchanged');
+      check(!calls.includes(r.id),'no Desk submission or correction');
+      const currentButton=$('dkRecords').querySelector('[data-edit-market-state="'+r.id+'"]');currentButton.click();dialog=$('dkSavedStateDialog');check(choice().getAttribute('aria-pressed')==='true','latest correction preselected');$('dkCancelHistoricalState').click();await new Promise(r=>setTimeout(r,30));
+      document.querySelector('[data-dk-tab=replay]').click();
+      $('dkReplayDay').value=r.calendarDate;$('dkReplayDay').dispatchEvent(new Event('change',{bubbles:true}));
+      const pick=$('dkReplayPick');check([...pick.options].some(o=>o.value===r.id),'corrected record still in Replay');
+      pick.value=r.id;pick.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,80));
+      const strip=$('dkReplayMarketState');check(strip.dataset.corrected==='true'&&strip.querySelector('strong').textContent===opposite,'corrected replay strip, explicitly hindsight');
+      document.querySelector('[data-dk-tab=journal]').click();
+
+     }
+     return true;
+    }finally{cloud.syncRiskDeskRecord=old;}
+   })()`),true,'historical market-state correction '+width);
   }
   assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
