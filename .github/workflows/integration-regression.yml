@@ -32,6 +32,7 @@ on:
       - "v30-8-teal-splash"
       - "v30-9-decision-window"
       - "v31-0-google-login"
+      - "v31-1-google-account-polish"
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,17 +48,17 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production 89e8570285d226337586b8da182dd30b7bb1db98
+          git worktree add --detach /tmp/market-production 3fd109ce148828c969913e4e9765d01047e2db3e
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
-          const base='89e8570285d226337586b8da182dd30b7bb1db98';
+          const base='3fd109ce148828c969913e4e9765d01047e2db3e';
           const allowed=['CHANGELOG.md','.github/workflows/integration-regression.yml','APP_ARCHITECTURE.md','DEVELOPMENT_RULES.md','PENDING_CHANGES.md','index.html','sw.js','trade-lab-cloud.js','tests/integration-browser-smoke.mjs','tests/google-login.test.cjs'].sort();
           const changed=execFileSync('git',['diff','--name-only',base,'HEAD'],{encoding:'utf8'}).trim().split('\n').sort();
-          assert.deepEqual(changed,allowed,'Google-login-only release scope');
+          assert.deepEqual(changed,allowed,'Google account UI and error-message release scope');
           const before=f=>fs.readFileSync('/tmp/market-production/'+f,'utf8');
-          assert.equal(fs.readFileSync('sw.js','utf8'),before('sw.js').replace('market-state-trade-lab-30-9-decision-window','market-state-trade-lab-31-0-google-login').replace('trade-lab-cloud.js?v=29-2-5-2b-ux','trade-lab-cloud.js?v=31-0-google-login'));
+          assert.equal(fs.readFileSync('sw.js','utf8'),before('sw.js').replaceAll('31-0-google-login','31-1-google-account-polish'));
           const approved=fs.readFileSync('market-state-opening-v30-8.mp4');
           const {createHash}=await import('node:crypto');
           assert.equal(approved.length,9479441);
@@ -65,7 +66,7 @@ jobs:
           assert.ok(!fs.readFileSync('sw.js','utf8').includes('opening-v30-8.mp4'),'Video must remain outside precache');
           console.log('Exact approved MP4 and Google-login change boundaries verified');
           for(const file of ['trade-lab.js','trade-lab-daily.js','trade-lab-dictation.js','sw.js'])new Function(fs.readFileSync(file,'utf8'));
-          console.log('V31.0 change boundaries and scripts verified');
+          console.log('V31.1 change boundaries and scripts verified');
           const html=fs.readFileSync('index.html','utf8');
           for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){if(match[1].trim())new Function(match[1]);}
           console.log('Inline scripts parse successfully');

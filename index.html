@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="mountain-v30-5-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v30-5.svg" />
   <link rel="stylesheet" href="./daily-review.css?v=30-6" />
-  <title>Market State — V31.0</title>
+  <title>Market State — V31.1</title>
   <style>
     :root {
       color-scheme: dark;
@@ -972,6 +972,42 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 @media(max-width:760px){html.dk-replay-active body #dkReplayBottom .dk-jump-row{border-left:0;padding-left:0}}
 @media(max-width:820px){html.dk-replay-active #dkReplaySticky .dk-replay-selectors{grid-template-columns:minmax(0,.85fr) minmax(0,1.3fr)}html.dk-replay-active #dkReplayMarketState{grid-column:1/-1}}
 </style>
+<style>
+/* V31.1 — compact, independently styled Account/Google sign-in. */
+#dkCloudAccountCard{padding:16px;display:grid;gap:12px;min-width:0}
+#dkCloudAccountCard [hidden]{display:none!important}
+#dkCloudAccountCard h2,#dkCloudAccountCard h3,#dkCloudAccountCard p{margin:0}
+#dkCloudAccountCard .dk-account-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#dkCloudAccountCard .dk-account-heading h2{font-size:18px;font-weight:700}
+#dkCloudAccountCard .dk-account-heading span{font-size:11px;color:#b8aec7}
+#dkCloudAccountCard .dk-google-area{padding:14px;border:1px solid #393044;background:#17131e;border-radius:12px;min-width:0}
+#dkCloudAccountCard #dkCloudLogin,#dkCloudAccountCard #dkCloudSigned{display:grid;gap:10px;min-width:0}
+#dkCloudAccountCard h3{font-size:14px;font-weight:650}
+#dkCloudAccountCard button.dk-google-button{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;border-radius:6px;font:500 14px/20px Arial,sans-serif;padding:10px 16px;min-height:44px;width:100%;max-width:360px;white-space:normal;box-shadow:none}
+#dkCloudAccountCard button.dk-google-button:hover:not(:disabled){background:#f1f5fb;border-color:#b9c9e4}
+#dkCloudAccountCard button.dk-google-button:focus-visible,#dkCloudAccountCard summary:focus-visible{outline:2px solid #b79af8;outline-offset:3px}
+#dkCloudAccountCard button:disabled{opacity:.55;cursor:not-allowed}
+#dkCloudAccountCard .dk-google-mark{display:block;flex:0 0 20px;width:20px;height:20px;pointer-events:none}
+#dkCloudAccountCard .dk-account-fallback{border-top:1px solid #393044;padding-top:5px;max-width:560px}
+#dkCloudAccountCard .dk-account-fallback summary{font-size:13px;color:#cbbde0;font-weight:550;padding:8px 0;min-height:36px;cursor:pointer}
+#dkCloudAccountCard .dk-account-fallback .dk-form{margin-top:10px;gap:8px}
+#dkCloudAccountCard .dk-account-fallback button{font-size:13px;min-width:0;white-space:normal;min-height:44px}
+#dkCloudAccountCard .dk-account-profile{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+#dkCloudAccountCard .dk-account-google-avatar{width:38px;height:38px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none}
+#dkCloudAccountCard .dk-account-profile-copy{flex:1 1 150px;min-width:0}
+#dkCloudAccountCard .dk-account-state{font-size:12px;font-weight:650;color:#86efac;display:flex;align-items:center;gap:6px}
+#dkCloudAccountCard .dk-account-state::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+#dkCloudAccountCard .dk-account-review{color:#fbbf24}
+#dkCloudAccountCard #dkCloudWho{font-size:15px;font-weight:650;overflow-wrap:anywhere;margin-top:3px}
+#dkCloudAccountCard button.dk-account-signout,#dkCloudAccountCard #dkCloudSync{min-height:40px;font-size:12px;padding:7px 12px;flex:none;white-space:nowrap}
+#dkCloudAccountCard #dkCloudAuthNotice:empty{display:none}
+#dkCloudAccountCard #dkCloudAuthNotice:not(:empty){margin-bottom:10px;color:#fcd89a;font-size:12px;line-height:1.45;min-height:0}
+#dkCloudAccountCard .dk-account-sync{display:grid;gap:5px;border-top:1px solid #30283b;padding-top:10px}
+#dkCloudAccountCard .dk-account-sync-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#dkCloudAccountCard #dkCloudStatus{font-size:13px;min-height:0}
+#dkCloudAccountCard #dkCloudCandles,#dkCloudAccountCard .dk-account-note{font-size:12px}
+@media(max-width:480px){#dkCloudAccountCard{padding:12px;gap:10px}#dkCloudAccountCard .dk-google-area{padding:11px}#dkCloudAccountCard .dk-account-fallback .dk-form{grid-template-columns:minmax(0,1fr)}#dkCloudAccountCard button.dk-google-button{max-width:none}}
+</style>
 </head>
 <body>
   <section id="marketStateStartup" aria-label="Market State startup">
@@ -1795,13 +1831,13 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-0-google-login').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-1-google-account-polish').catch(() => {});
       });
     }
   </script>
   <script defer src="./trade-lab-core.js?v=29-2-9-entry-polish"></script>
   <script defer src="./trade-lab-broker.js?v=28-0-reconciliation-2"></script>
-  <script defer src="./trade-lab-cloud.js?v=31-0-google-login"></script>
+  <script defer src="./trade-lab-cloud.js?v=31-1-google-account-polish"></script>
   <script defer src="./trade-lab-review.js?v=30-0-precision-rail"></script>
   <script defer src="./trade-lab-history-storage.js?v=27-6-timestamped-trade-notes"></script>
   <script defer src="./trade-lab-plan.js?v=29-2-9-entry-polish"></script>
