@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## V31.3 — Notes-only clear and visible success (pending)
+## V31.3 — Notes-only clear and visible success
 
 Show yellow successful opportunity receipt on-screen for the full three seconds after reset/scroll and first paint, not merely in DOM. Blocked saves visibly warn and must not appear successful. Add Clear next to Fast in the current trade-note row only; themed explicit confirmation, preserve all other inputs, checkpoint previous notes, never erase historical records or frozen plan snapshots, retain dictation safety and separate recovered transcripts.
 

@@ -1,6 +1,6 @@
 # Market State — architecture and data-safety map
 
-## V31.3 — Visible capture receipt and notes-only clear (pending)
+## V31.3 — Visible capture receipt and notes-only clear
 
 Opportunity receipt renders fixed at safe-area top after successful reset and scroll; timer starts after a painted frame. Green execution and error-warning semantics preserved. Notes-only Clear is scoped to `dkTradeNoteDraft`, moves beside the dictation model; native app-themed dialog, pre-clear durable checkpoint, same capture ID, remove only active fields `notes`, `tradeNotes`, `tradeNoteDraft`. Frozen plan history, saved journal and recovered voice transcripts remain independent. No storage keys or sync semantics changed.
 
