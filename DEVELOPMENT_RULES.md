@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## V31.1 — Google account UI (pending)
+## V31.1 — Google account UI
 
 Use the multicolor Google mark with a clean light button for sign-in/linking. When linked show verified Google email and signed-in status, no login/link controls. Keep email/password available in a collapsed fallback; preserve all ownership/security rules. Never silently enable manual linking or new signups from the app. Report disabled manual linking and retry using the existing signed-in account.
 

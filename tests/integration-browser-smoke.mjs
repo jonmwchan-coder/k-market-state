@@ -41,9 +41,11 @@ try{
   await evaluate("document.querySelector('[data-dk-tab=settings]').click()");
   assert.equal(await evaluate(String.raw`(()=>{
     const card=document.getElementById('dkCloudAccountCard'),google=document.getElementById('dkCloudGoogle'),fallback=document.getElementById('dkCloudEmailFallback'),input=document.getElementById('dkCloudEmail'),r=google.getBoundingClientRect(),c=card.getBoundingClientRect();
-    if(!google.querySelector('svg path')||getComputedStyle(google).backgroundColor!=='rgb(255, 255, 255)'||r.width<=0||r.height<44||r.left<c.left-1||r.right>c.right+1||c.left< -1||c.right>innerWidth+1||fallback.open||input.getClientRects().length)return false;
+    const state={mark:!!google.querySelector('svg path'),background:getComputedStyle(google).backgroundColor,button:{width:r.width,height:r.height,left:r.left,right:r.right},card:{left:c.left,right:c.right},viewport:innerWidth,open:fallback.open,inputRects:input.getClientRects().length};
+    if(!state.mark||state.background!=='rgb(255, 255, 255)'||r.width<=0||r.height<44||r.left<c.left-1||r.right>c.right+1||c.left< -1||c.right>innerWidth+1||fallback.open||input.getClientRects().length)throw Error('Google card closed layout: '+JSON.stringify(state));
     fallback.querySelector('summary').click();const opened=fallback.open&&input.getBoundingClientRect().width>0;fallback.querySelector('summary').click();
-    return opened&&!fallback.open&&document.getElementById('dkCloudSync').hidden;
+    if(!opened||fallback.open||input.getClientRects().length||!document.getElementById('dkCloudSync').hidden)throw Error('Google card disclosure: '+JSON.stringify({opened,open:fallback.open,rects:input.getClientRects().length,syncHidden:document.getElementById('dkCloudSync').hidden}));
+    return true;
    })()`),true,'Google card and email fallback '+width);
  }
  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:844,deviceScaleFactor:1,mobile:false});await evaluate("document.querySelector('[data-dk-tab=market]').click()");

@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.1 — Google account area appearance — December 13, 2026
+
+Authorized appearance update: Google-branded sign-in/link buttons, compact signed-in account status, collapsed email/password fallback and separate cloud sync area. Manual-linking-disabled guidance improved; authenticated identity and sync behavior unchanged. Verified existing linked identity remains on original account. Final browser and production verification pending; rollback V31.0 `3fd109ce148828c969913e4e9765d01047e2db3e` / `dpl_CTYTbmKwQgUtnnwLq8jsfd5j4XZ9` (code only).
+
 ## V31.0 — Google login and original account linking — December 13, 2026
 
 Authorized release: top Settings Account & cloud sync card, Google sign-in for signed-out users, authenticated manual linking to the original verified owner, verified linked identity status, existing password fallback, PKCE and canonical redirect. No account creation, database migration, record/risk changes or Drive token reuse. Existing owner UUID, local history and RLS preserved. Tested candidate `71ea87adb4383a4c43489406f0dde8e955d88440` passed [CI 49196715470](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49196715470); docs-only successor `7dbf87a00be4ffbe8db15b490414eee9dd666e44` passed CI 49196851501. 47/47 regression tests, 7/7 Google authentication tests, paired Desk integration and Chromium smoke. One-time user OAuth consent pending. Rollback V30.9 `89e8570285d226337586b8da182dd30b7bb1db98` / `dpl_APDfyBUEQogjPJ1feeXqWoctWpXk`; code only, retain data.
