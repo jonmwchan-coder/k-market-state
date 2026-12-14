@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V30.8")'),true);
+ assert.equal(await evaluate('document.title.includes("V30.9")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
@@ -63,6 +63,45 @@ try{
     return true;
    }finally{Date.now=originalNow;}
  })()`);assert.equal(marketStateChecks,true);
+ // Configurable decision window, real Settings control, actual reload during edit and lock.
+ for(const width of [1280,390]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
+  assert.equal(await evaluate(String.raw`(()=>{
+   document.querySelector('[data-dk-tab=settings]').click();
+   const select=document.getElementById('dkDecisionWindowSeconds'),r=select.getBoundingClientRect();
+   if(!select||select.value!=='10'||r.width<=0||r.left<0||r.right>innerWidth+1)throw Error('Decision window settings default or layout');
+   document.querySelector('[data-dk-tab=market]').click();
+   return true;
+  })()`),true,'Decision window Settings at '+width);
+ }
+ const configuredCycle=await evaluate(String.raw`(()=>{
+   const snap=()=>window.dkMarketStateSnapshot(),btn=()=>document.querySelector('#stateGrid .segment'),nav=id=>document.querySelector('[data-dk-tab='+id+']').click();
+   const change=v=>{nav('settings');const s=document.getElementById('dkDecisionWindowSeconds');s.value=String(v);s.dispatchEvent(new Event('change',{bubbles:true}));nav('market');};
+   change(30);if(decisionWindowSeconds()!==30||document.getElementById('decisionWindowHint').textContent!=='30-second')throw Error('Saved preference/hint mismatch');
+   btn().click();const fixed=snap();if(fixed.editUntil-Date.now()>30000||fixed.editUntil-Date.now()<29000||fixed.lockUntil-fixed.editUntil!==300000)throw Error('Wrong configured duration');
+   change(15);btn().click();document.getElementById('resetBtn').click();
+   if(snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil)throw Error('Settings/reset extended active window');
+   return {editUntil:fixed.editUntil,lockUntil:fixed.lockUntil};
+ })()`);
+ await send('Page.reload',{ignoreCache:true});await until('window.__marketStateLayoutReady === true');await evaluate("document.querySelector('.startup-skip')?.click()");await until("!document.getElementById('marketStateStartup')");
+ assert.deepEqual(await evaluate("(()=>{const s=window.dkMarketStateSnapshot();return {editUntil:s.editUntil,lockUntil:s.lockUntil}})()"),configuredCycle,'Active deadlines survive refresh');
+ assert.equal(await evaluate("document.getElementById('dkDecisionWindowSeconds').value==='15'&&document.getElementById('decisionWindowHint').textContent==='15-second'"),true,'Preference persists after actual reload');
+ assert.equal(await evaluate(String.raw`(()=>{
+   const original=Date.now,snap=()=>window.dkMarketStateSnapshot(),fixed=snap(),nav=id=>document.querySelector('[data-dk-tab='+id+']').click(),select=document.getElementById('dkDecisionWindowSeconds'),btn=()=>document.querySelector('#stateGrid .segment');
+   let now=fixed.editUntil+1;Date.now=()=>now;
+   try{
+    render();if(!btn().disabled||!document.getElementById('resetBtn').disabled||document.getElementById('pressureSlider').disabled||document.getElementById('noTradeBtn').disabled)throw Error('Configured lock regression');
+    nav('settings');select.value='60';select.dispatchEvent(new Event('change',{bubbles:true}));nav('market');
+    if(snap().editUntil!==fixed.editUntil||snap().lockUntil!==fixed.lockUntil||!btn().disabled)throw Error('Preference bypassed lock');
+    now=fixed.lockUntil+1;clearExpiredCycle();render();btn().click();const next=snap();
+    if(next.editUntil-now!==60000||next.lockUntil-next.editUntil!==300000)throw Error('Next cycle did not use new duration');
+    now=next.lockUntil+1;clearExpiredCycle();render();document.getElementById('resetBtn').click();
+    localStorage.setItem(DECISION_WINDOW_KEY,'corrupt');if(decisionWindowSeconds()!==10)throw Error('Invalid preference fallback');
+    localStorage.removeItem(DECISION_WINDOW_KEY);refreshDecisionWindowUI();
+    if(select.value!=='10'||document.getElementById('decisionWindowHint').textContent!=='10-second')throw Error('Default restore');
+    return true;
+   }finally{Date.now=original;}
+ })()`),true);
  // Verify full-width layout in desktop, tablet/Fold and narrow phone; longest labels.
  await evaluate("(()=>{const cards=document.querySelectorAll('#stateGrid .state-card');cards[1].querySelectorAll('.segment')[1].click();cards[2].querySelectorAll('.segment')[1].click();document.getElementById('pressureSlider').value=-1;document.getElementById('pressureSlider').dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('noTradeBtn').click();})()");
  for(const [width,height] of [[1280,844],[1194,834],[820,844],[670,844],[390,844],[320,844]]){

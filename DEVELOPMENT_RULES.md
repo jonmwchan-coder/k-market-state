@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## Pending V30.9 — configurable decision window (supersedes fixed duration only)
+
+Default remains 10 seconds. First eligible tap starts a single non-resetting window at the chosen 5–60-second duration; subsequent taps and Settings changes never alter active edit/lock deadlines. The five-minute lock, persistent deadlines, Reset and independent Pressure/CHOP behavior remain mandatory. Settings is per device, changes take effect next cycle, and invalid settings safely fall back to 10. Preserve existing trades and all unrelated preferences.
+
 ## V30.8 — Approved splash palette
 
 Retain the approved opening and HUD. Closing landscape and sky are teal with no violet peak gradient; only the mountain brand icon is violet. Preserve the exact approved MP4, five-second timing, skip/reduced-motion/offline behavior, versioned media reference and existing purple app icon. Retain previous files for code-only rollback. Never change trading data for a branding release.
@@ -259,7 +263,7 @@ Preserve all trades/journal/history/revisions, unfilled/cancelled/missed trades,
 
 ## Regression-sensitive behavior (user decisions and source evidence)
 ### Dashboard / market state
-- Keep HTF, Regime, Current Leg, Lean labels/logic and summary consistent. Tapping current choice may neutralize that row according to existing logic. First eligible interaction starts non-resetting 10-second edit window; then 5-minute lock. Persist absolute timestamps across refresh/reopen; reset clears selections but does not restart, cancel or extend timer. CHOP/NO TRADE and Pressure (Bearish/Neutral/Bullish) remain independent and adjustable and never affect lock.
+- Keep HTF, Regime, Current Leg, Lean labels/logic and summary consistent. Tapping current choice may neutralize that row according to existing logic. First eligible interaction starts the non-resetting configured edit window (default 10 seconds); then 5-minute lock. Persist absolute timestamps across refresh/reopen; reset clears selections but does not restart, cancel or extend timer. CHOP/NO TRADE and Pressure (Bearish/Neutral/Bullish) remain independent and adjustable and never affect lock.
 - Respect user's methodology and terminology: AOI/POC, SPX alignment/analogous S/R/divergence, GEX wall, effort, approach, developing 1min candles, obstruction options 10/15/20+ points, thesis and confluence as current source defines. Do not silently reinterpret grading or trade gates. Secret Sauce overlay opacity 40%. Manual numeric trade plan; no unsolicited live feed, ticker lookup dropdown or auto-refresh of prices. Recent ticker selector is approved V27.8; numeric underlying invalidation remains in points, planned option premium and stressed stop % are separate.
 
 ### Order Entry / notes / drafts
