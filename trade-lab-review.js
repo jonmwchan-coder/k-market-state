@@ -207,14 +207,20 @@ function makeReview(C){
 
  // AI correction revisions are an append-only sidecar. They never become entry evidence.
  const aiSchema='dk-ai-review-corrections-v1';
- const aiChoices={...retrospectiveStateChoices,thesis:Object.keys(decisionDefinitions.theses),expectedMove:Object.keys(decisionDefinitions.expectedMove),observedEffortSide:Object.keys(decisionDefinitions.effort),effortAttempt:Object.keys(decisionDefinitions.effortAttempt),effortStatus:Object.keys(decisionDefinitions.effortStatus),effortScope:Object.keys(decisionDefinitions.effortScope),entryBasis:Object.keys(decisionDefinitions.entryBasis),approachQuality:Object.keys(decisionDefinitions.approachQuality)};
- const aiLabels={htf:'65m HTF',regime:'5m Regime',leg:'1m Leg',lean:'Lean',pressure:'Pressure',noTrade:'Trading filter',thesis:'Thesis',expectedMove:'Expected move',observedEffortSide:'Observed effort side',effortAttempt:'Effort attempt',effortStatus:'Effort status',effortScope:'Failure scope',entryBasis:'Entry basis',approachQuality:'Approach'};
+ const aiChoices={...retrospectiveStateChoices,thesis:Object.keys(decisionDefinitions.theses),expectedMove:Object.keys(decisionDefinitions.expectedMove),observedEffortSide:Object.keys(decisionDefinitions.effort),effortAttempt:Object.keys(decisionDefinitions.effortAttempt),effortStatus:Object.keys(decisionDefinitions.effortStatus),effortScope:Object.keys(decisionDefinitions.effortScope),entryBasis:Object.keys(decisionDefinitions.entryBasis),approachQuality:Object.keys(decisionDefinitions.approachQuality),pattern:C.tradePatterns,location:['AOI','IH','IL','S/R flip','DK level','My Level','Trendline','Reactive','Other'],spx:Object.keys(decisionDefinitions.spxContext),confluence:['Fib','Secret Sauce','DK','MA','Trendline','My Level','AOI','POC','GEX','RSI DIV']};
+ const aiLabels={htf:'65m HTF',regime:'5m Regime',leg:'1m Leg',lean:'Lean',pressure:'Pressure',noTrade:'Trading filter',thesis:'Thesis',expectedMove:'Expected move',observedEffortSide:'Observed effort side',effortAttempt:'Effort attempt',effortStatus:'Effort status',effortScope:'Failure scope',entryBasis:'Entry basis',approachQuality:'Approach',pattern:'Setup',location:'Location',spx:'SPX context',confluence:'Additional confluence'};
  const aiClasses=['agreement','administrative_error','analytical_error','interpretation_difference','insufficient_evidence'];
  const aiOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
- const aiEqual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const aiCanonical=v=>Array.isArray(v)?'['+v.map(aiCanonical).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+aiCanonical(v[k])).join(',')+'}':JSON.stringify(v)??'null';
+ const aiEqual=(a,b)=>aiCanonical(a)===aiCanonical(b);
+ function aiValueValid(field,v){
+  if(v===null)return true;
+  if(['spx','confluence'].includes(field))return Array.isArray(v)&&new Set(v).size===v.length&&v.every(x=>aiChoices[field].includes(x));
+  return aiChoices[field].includes(v);
+ }
  function aiOriginal(r){
   const t=thesis(r),s=t?.market?.state||t?.retrospectiveMarketState?.state||{},f=t?.originalFields||{};
-  return Object.fromEntries(Object.keys(aiChoices).map(k=>[k,(aiOwn(retrospectiveStateChoices,k)?s[k]:f[k])??null]));
+  return Object.fromEntries(Object.keys(aiChoices).map(k=>[k,k==='spx'?C.spxSelections(f):k==='confluence'?(Array.isArray(f.confluence)?f.confluence:[]):(aiOwn(retrospectiveStateChoices,k)?s[k]:f[k])??null]));
  }
  function aiHistory(r,field=null){
   return (r?.notes||[]).filter(n=>n.kind==='ai_review_correction'&&n.ai?.schema===aiSchema&&aiOwn(aiChoices,n.ai.field)&&(!field||field===n.ai.field)).sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));
@@ -228,7 +234,7 @@ function makeReview(C){
   for(const field of Object.keys(aiChoices)){
    const heads=aiHeads(r,field);if(heads.length>1){conflicts.push(field);continue;}
    const n=heads[0];if(n?.ai.action==='approve'){
-    if(n.ai.cutoffAt!==r.brokerMatch?.trade?.entryAt||!aiEqual(n.ai.original,original[field])){conflicts.push(field);continue;}
+    if(n.ai.cutoffAt!==r.brokerMatch?.trade?.entryAt||!aiEqual(n.ai.original,original[field])||!aiValueValid(field,n.ai.reviewed)){conflicts.push(field);continue;}
     reviewed[field]=n.ai.reviewed;active[field]=n.ai;
    }
   }
@@ -247,7 +253,7 @@ function makeReview(C){
    if(!r||r.rawBroker||r.status!=='live'||r.calendarDate!==day||r.fields?.instrument!=='Futures'||!Number.isFinite(entry)||entry!==x.cutoffAt||reviewedAt<entry)throw Error('Trade '+x.recordId+' must be an active, broker-linked futures trade with the exact entry timestamp.');
    const original=aiOriginal(r)[x.field];
    if(!aiOwn(x,'original')||!aiEqual(original,x.original))throw Error('Original value changed or is not the exported original for '+x.field+'. Re-export and review.');
-   if(!aiOwn(x,'reviewed')||!(x.reviewed===null||aiChoices[x.field].includes(x.reviewed)))throw Error('Invalid reviewed value for '+x.field+'.');
+   if(!aiOwn(x,'reviewed')||!aiValueValid(x.field,x.reviewed))throw Error('Invalid reviewed value for '+x.field+'.');
    if(!aiClasses.includes(x.classification)||!['high','medium','low'].includes(x.confidence))throw Error('Invalid discrepancy classification or confidence.');
    if(x.classification==='agreement'&&!aiEqual(original,x.reviewed))throw Error('Agreement must preserve the value.');
    if(x.classification==='insufficient_evidence'&&x.reviewed!==null)throw Error('Insufficient evidence must remain unknown.');
