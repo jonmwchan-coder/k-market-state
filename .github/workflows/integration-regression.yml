@@ -53,7 +53,7 @@ jobs:
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
           const base='89e8570285d226337586b8da182dd30b7bb1db98';
-          const allowed=['.github/workflows/integration-regression.yml','APP_ARCHITECTURE.md','DEVELOPMENT_RULES.md','PENDING_CHANGES.md','index.html','sw.js','trade-lab-cloud.js','tests/integration-browser-smoke.mjs','tests/google-login.test.cjs'].sort();
+          const allowed=['CHANGELOG.md','.github/workflows/integration-regression.yml','APP_ARCHITECTURE.md','DEVELOPMENT_RULES.md','PENDING_CHANGES.md','index.html','sw.js','trade-lab-cloud.js','tests/integration-browser-smoke.mjs','tests/google-login.test.cjs'].sort();
           const changed=execFileSync('git',['diff','--name-only',base,'HEAD'],{encoding:'utf8'}).trim().split('\n').sort();
           assert.deepEqual(changed,allowed,'Google-login-only release scope');
           const before=f=>fs.readFileSync('/tmp/market-production/'+f,'utf8');
