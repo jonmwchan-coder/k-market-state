@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.1 — Account presentation
+
+Account card remains at top of Settings; local inline SVG icons and card-scoped CSS require no third-party image fetch. Existing DOM IDs and owner verification, PKCE, identity link API and sync logic retained. Native details disclosure contains fallback password sign-in. Manual-linking disabled error is translated to actionable guidance without changing session. Cloud sync remains in its own sub-section.
+
 ## V31.0 — Google identity linking
 
 `trade-lab-cloud.js` uses Supabase PKCE on its existing project; the Google OAuth client may be shared but callback URLs, sessions, tokens, owner UUIDs, data and Google Drive authorization remain separate. Before any initial local-owner binding or sync, verify the original UUID fingerprint and fetch the confirmed user from Auth; the existing local owner guard and RLS remain authoritative. Manual linking runs only inside the verified original session; no account migration or database mutation. Provider identity comes from verified Auth user, not user metadata. Account card stays above decision-window settings. Email/password remains fallback; new signups disabled in Supabase configuration.

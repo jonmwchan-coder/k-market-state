@@ -30,11 +30,25 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.0")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.1")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate("document.querySelector('#dk-settings').firstElementChild.id==='dkCloudAccountCard'"),true,'account card first in Settings');
  assert.equal(await evaluate("!!document.getElementById('dkCloudGoogle')&&!document.getElementById('dkCloudLogin').hidden&&document.getElementById('dkCloudSigned').hidden&&!document.getElementById('dkCloudRegister')"),true,'private Google login and email fallback');
+ // Actual Google account card, local branded mark and collapsible email fallback at desktop, tablet and Fold widths.
+ for(const width of [1280,820,390,320]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});await wait(60);
+  await evaluate("document.querySelector('[data-dk-tab=settings]').click()");
+  assert.equal(await evaluate(String.raw`(()=>{
+    const card=document.getElementById('dkCloudAccountCard'),google=document.getElementById('dkCloudGoogle'),fallback=document.getElementById('dkCloudEmailFallback'),input=document.getElementById('dkCloudEmail'),r=google.getBoundingClientRect(),c=card.getBoundingClientRect();
+    const state={mark:!!google.querySelector('svg path'),background:getComputedStyle(google).backgroundColor,button:{width:r.width,height:r.height,left:r.left,right:r.right},card:{left:c.left,right:c.right},viewport:innerWidth,open:fallback.open,inputRects:input.getClientRects().length};
+    if(!state.mark||state.background!=='rgb(255, 255, 255)'||r.width<=0||r.height<44||r.left<c.left-1||r.right>c.right+1||c.left< -1||c.right>innerWidth+1||fallback.open||input.getClientRects().length)throw Error('Google card closed layout: '+JSON.stringify(state));
+    fallback.querySelector('summary').click();const opened=fallback.open&&input.getBoundingClientRect().width>0;fallback.querySelector('summary').click();
+    if(!opened||fallback.open||input.getClientRects().length||!document.getElementById('dkCloudSync').hidden)throw Error('Google card disclosure: '+JSON.stringify({opened,open:fallback.open,rects:input.getClientRects().length,syncHidden:document.getElementById('dkCloudSync').hidden}));
+    return true;
+   })()`),true,'Google card and email fallback '+width);
+ }
+ await send('Emulation.setDeviceMetricsOverride',{width:1280,height:844,deviceScaleFactor:1,mobile:false});await evaluate("document.querySelector('[data-dk-tab=market]').click()");
  assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
 
  // Market State summary: actual controls and rendered colors, not a reconstructed mock.
