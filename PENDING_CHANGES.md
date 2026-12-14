@@ -1,5 +1,9 @@
 # Market State — pending changes and permanent handoff
 
+## V31.6 — AI Review Corrections — December 14, 2026
+
+**CANDIDATE / HOLD — production not authorized.** Base main V31.5 `fc0211484b7a3b6405c9a132465ed5248653f18f`; branch `v31-6-ai-review-corrections`. Add daily JSON preview/approval/rejection, separate immutable field-level correction events, revision history/revert and conflict detection. Journal original/reviewed/compare, Replay My assessment/original submission/AI reviewed/compare, daily export v25. Preserve all originals, risk and broker executions; no schema migration. Run existing regression and paired integration suite plus dedicated AI tests and actual Chromium smoke before release. Use real daily export only privately to produce a user-owned correction file; synthetic fixtures only in repo.
+
 ## V31.5 — CSV filename labels — December 14, 2026
 
 **IMPLEMENTED / HOLD — production not authorized.** Verified V31.4 production `ae64f065a3b165f6d3385a510657c7dc7cee8d3b` / `dpl_2jZ8ohD7z4BC2tSudDi8hNTp8jhh`. Branch `v31-5-upload-filenames`. Journal > Broker executions, market data & reconciliation: show selected filenames directly in account and market-data rows during file inspection and staging, clearly distinguish pending/blocked from imported, restore existing labels on remove/clear, and use existing broker/candle provenance for saved names. No parser, import, reconciliation, account, risk, storage schema or sync changes. Long filenames wrap. Candidate browser tests for row isolation, pending/blocked states, removal/clear and narrow layouts; CI results pending, do not deploy before verification. No preview requested.
