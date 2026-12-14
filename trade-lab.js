@@ -952,7 +952,7 @@ function finishSavedCapture(r,receipt){
  if(!saveDraft()){const warning='Record saved, but draft reset failed. Do not submit again; recover or clear the draft after storage is available.';tell('dkJStatus',warning);showCaptureReceipt(receipt.title,time+' · '+warning,'warning');renderSavedBanner(receipt,'warning',warning);return false;}
  document.activeElement?.blur?.();loadDraft();tell('dkTradeNoteStatus','');refreshSnapshot();switchOrderDay(r.calendarDate);refreshRecords();refreshBroker();
  renderSavedBanner(receipt,tone);tell('dkJStatus',receipt.title+' · '+time);
- returnToOrderEntryTop();return true;
+ if(tone==='opportunity')window.scrollTo({top:0,left:0,behavior:'instant'});else returnToOrderEntryTop();return true;
 }
 function finishSavedJournalRevision(r,rev,savedAt=rev.at){
  const fields=rev.fields||r.fields||{},tradeLabel=fields.label||r.fields?.label||'Unknown';

@@ -666,7 +666,7 @@ try{
       check($('dkCaptureReceiptIcon').textContent==='✓'&&$('dkSavedBannerIcon').textContent==='✓','saved, not an error');
       check(!input.value&&!$('dkTradeNoteFeed').textContent.includes(note)&&$('dkTradeNoteFeed').textContent.includes('No submitted notes yet')&&!$('dkTradeNoteStatus').textContent,'active notes reset');
       const next=JSON.parse(localStorage.getItem('dk-trade-lab-v1-draft')||'{}');check(!C.tradeNarrationNotes(next.fields||{}).length&&!next.fields?.tradeNoteDraft,'persisted draft reset');
-      await tick(850);check(scrollY<10,'return to Order Entry top');
+      await tick(850);check(scrollY<10&&!document.documentElement.classList.contains('dk-replay-active'),'return to Order Entry top: '+JSON.stringify({status,width:innerWidth,y:scrollY,scrollHeight:document.documentElement.scrollHeight,active:document.querySelector('[data-dk-tab][aria-current=true]')?.dataset.dkTab}));
       if(status==='cancelled'){await tick(2800);check(receipt.hidden&&banner.hidden,'yellow auto-dismiss');}
      }
      check(!calls.some(id=>ids.includes(id)),'no Desk call for missed/unfilled/cancelled');
