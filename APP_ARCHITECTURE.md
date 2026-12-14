@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.6 — AI review corrections (candidate)
+
+Use immutable `ai_review_correction` note events within the existing version-preserving journal record and cloud merge. AI field approvals, rejections and reversals are distinct from `journal_details_revision`, frozen plans, fills, live market state, risk and original narration. The effective reviewed projection is derived per field using revision heads; conflicting concurrent approvals are unresolved, and a changed broker entry cutoff invalidates the reviewed projection. Journal original/reviewed/compare modes use approved fields with an explicitly labeled original fallback; Replay defaults to My assessment (including saved user state edits), offers original submission, reviewed and compare, and never changes the candle/state timeline. Daily export v25 includes the original values, effective approved review, revision bases, evidence, and history for each record. No new database or sync schema.
+
 ## V31.5 — CSV filename labels (pending)
 
 `trade-lab.js` daily upload status rows render existing stored provenance and transient batch items using account or instrument/source-session hints. Generic staging uses resolved broker account or detected candle target. Selected/blocked states remain distinct from successful import; remove/clear restores saved provenance or original status. No new persistence, data mutation, parser or reconciliation changes.
