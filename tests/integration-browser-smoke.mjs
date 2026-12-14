@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.1")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.2")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate("document.querySelector('#dk-settings').firstElementChild.id==='dkCloudAccountCard'"),true,'account card first in Settings');
@@ -638,6 +638,42 @@ try{
   }
   await evaluate("document.querySelector('[data-dk-tab=market]').click()");
   assert.equal(await evaluate("!document.documentElement.classList.contains('dk-replay-active')&&getComputedStyle(document.documentElement).scrollSnapType==='none'"),true,'Snap does not leak to other tabs');
+  // Successful non-executed outcomes reuse the real capture confirmations, without Desk submissions.
+  for(const width of [1280,390]){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
+   assert.equal(await evaluate(String.raw`(async()=>{
+    const $=id=>document.getElementById(id),C=window.DKTradeLabCore,H=window.DKTradeLabHistoryStorage,f=$('dkForm'),cloud=window.DKTradeLabCloud;
+    const read=()=>H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1'));
+    const set=(name,v)=>{const e=f.elements.namedItem(name);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));};
+    const check=(v,m)=>{if(!v)throw Error('Opportunity confirmation: '+m);},tick=ms=>new Promise(r=>setTimeout(r,ms));
+    const old=cloud.syncRiskDeskRecord,calls=[],ids=[];cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Synthetic offline');};
+    try{
+     document.querySelector('[data-dk-tab=journal]').click();$('dkClear').click();
+     for(const [button,status,title] of [['dkMiss','missed','Missed trade'],['dkUnfilled','unfilled','Not filled'],['dkCancel','cancelled','Cancelled trade']]){
+      set('instrument',innerWidth<700?'0DTE':'Futures');set('direction','Long');
+      const input=$('dkTradeNoteDraft'),note='Synthetic '+status+' '+innerWidth;
+      input.value=note;input.dispatchEvent(new Event('input',{bubbles:true}));$('dkTradeNoteSubmit').click();
+      check($('dkTradeNoteFeed').textContent.includes(note)&&!input.value,'note saved before '+status);
+      const previous=read().records,known=new Set(previous.map(r=>r.id));
+      window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});await tick(50);check(scrollY>0,'scroll fixture');
+      $(button).click();
+      const all=read().records,newRecords=all.filter(r=>!known.has(r.id)),rec=newRecords[0];
+      check(newRecords.length===1&&rec.status===status&&!rec.riskDeskEntry,'exactly one non-execution record '+status+': '+$('dkJStatus').textContent);ids.push(rec.id);
+      check(C.tradeNarrationNotes(rec.fields).some(n=>n.text===note&&Number.isFinite(n.at)),'historical timestamped note retained');
+      check(previous.every(r=>all.some(x=>x.id===r.id&&x.status===r.status)),'previous records retained');
+      const receipt=$('dkCaptureReceipt'),banner=$('dkEditSavedBanner');
+      for(const e of [receipt,banner])check(!e.hidden&&e.dataset.tone==='opportunity'&&getComputedStyle(e).borderTopColor==='rgb(251, 191, 36)'&&e.textContent.includes(title),'yellow '+status+' '+e.id);
+      check($('dkCaptureReceiptIcon').textContent==='✓'&&$('dkSavedBannerIcon').textContent==='✓','saved, not an error');
+      check(!input.value&&!$('dkTradeNoteFeed').textContent.includes(note)&&$('dkTradeNoteFeed').textContent.includes('No submitted notes yet')&&!$('dkTradeNoteStatus').textContent,'active notes reset');
+      const next=JSON.parse(localStorage.getItem('dk-trade-lab-v1-draft')||'{}');check(!C.tradeNarrationNotes(next.fields||{}).length&&!next.fields?.tradeNoteDraft,'persisted draft reset');
+      await tick(850);check(scrollY<10,'return to Order Entry top');
+      if(status==='cancelled'){await tick(2800);check(receipt.hidden&&banner.hidden,'yellow auto-dismiss');}
+     }
+     check(!calls.some(id=>ids.includes(id)),'no Desk call for missed/unfilled/cancelled');
+     return true;
+    }finally{cloud.syncRiskDeskRecord=old;}
+   })()`),true,'opportunity capture, saved notes, yellow receipt and scroll at '+width);
+  }
   assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
 }finally{ws?.close();chrome.kill();server.kill();await wait(300);await rm(profile,{recursive:true,force:true});}

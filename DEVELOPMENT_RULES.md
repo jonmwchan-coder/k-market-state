@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.2 — Non-execution completion (pending)
+
+For successful Missed, Not filled and Cancelled submissions, use the same confirmation as executed trade capture but yellow and checkmarked, fade after three seconds, stay on Order Entry and smoothly return to the top. Clear only active trade notes and stale note-status text after successful durable save and draft reset. Never erase the saved opportunity or its timestamped notes; retain existing explicit Submit Note and dictation safety, failure warnings, account and Desk boundaries.
+
 ## V31.1 — Google account UI
 
 Use the multicolor Google mark with a clean light button for sign-in/linking. When linked show verified Google email and signed-in status, no login/link controls. Keep email/password available in a collapsed fallback; preserve all ownership/security rules. Never silently enable manual linking or new signups from the app. Report disabled manual linking and retry using the existing signed-in account.

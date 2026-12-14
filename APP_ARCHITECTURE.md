@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.2 — Opportunity confirmation (pending)
+
+`trade-lab.js` uses a separate `opportunity` success tone for Missed, Not filled and Cancelled. Reuses fixed receipt and top saved banner, 3-second confirmation timeout, durable checkpoint and draft reset; saved record retains the submitted note history. Storage-error `warning` stays persistent; live and revision success remain green. No new storage or data model. Versioned script and SW cache references updated only on the candidate.
+
 ## V31.1 — Account presentation
 
 Account card remains at top of Settings; local inline SVG icons and card-scoped CSS require no third-party image fetch. Existing DOM IDs and owner verification, PKCE, identity link API and sync logic retained. Native details disclosure contains fallback password sign-in. Manual-linking disabled error is translated to actionable guidance without changing session. Cloud sync remains in its own sub-section.
