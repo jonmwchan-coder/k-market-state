@@ -204,7 +204,92 @@ function makeReview(C){
   if(new Set(findings.map(f=>f.dimension)).size!==findings.length)throw Error('Duplicate review dimensions.');
   return {id,at:now,kind:'independent_review',text:'Imported independent review — '+findings.map(f=>f.dimension+': '+f.status+' — '+f.explanation).join('\n'),review:{schema:'dk-trade-lab-independent-review-v1',recordId:record.id,findings,tags:tagsForFindings(findings),source:String(x.source||'external reviewer; imported by user'),reviewedAt:x.reviewedAt||null,evidenceCutoff:x.evidenceCutoff||null,importedAt:now}};
  }
- return {thesis,retrospectiveStateChoices,retrospectiveStateValue,makeRetrospectiveState,retrospectiveStateRows,candleEvidence,exportCoverage,projectionStyle,reviewNote,reviewTags,tagsForFindings,decisionDefinitions,definitionsCatalog,effortSide,effortDescription,effortSummary};
+
+ // AI correction revisions are an append-only sidecar. They never become entry evidence.
+ const aiSchema='dk-ai-review-corrections-v1';
+ const aiChoices={...retrospectiveStateChoices,thesis:Object.keys(decisionDefinitions.theses),expectedMove:Object.keys(decisionDefinitions.expectedMove),observedEffortSide:Object.keys(decisionDefinitions.effort),effortAttempt:Object.keys(decisionDefinitions.effortAttempt),effortStatus:Object.keys(decisionDefinitions.effortStatus),effortScope:Object.keys(decisionDefinitions.effortScope),entryBasis:Object.keys(decisionDefinitions.entryBasis),approachQuality:Object.keys(decisionDefinitions.approachQuality)};
+ const aiLabels={htf:'65m HTF',regime:'5m Regime',leg:'1m Leg',lean:'Lean',pressure:'Pressure',noTrade:'Trading filter',thesis:'Thesis',expectedMove:'Expected move',observedEffortSide:'Observed effort side',effortAttempt:'Effort attempt',effortStatus:'Effort status',effortScope:'Failure scope',entryBasis:'Entry basis',approachQuality:'Approach'};
+ const aiClasses=['agreement','administrative_error','analytical_error','interpretation_difference','insufficient_evidence'];
+ const aiOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+ const aiEqual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ function aiOriginal(r){
+  const t=thesis(r),s=t?.market?.state||t?.retrospectiveMarketState?.state||{},f=t?.originalFields||{};
+  return Object.fromEntries(Object.keys(aiChoices).map(k=>[k,(aiOwn(retrospectiveStateChoices,k)?s[k]:f[k])??null]));
+ }
+ function aiHistory(r,field=null){
+  return (r?.notes||[]).filter(n=>n.kind==='ai_review_correction'&&n.ai?.schema===aiSchema&&aiOwn(aiChoices,n.ai.field)&&(!field||field===n.ai.field)).sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));
+ }
+ function aiHeads(r,field){
+  const revisions=aiHistory(r,field).filter(n=>['approve','undo'].includes(n.ai.action)),parents=new Set(revisions.flatMap(n=>n.ai.parents||[]));
+  return revisions.filter(n=>!parents.has(n.id)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+ }
+ function aiSummary(r){
+  const original=aiOriginal(r),reviewed={},active={},conflicts=[];
+  for(const field of Object.keys(aiChoices)){
+   const heads=aiHeads(r,field);if(heads.length>1){conflicts.push(field);continue;}
+   const n=heads[0];if(n?.ai.action==='approve'){
+    if(n.ai.cutoffAt!==r.brokerMatch?.trade?.entryAt||!aiEqual(n.ai.original,original[field])){conflicts.push(field);continue;}
+    reviewed[field]=n.ai.reviewed;active[field]=n.ai;
+   }
+  }
+  return {recordId:r.id,original,reviewed,active,conflicts,heads:Object.fromEntries(Object.keys(aiChoices).map(k=>[k,aiHeads(r,k).map(n=>n.id)])),history:aiHistory(r)};
+ }
+ function aiString(x,name,max=2000){if(typeof x!=='string'||!x.trim()||x.length>max)throw Error('Invalid '+name);return x.trim();}
+ function aiPacket(packet,records,day){
+  if(!packet||packet.schema!==aiSchema||packet.calendarDateET!==day||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Array.isArray(packet.corrections)||!packet.corrections.length||packet.corrections.length>300)throw Error('Select the matching journal date and a valid AI corrections JSON.');
+  const packageId=aiString(packet.packageId,'package ID',100),reviewedAt=Date.parse(packet.reviewedAt);
+  if(!Number.isFinite(reviewedAt))throw Error('Invalid review timestamp.');
+  const seen=new Set(),byId=new Map(records.map(r=>[r.id,r]));
+  return packet.corrections.map(x=>{
+   if(!x||typeof x.recordId!=='string'||!aiOwn(aiChoices,x.field))throw Error('Invalid trade ID or field; execution, risk and original notes cannot be corrected.');
+   const key=x.recordId+'|'+x.field;if(seen.has(key))throw Error('Duplicate trade/field in package.');seen.add(key);
+   const r=byId.get(x.recordId),entry=r?.brokerMatch?.trade?.entryAt;
+   if(!r||r.rawBroker||r.status!=='live'||r.calendarDate!==day||r.fields?.instrument!=='Futures'||!Number.isFinite(entry)||entry!==x.cutoffAt||reviewedAt<entry)throw Error('Trade '+x.recordId+' must be an active, broker-linked futures trade with the exact entry timestamp.');
+   const original=aiOriginal(r)[x.field];
+   if(!aiOwn(x,'original')||!aiEqual(original,x.original))throw Error('Original value changed or is not the exported original for '+x.field+'. Re-export and review.');
+   if(!aiOwn(x,'reviewed')||!(x.reviewed===null||aiChoices[x.field].includes(x.reviewed)))throw Error('Invalid reviewed value for '+x.field+'.');
+   if(!aiClasses.includes(x.classification)||!['high','medium','low'].includes(x.confidence))throw Error('Invalid discrepancy classification or confidence.');
+   if(x.classification==='agreement'&&!aiEqual(original,x.reviewed))throw Error('Agreement must preserve the value.');
+   if(x.classification==='insufficient_evidence'&&x.reviewed!==null)throw Error('Insufficient evidence must remain unknown.');
+   if(x.reviewed===null&&x.classification!=='insufficient_evidence')throw Error('Unknown values require insufficient evidence.');
+   if(!Array.isArray(x.evidence)||!x.evidence.length||x.evidence.length>20)throw Error('Evidence required for '+x.field+'.');
+   const timeline=C.tradeNarrationTimeline(r);
+   const evidence=x.evidence.map(e=>{
+    if(!e||!['live_note','closed_candle','draft','state','context'].includes(e.kind)||!Number.isFinite(e.at)||e.at>entry)throw Error('Evidence must be available by the entry cutoff.');
+    const item={kind:e.kind,at:e.at,reference:aiString(e.reference,'evidence reference',1000)};
+    if(e.kind==='live_note'){
+     const n=timeline.find(n=>n.id===e.noteId&&n.at===e.at&&!n.retrospective&&!n.copiedFromAnotherCapture);
+     if(!n)throw Error('Live-note evidence must match an original, non-retrospective trade narration.');item.noteId=n.id;item.reference=n.text;
+    }
+    return item;
+   });
+   if(['administrative_error','analytical_error'].includes(x.classification)&&!evidence.some(e=>e.kind==='live_note'))throw Error('Intent/error classification requires matching pre-entry live narration; otherwise use interpretation difference or insufficient evidence.');
+   if(!Array.isArray(x.baseHeads)||x.baseHeads.some(v=>typeof v!=='string')||new Set(x.baseHeads).size!==x.baseHeads.length)throw Error('Missing or invalid revision base.');
+   const proposal={schema:aiSchema,packageId,recordId:r.id,field:x.field,original,reviewed:x.reviewed,classification:x.classification,confidence:x.confidence,reason:aiString(x.reason,'reason'),evidence,cutoffAt:entry,reviewedAt,baseHeads:[...x.baseHeads].sort()};
+   const prior=aiHistory(r,x.field).filter(n=>n.ai.packageId===packageId&&n.ai.action!=='undo');
+   if(prior.length){
+    if(prior.some(n=>!aiEqual(n.ai.proposal,proposal)))throw Error('Conflicting contents under an already used package ID.');
+    return {proposal,duplicate:true,heads:aiHeads(r,x.field).map(n=>n.id)};
+   }
+   const heads=aiHeads(r,x.field).map(n=>n.id);
+   if(!aiEqual(heads,proposal.baseHeads))throw Error('Review history changed for '+x.field+'. Re-export before applying this package.');
+   return {proposal,duplicate:false,heads};
+  });
+ }
+ function aiDecision(r,proposal,action,now,id){
+  if(!['approve','reject'].includes(action)||proposal.recordId!==r.id||!Number.isFinite(now)||now<proposal.reviewedAt||typeof id!=='string')throw Error('Invalid review decision.');
+  const heads=aiHeads(r,proposal.field).map(n=>n.id);
+  if(!aiEqual(heads,proposal.baseHeads)||!aiEqual(aiOriginal(r)[proposal.field],proposal.original)||r.brokerMatch?.trade?.entryAt!==proposal.cutoffAt||aiHistory(r,proposal.field).some(n=>n.ai.packageId===proposal.packageId&&n.ai.action!=='undo'))throw Error('Review preview is stale; re-open the import.');
+  return {id,at:now,kind:'ai_review_correction',text:'AI review '+action+' · '+aiLabels[proposal.field],ai:{...proposal,proposal,action,parents:action==='approve'?heads:[]}};
+ }
+ function aiUndo(r,field,expectedHeads,now,id){
+  if(!aiOwn(aiChoices,field))throw Error('Invalid field.');
+  const heads=aiHeads(r,field).map(n=>n.id);
+  if(!heads.length||!aiEqual(heads,expectedHeads))throw Error('Review history changed; reopen the record.');
+  return {id,at:now,kind:'ai_review_correction',text:'AI review reverted · '+aiLabels[field],ai:{schema:aiSchema,recordId:r.id,field,action:'undo',parents:heads}};
+ }
+
+ return {aiSchema,aiChoices,aiLabels,aiOriginal,aiHistory,aiHeads,aiSummary,aiPacket,aiDecision,aiUndo,thesis,retrospectiveStateChoices,retrospectiveStateValue,makeRetrospectiveState,retrospectiveStateRows,candleEvidence,exportCoverage,projectionStyle,reviewNote,reviewTags,tagsForFindings,decisionDefinitions,definitionsCatalog,effortSide,effortDescription,effortSummary};
 }
 const C=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeReview(C);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabReview=api;
