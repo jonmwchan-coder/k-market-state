@@ -711,7 +711,7 @@ try{
     try{
      for(const kind of ['live','cancelled']){
       const ids=new Set(read().records.map(r=>r.id));set('instrument','Futures');set('direction','Long');
-      const note='Historical correction test '+kind+' '+width,input=$('dkTradeNoteDraft');input.value=note;input.dispatchEvent(new Event('input',{bubbles:true}));$('dkTradeNoteSubmit').click();
+      const note='Historical correction test '+kind+' '+innerWidth,input=$('dkTradeNoteDraft');input.value=note;input.dispatchEvent(new Event('input',{bubbles:true}));$('dkTradeNoteSubmit').click();
       $(kind==='live'?'dkSubmit':'dkCancel').click();
       const r=read().records.find(x=>!ids.has(x.id));check(r&&r.status===kind&&!r.retrospective,'normal submitted record '+kind);
       const liveBefore=JSON.stringify(window.dkMarketStateSnapshot()),before=read().records,thesis=JSON.stringify(R.thesis(r)),draftBefore=localStorage.getItem('dk-trade-lab-v1-draft');
@@ -731,6 +731,13 @@ try{
       check(JSON.stringify(window.dkMarketStateSnapshot())===liveBefore&&localStorage.getItem('dk-trade-lab-v1-draft')===draftBefore,'live state, timers and active draft unchanged');
       check(!calls.includes(r.id),'no Desk submission or correction');
       const currentButton=$('dkRecords').querySelector('[data-edit-market-state="'+r.id+'"]');currentButton.click();dialog=$('dkSavedStateDialog');check(choice().getAttribute('aria-pressed')==='true','latest correction preselected');$('dkCancelHistoricalState').click();await new Promise(r=>setTimeout(r,30));
+      document.querySelector('[data-dk-tab=replay]').click();
+      $('dkReplayDay').value=r.calendarDate;$('dkReplayDay').dispatchEvent(new Event('change',{bubbles:true}));
+      const pick=$('dkReplayPick');check([...pick.options].some(o=>o.value===r.id),'corrected record still in Replay');
+      pick.value=r.id;pick.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,80));
+      const strip=$('dkReplayMarketState');check(strip.dataset.corrected==='true'&&strip.querySelector('strong').textContent===opposite,'corrected replay strip, explicitly hindsight');
+      document.querySelector('[data-dk-tab=journal]').click();
+
      }
      return true;
     }finally{cloud.syncRiskDeskRecord=old;}
