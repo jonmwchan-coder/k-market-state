@@ -784,6 +784,40 @@ try{
     return true;
    })()`),true,'CSV upload filename labels '+width);
   }
+
+  // AI review import uses a synthetic linked trade only. No real data enters CI.
+  for(const width of [1280,390]){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
+   assert.equal(await evaluate(String.raw`(async()=>{
+    const $=id=>document.getElementById(id),R=window.DKTradeLabReview,H=window.DKTradeLabHistoryStorage,cloud=window.DKTradeLabCloud;
+    const history=H.create(localStorage,null,'dk-trade-lab-v1',cloud?.mergeLocal,()=>localStorage.getItem('dk-trade-lab-owner-v1')),read=()=>history.read(),check=(v,m)=>{if(!v)throw Error('AI review: '+m);};
+    const r=read().records.find(x=>x.id==='archive-broker-fixture'),entry=r.brokerMatch.trade.entryAt,field='leg',old=R.aiSummary(r),now=Date.now(),original=old.original[field],reviewed=original==='Up'?'Down':'Up';
+    const packet={schema:R.aiSchema,calendarDateET:r.calendarDate,packageId:'synthetic-ai-'+innerWidth,reviewedAt:new Date(now).toISOString(),corrections:[{recordId:r.id,field,original,reviewed,classification:'interpretation_difference',confidence:'high',reason:'Synthetic fixture, no personal data.',cutoffAt:entry,evidence:[{kind:'closed_candle',at:entry-1,reference:'Synthetic test'}],baseHeads:old.heads[field]}]};
+    document.querySelector('[data-dk-tab=dailyJournal]').click();document.querySelector('[data-journal-view=daily]').click();$('dkJournalDay').value=r.calendarDate;$('dkJournalDay').dispatchEvent(new Event('change',{bubbles:true}));
+    const input=$('dkAIReviewFile'),host=$('dkAIReviewPreview'),load=async p=>{const dt=new DataTransfer();dt.items.add(new File([JSON.stringify(p)],'synthetic-review.json',{type:'application/json'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));for(let i=0;i<50&&!host.children.length;i++)await new Promise(r=>setTimeout(r,20));};
+    const before=read().records.find(x=>x.id===r.id),snap=JSON.stringify(window.dkMarketStateSnapshot()),oldThesis=JSON.stringify(R.thesis(before)),calls=[],oldRisk=cloud.syncRiskDeskRecord;cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Offline fixture');};
+    try{
+     await load(packet);check(host.textContent.includes('Synthetic fixture')&&host.querySelector('select').value==='skip','review preview with no default approval');
+     check(JSON.stringify(read().records.find(x=>x.id===r.id))===JSON.stringify(before),'preview is read-only');
+     host.querySelector('select').value='approve';[...host.querySelectorAll('button')].find(b=>b.textContent==='Apply decisions').click();
+     const after=read().records.find(x=>x.id===r.id);check(R.aiSummary(after).reviewed.leg===reviewed&&after.notes.length===before.notes.length+1,'approved sidecar persisted');
+     check(JSON.stringify(R.thesis(after))===oldThesis&&JSON.stringify(after.brokerMatch)===JSON.stringify(before.brokerMatch),'original thesis and fills unchanged');
+     check(JSON.stringify(window.dkMarketStateSnapshot())===snap&&!calls.includes(r.id),'no live-state or Desk changes');
+     await load(packet);check(host.textContent.includes('Already processed')&&!host.querySelector('select'),'duplicate file cannot write again');
+     document.querySelector('[data-dk-tab=replay]').click();$('dkReplayDay').value=r.calendarDate;$('dkReplayDay').dispatchEvent(new Event('change',{bubbles:true}));$('dkReplayPick').value=r.id;$('dkReplayPick').dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,100));
+     const mode=$('dkAIReplayMode'),state=$('dkReplayMarketState'),leg=()=>state.querySelectorAll('strong')[2].textContent;
+     mode.value='original';mode.dispatchEvent(new Event('change',{bubbles:true}));check(!leg().includes('AI')&&state.dataset.ai==='false','original mode');
+     mode.value='reviewed';mode.dispatchEvent(new Event('change',{bubbles:true}));check(leg().includes(reviewed)&&leg().includes('AI')&&state.dataset.ai==='true','reviewed mode');
+     mode.value='compare';mode.dispatchEvent(new Event('change',{bubbles:true}));check(leg().includes('→')&&state.dataset.compare==='true','comparison mode');
+     const notes=$('dkTradeThesis').querySelector('button[aria-label="View original notes and evidence"]');if(!notes)throw Error('AI comparison detail unavailable');notes.click();
+     const box=document.querySelector('[data-ai-review-comparison="'+r.id+'"]');check(box?.textContent.includes('Original')&&box.textContent.includes('AI reviewed'),'two data columns and history');
+     [...box.querySelectorAll('button')].find(b=>b.textContent==='Revert reviewed 1m Leg').click();check(!Object.hasOwn(R.aiSummary(read().records.find(x=>x.id===r.id)).reviewed,'leg'),'revert preserves original and removes effective override');
+     check(R.aiHistory(read().records.find(x=>x.id===r.id)).length===old.history.length+2,'append-only approval and revert');
+     $('dkIdeaDialog').close();mode.value='mine';mode.dispatchEvent(new Event('change',{bubbles:true}));return true;
+    }finally{cloud.syncRiskDeskRecord=oldRisk;}
+   })()`),true,'AI review preview, separate data and replay comparison '+width);
+  }
+
   assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
 }finally{ws?.close();chrome.kill();server.kill();await wait(300);await rm(profile,{recursive:true,force:true});}
