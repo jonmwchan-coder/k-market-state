@@ -30,9 +30,11 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V30.9")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.0")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
+ assert.equal(await evaluate("document.querySelector('#dk-settings').firstElementChild.id==='dkCloudAccountCard'"),true,'account card first in Settings');
+ assert.equal(await evaluate("!!document.getElementById('dkCloudGoogle')&&!document.getElementById('dkCloudLogin').hidden&&document.getElementById('dkCloudSigned').hidden&&!document.getElementById('dkCloudRegister')"),true,'private Google login and email fallback');
  assert.equal(await evaluate(`['Bullish','Bearish','Neutral','Transition','Range'].every(v=>window.DKTradeLabReview.makeRetrospectiveState({htf:v},1,2).state.htf===v)`),true,'legacy and new retrospective HTF states retained');
 
  // Market State summary: actual controls and rendered colors, not a reconstructed mock.

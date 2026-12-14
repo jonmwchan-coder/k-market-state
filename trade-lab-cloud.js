@@ -156,14 +156,132 @@ function handoff(){candleRequested=true;queueSync(50);}
 let signaledRiskOwner=null;
 function riskSessionReady(){return !!client&&!!sessionUser&&localStorage.getItem(ownerKey)===sessionUser;}
 function signalRiskSession(){const next=riskSessionReady()?sessionUser:null;if(next===signaledRiskOwner)return;signaledRiskOwner=next;window.dispatchEvent(new Event('dk:cloud-session'));}
-async function acceptSession(session){const user=session?.user?.id;if(!user){sessionUser=null;signalRiskSession();receivedCandleChunks.clear();remoteIndices.clear();candleOwner=null;if(ui?.candles)ui.candles.textContent='Market candles: local copy retained; sign in to sync';setStatus('Local only • sign in to sync');ui.signed.hidden=true;ui.login.hidden=false;return;}const old=localStorage.getItem(ownerKey);if(old&&old!==user){sessionUser=null;signalRiskSession();remoteIndices.clear();setStatus('Different account: local history is protected. Sign in with the original account.');await client.auth.signOut();return;}if(!old&&(localRows(api.get()).length||api.hasLocalDraft?.()||(api.getCandles&&(await api.getCandles().catch(()=>[])).length))&&!confirm('Link existing local journal and candle data on this device to this account?')){await client.auth.signOut();return;}localStorage.setItem(ownerKey,user);sessionUser=user;signalRiskSession();ui.login.hidden=true;ui.signed.hidden=false;ui.who.textContent=session.user.email||'Signed in';handoff();}
-async function init(a){api=a;const section=document.createElement('section');section.className='dk-card';section.innerHTML='<h2>Cloud sync (beta)</h2><p id="dkCloudStatus" class="dk-status">Local only • sign in to sync</p><p id="dkCloudCandles" class="dk-muted">Market candles: saved on this device until signed in and synced.</p><div id="dkCloudLogin" class="dk-form"><label>Email<input id="dkCloudEmail" type="email" autocomplete="email"></label><label>Password<input id="dkCloudPassword" type="password" autocomplete="current-password"></label><div class="dk-actions dk-wide"><button id="dkCloudSignIn">Sign in</button><button id="dkCloudRegister">Create account</button><button id="dkCloudResend">Resend confirmation</button></div></div><div id="dkCloudSigned" hidden><p id="dkCloudWho"></p><div class="dk-actions"><button id="dkCloudSync">Sync now</button><button id="dkCloudOut">Sign out</button></div></div><p class="dk-muted">Same account on iPad and computer. Journal revisions, plans, capture-draft backups, levels and state history sync automatically. Incoming versions never replace your active editor. Imported NQ and SPX candles sync separately as immutable, owner-protected chunks. Existing local copies are retained. Signing out does not erase your local history; use only your own devices.</p>';a.mount.prepend(section);const $=id=>document.getElementById(id);ui={status:$('dkCloudStatus'),login:$('dkCloudLogin'),signed:$('dkCloudSigned'),who:$('dkCloudWho'),candles:$('dkCloudCandles')};
- async function connect(){if(!client){const lib=await sdk();client=lib.createClient(endpoint,publicKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});client.auth.onAuthStateChange((event,session)=>{setTimeout(()=>acceptSession(session).catch(e=>setStatus(e.message)),0);});}return client;}
- async function auth(create){try{await connect();const email=$('dkCloudEmail').value.trim(),password=$('dkCloudPassword').value;if(!email||password.length<8)throw Error('Enter email and a password of at least 8 characters.');const res=create?await client.auth.signUp({email,password,options:{emailRedirectTo:'https://k-market-state.vercel.app/'}}):await client.auth.signInWithPassword({email,password});$('dkCloudPassword').value='';if(res.error)throw res.error;if(res.data.session)await acceptSession(res.data.session);else setStatus('Check your email to confirm your account, then sign in.');}catch(e){setStatus(e.message||String(e));}}
- $('dkCloudResend').onclick=async()=>{try{await connect();const email=$('dkCloudEmail').value.trim();if(!email)throw Error('Enter your account email first.');const {error}=await client.auth.resend({type:'signup',email,options:{emailRedirectTo:'https://k-market-state.vercel.app/'}});if(error)throw error;setStatus('If confirmation is still required, a new email has been requested. Already confirmed? Sign in directly.');}catch(e){setStatus(e.message||String(e));}};
- $('dkCloudSignIn').onclick=()=>auth(false);$('dkCloudRegister').onclick=()=>auth(true);$('dkCloudSync').onclick=()=>{candleRequested=true;return sync();};$('dkCloudOut').onclick=async()=>{try{await sync();await client.auth.signOut();sessionUser=null;signalRiskSession();ui.login.hidden=false;ui.signed.hidden=true;setStatus('Signed out • local history retained');}catch(e){setStatus(e.message);}};
- window.addEventListener('online',handoff);window.addEventListener('focus',handoff);window.addEventListener('pageshow',handoff);navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(!client)connect().then(async()=>{const {data}=await client.auth.getSession();await acceptSession(data.session);}).catch(e=>setStatus(e.message));});document.addEventListener('visibilitychange',()=>{if(!document.hidden)handoff();else{api.flushLocal?.();if(sessionUser&&navigator.onLine)sync();}});window.addEventListener('pagehide',()=>{api.flushLocal?.();if(sessionUser&&navigator.onLine&&changeCounter!==savedCounter)sync();});setInterval(()=>{if(sessionUser&&!document.hidden&&!busy)sync();},15000);
- try{await connect();const {data,error}=await client.auth.getSession();if(error)throw error;await acceptSession(data.session);}catch(e){setStatus('Cloud unavailable • local records retained • '+e.message);}
+// Private Market State owner: fingerprint of the original confirmed Auth UUID, not an email.
+const ownerFingerprint='347e02324a5988895b9b4be167ac69cde29fe613b705067bd1c6eb27f452e3b4';
+const authRedirect='https://k-market-state.vercel.app/';
+let verifiedUser=null,authEpoch=0,connectPromise=null,authBusy=false;
+async function isOriginalOwner(id){
+ if(typeof id!=='string'||!id)return false;
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));
+ return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')===ownerFingerprint;
+}
+function canonicalEmail(value){
+ const email=String(value||'').trim().toLowerCase(),m=email.match(/^([a-z0-9.]+)@gmail\.com$/);
+ return m?m[1].replace(/\./g,'')+'@gmail.com':email;
+}
+function googleIdentity(user){
+ const ids=(user?.identities||[]).filter(i=>i.provider==='google');
+ if(!ids.length)return {state:'unlinked',email:''};
+ const email=ids[0].identity_data?.email||'';
+ return {state:ids.length===1&&ids[0].identity_data?.email_verified===true&&email&&canonicalEmail(email)===canonicalEmail(user.email)?'linked':'review',email};
+}
+function readAuthCallbackNotice(href){
+ const url=new URL(href),hash=new URLSearchParams(url.hash.slice(1));
+ const code=url.searchParams.get('error_code')||hash.get('error_code'),error=url.searchParams.get('error')||hash.get('error');
+ if(!error&&!code)return null;
+ const message=code==='signup_disabled'?'Google is not linked yet. Sign in with your original email and password, then link Google in Settings.':code==='identity_already_exists'?'This Google identity is already attached to another account. Do not create or delete an account; check your sign-in.':'Google authorization was not completed. Try again from this device.';
+ for(const key of ['error','error_code','error_description','error_uri']){url.searchParams.delete(key);hash.delete(key);}
+ if(url.hash.includes('error=')||url.hash.includes('error_code='))url.hash=hash.toString();
+ return {message,cleanUrl:url.pathname+url.search+url.hash};
+}
+function authMessage(message){if(ui)ui.authNotice.textContent=message;}
+function renderAuth(){
+ const identity=googleIdentity(verifiedUser);
+ ui.login.hidden=!!verifiedUser;ui.signed.hidden=!verifiedUser;
+ ui.link.hidden=!verifiedUser||identity.state!=='unlinked';
+ ui.who.textContent=verifiedUser?(identity.state==='linked'?'Signed in · Google linked: '+identity.email:'Signed in · '+(verifiedUser.email||'Existing account')):'';
+ ui.identity.textContent=!verifiedUser?'':identity.state==='linked'?'Google sign-in is ready on your other devices.':identity.state==='review'?'Google identity attached; verify the account before relying on Google sign-in. Email/password remains available.':'Link your Google account to keep this same trading history.';
+}
+function clearSession(){
+ sessionUser=null;verifiedUser=null;signalRiskSession();receivedCandleChunks.clear();remoteIndices.clear();candleOwner=null;renderAuth();
+ if(ui?.candles)ui.candles.textContent='Market candles: local copy retained; sign in to sync';
+}
+async function acceptSession(session,epoch=++authEpoch){
+ if(epoch!==authEpoch)return;
+ const user=session?.user?.id;
+ if(!user){clearSession();setStatus('Local only • sign in to sync');return;}
+ if(sessionUser&&sessionUser!==user)clearSession();
+ const old=localStorage.getItem(ownerKey);
+ const original=await isOriginalOwner(user);
+ if(epoch!==authEpoch)return;
+ if(!original||(old&&old!==user)){
+  clearSession();setStatus('Different account • local history protected');authMessage('Sign in with your original Market State account.');await client.auth.signOut({scope:'local'});return;
+ }
+ // Server verification precedes any first binding, cloud read or identity action.
+ const {data,error}=await client.auth.getUser();
+ if(epoch!==authEpoch)return;
+ if(error){setStatus('Account verification unavailable • local records retained');return;}
+ const confirmed=data?.user;
+ if(!confirmed||confirmed.id!==user||!confirmed.email_confirmed_at||confirmed.is_anonymous){
+  clearSession();setStatus('Account verification failed • local history protected');authMessage('Sign in with your confirmed original account.');await client.auth.signOut({scope:'local'});return;
+ }
+ if(!old){
+  const localData=localRows(api.get()).length||api.hasLocalDraft?.()||(api.getCandles&&(await api.getCandles().catch(()=>[])).length);
+  if(epoch!==authEpoch)return;
+  if(localData&&!confirm('Link existing local journal and candle data on this device to this account?')){await client.auth.signOut({scope:'local'});return;}
+ }
+ if(epoch!==authEpoch)return;
+ localStorage.setItem(ownerKey,user);sessionUser=user;verifiedUser=confirmed;renderAuth();signalRiskSession();handoff();
+}
+async function init(a){
+ api=a;
+ const section=document.createElement('section');section.className='dk-card';section.id='dkCloudAccountCard';
+ section.innerHTML='<h2>Account &amp; cloud sync</h2><p id="dkCloudAuthNotice" class="dk-status" role="status"></p><div id="dkCloudLogin" class="dk-form"><div class="dk-actions dk-wide"><button id="dkCloudGoogle" type="button">Continue with Google</button></div><p class="dk-muted dk-wide">First time linking? Sign in with your existing email and password below.</p><label>Email<input id="dkCloudEmail" type="email" autocomplete="email"></label><label>Password<input id="dkCloudPassword" type="password" autocomplete="current-password"></label><div class="dk-actions dk-wide"><button id="dkCloudSignIn" type="button">Sign in</button><button id="dkCloudResend" type="button">Resend confirmation</button></div></div><div id="dkCloudSigned" hidden><p id="dkCloudWho"></p><p id="dkCloudIdentity" class="dk-muted"></p><div class="dk-actions"><button id="dkCloudLinkGoogle" type="button" hidden>Link Google Account</button><button id="dkCloudSync" type="button">Sync now</button><button id="dkCloudOut" type="button">Sign out</button></div></div><p id="dkCloudStatus" class="dk-status">Local only • sign in to sync</p><p id="dkCloudCandles" class="dk-muted">Market candles: saved on this device until signed in and synced.</p><p class="dk-muted">Your original account, journal revisions, plans, capture-draft backups, levels, state history and candles stay together. Google Drive backups are a separate connection. Signing out does not erase local history; use only your own devices.</p>';
+ a.mount.prepend(section);const $=id=>document.getElementById(id);
+ ui={status:$('dkCloudStatus'),authNotice:$('dkCloudAuthNotice'),login:$('dkCloudLogin'),signed:$('dkCloudSigned'),who:$('dkCloudWho'),identity:$('dkCloudIdentity'),link:$('dkCloudLinkGoogle'),candles:$('dkCloudCandles')};
+ renderAuth();
+ const notice=readAuthCallbackNotice(location.href);
+ if(notice){history.replaceState(null,'',notice.cleanUrl);authMessage(notice.message);}
+ async function connect(){
+  if(client)return client;
+  if(!connectPromise)connectPromise=(async()=>{const lib=await sdk();client=lib.createClient(endpoint,publicKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce'}});
+   client.auth.onAuthStateChange((event,session)=>{const epoch=++authEpoch;if(!session||sessionUser&&sessionUser!==session.user?.id)clearSession();setTimeout(()=>acceptSession(session,epoch).catch(e=>setStatus(e.message)),0);});return client;
+  })().finally(()=>{connectPromise=null;});
+  return connectPromise;
+ }
+ async function restoreSession(){await connect();const epoch=++authEpoch;const {data,error}=await client.auth.getSession();if(error)throw error;await acceptSession(data.session,epoch);}
+ async function performAuth(action){
+  if(authBusy)return;authBusy=true;authMessage('');
+  for(const id of ['dkCloudGoogle','dkCloudLinkGoogle','dkCloudSignIn','dkCloudResend','dkCloudOut'])$(id).disabled=true;
+  try{await connect();await action();}catch(e){authMessage(e.message||String(e));}
+  finally{authBusy=false;for(const id of ['dkCloudGoogle','dkCloudLinkGoogle','dkCloudSignIn','dkCloudResend','dkCloudOut'])$(id).disabled=false;}
+ }
+ function googleOptions(hint){return {redirectTo:authRedirect,scopes:'openid email profile',queryParams:{prompt:'select_account',...(hint?{login_hint:hint}:{})}};}
+ $('dkCloudGoogle').onclick=()=>performAuth(async()=>{
+  const {data}=await client.auth.getSession();if(data?.session)throw Error('Already signed in. Use Link Google Account in Settings.');
+  if(api.flushLocal?.()===false)throw Error('Local checkpoint incomplete. Save or export your data before continuing.');
+  const {error}=await client.auth.signInWithOAuth({provider:'google',options:googleOptions()});if(error)throw error;
+ });
+ $('dkCloudLinkGoogle').onclick=()=>performAuth(async()=>{
+  const user=sessionUser;
+  if(!user||!verifiedUser||verifiedUser.id!==user||!await isOriginalOwner(user))throw Error('Sign in to your original account first.');
+  requireOwner(user);
+  const {data,error:verifyError}=await client.auth.getUser();if(verifyError)throw verifyError;requireOwner(user);
+  if(data?.user?.id!==user||!data.user.email_confirmed_at||data.user.is_anonymous)throw Error('Original account verification failed.');
+  if(googleIdentity(data.user).state!=='unlinked')throw Error('A Google identity is already attached.');
+  if(api.flushLocal?.()===false)throw Error('Local checkpoint incomplete. Save or export your data before continuing.');
+  requireOwner(user);
+  const {error}=await client.auth.linkIdentity({provider:'google',options:googleOptions(data.user.email)});if(error)throw error;
+ });
+ $('dkCloudSignIn').onclick=()=>performAuth(async()=>{
+  const email=$('dkCloudEmail').value.trim(),password=$('dkCloudPassword').value;
+  if(!email||password.length<8)throw Error('Enter email and a password of at least 8 characters.');
+  const res=await client.auth.signInWithPassword({email,password});$('dkCloudPassword').value='';if(res.error)throw res.error;
+  if(res.data.session)await acceptSession(res.data.session);
+ });
+ $('dkCloudResend').onclick=()=>performAuth(async()=>{
+  const email=$('dkCloudEmail').value.trim();if(!email)throw Error('Enter your account email first.');
+  const {error}=await client.auth.resend({type:'signup',email,options:{emailRedirectTo:authRedirect}});if(error)throw error;authMessage('If confirmation is still required, a new email has been requested. Already confirmed? Sign in directly.');
+ });
+ $('dkCloudSync').onclick=()=>{candleRequested=true;return sync();};
+ $('dkCloudOut').onclick=()=>performAuth(async()=>{await sync();const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;++authEpoch;clearSession();setStatus('Signed out • local history retained');});
+ function reconnect(){if(!sessionUser)restoreSession().catch(e=>setStatus('Cloud unavailable • local records retained'));else handoff();}
+ window.addEventListener('online',reconnect);window.addEventListener('focus',handoff);window.addEventListener('pageshow',handoff);
+ navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(!client)reconnect();});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)handoff();else{api.flushLocal?.();if(sessionUser&&navigator.onLine)sync();}});
+ window.addEventListener('pagehide',()=>{api.flushLocal?.();if(sessionUser&&navigator.onLine&&changeCounter!==savedCounter)sync();});
+ setInterval(()=>{if(sessionUser&&!document.hidden&&!busy)sync();},15000);
+ try{await restoreSession();}catch(e){setStatus('Cloud unavailable • local records retained • '+e.message);}
 }
 async function dictationToken(){if(!client||!sessionUser)throw Error('Sign in to Cloud sync to use AI dictation.');const {data,error}=await client.auth.getSession();if(error||!data.session?.access_token||data.session.user?.id!==sessionUser)throw Error('Your cloud session has expired. Sign in again.');return data.session.access_token;}
 async function syncForBackup(){

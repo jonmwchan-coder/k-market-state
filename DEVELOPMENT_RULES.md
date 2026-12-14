@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.0 — Google sign-in safety (pending)
+
+Keep original account UUID, local owner key and data unchanged. Do not use email equivalence as an authorization rule; personal Gmail dot equivalence is only linked-status display. Never expose OAuth client secret, reuse Google login provider tokens for Drive, create a replacement user, or unlink email automatically. Only authenticated manual linking and verified owner sessions may sync. Preserve existing password fallback; require actual Google consent and incognito/device verification before declaring migration complete. Maintain top Settings account card and hide Continue with Google when signed in; show Link Google Account only when no Google identity is attached.
+
 ## V30.9 — configurable decision window (supersedes fixed duration only)
 
 Default remains 10 seconds. First eligible tap starts a single non-resetting window at the chosen 5–60-second duration; subsequent taps and Settings changes never alter active edit/lock deadlines. The five-minute lock, persistent deadlines, Reset and independent Pressure/CHOP behavior remain mandatory. Settings is per device, changes take effect next cycle, and invalid settings safely fall back to 10. Preserve existing trades and all unrelated preferences.
