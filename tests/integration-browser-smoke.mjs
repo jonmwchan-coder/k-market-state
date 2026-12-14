@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.5")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.6")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate("document.querySelector('#dk-settings').firstElementChild.id==='dkCloudAccountCard'"),true,'account card first in Settings');
