@@ -680,7 +680,7 @@ try{
    assert.equal(await evaluate(String.raw`(async()=>{
     const $=id=>document.getElementById(id),C=window.DKTradeLabCore,H=window.DKTradeLabHistoryStorage,f=$('dkForm');
     const check=(v,m)=>{if(!v)throw Error('Notes-only clear: '+m);},set=(n,v)=>{const e=f.elements.namedItem(n);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));};
-    const read=()=>H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1')),draft=()=>JSON.parse(localStorage.getItem('dk-trade-lab-v1-draft')||'{}'),input=$('dkTradeNoteDraft'),clear=$('dkTradeNoteClear');
+    const history=H.create(localStorage,null,'dk-trade-lab-v1',window.DKTradeLabCloud?.mergeLocal,()=>localStorage.getItem('dk-trade-lab-owner-v1')),read=()=>history.read(),draft=()=>JSON.parse(localStorage.getItem('dk-trade-lab-v1-draft')||'{}'),input=$('dkTradeNoteDraft'),clear=$('dkTradeNoteClear');
     document.querySelector('[data-dk-tab=journal]').click();$('dkClear').click();
     set('instrument','Futures');set('direction','Long');set('plannedEntry','27010.25');
     const submitted='Synthetic submitted clear '+innerWidth,unfinished='Synthetic unfinished clear '+innerWidth;
