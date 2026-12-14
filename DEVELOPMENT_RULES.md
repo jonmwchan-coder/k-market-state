@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## V31.5 — CSV filename labels (pending)
+## V31.5 — CSV filename labels (released)
 
 Show chosen filenames where upload/coverage status previously appeared for every daily broker and market-data upload row. Show selection immediately, preserve distinct pending/error/coverage states, isolate each account and instrument/source, wrap long names on mobile, and restore saved status when selection is cleared. Use existing saved filenames; do not change original CSVs or reconciliation/import rules.
 

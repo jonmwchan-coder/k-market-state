@@ -1,5 +1,11 @@
 # Market State — production release history
 
+## V31.5 — CSV filename labels — December 14, 2026
+
+Show selected file names immediately in the relevant broker or market-data upload row, distinguish pending/blocked/imported and coverage, restore original status when selection is removed, and show existing saved filenames. Wrap long filenames. Preserve all underlying data and import logic.
+
+**DEPLOYED AND VERIFIED — December 14, 2026.** Production [Market State V31.5](https://k-market-state.vercel.app) READY `dpl_6PBGGS5mpXCB3Yz8TynMWpQANPr2`, main `fc0211484b7a3b6405c9a132465ed5248653f18f`, [PR #54](https://github.com/jonmwchan-coder/k-market-state/pull/54). Exact tested candidate `9a15d52073f18263df1ad41f4542bd198d75b837` passed [CI 49385740622](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49385740622): 49/49 regression (49/49 baseline, zero new failures), 10/10 daily review, 17/17 linked return, 4/4 planned stop, 9/9 Google auth, 5/5 paired Swing Desk, actual Chromium desktop/mobile filename label checks, and nine focused simulations. All nine changed files match the tested candidate. Production build 6.680s. Actual domain points to intended deployment; live HTML, SW and trade-lab JS returned HTTP 200 and exactly match Git. Initial deployment error/fatal scan found no logs; no external drains. No preview requested. No parser, reconciliation, records, risk, account, auth, schema, storage or sync changes. Physical-device and authenticated production workflows not tested. Rollback V31.4 `ae64f065a3b165f6d3385a510657c7dc7cee8d3b` / `dpl_2jZ8ohD7z4BC2tSudDi8hNTp8jhh`, code only. No outstanding V31.5 implementation. Checkpoint branch avoids redundant production deployment.
+
 ## V31.4 — Historical trade market-state corrections — December 14, 2026
 
 Edit Market State on submitted journal records (executed, missed, unfilled and cancelled) in Order Entry, Journal and Replay. Start from stored state or latest revision; append timestamped corrections only, with original observations and plan, notes, execution and risk preserved. Replay distinguishes retrospective corrections from original evidence. Live state and timers unaffected.

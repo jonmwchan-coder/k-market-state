@@ -1,6 +1,6 @@
 # Market State — architecture and data-safety map
 
-## V31.5 — CSV filename labels (pending)
+## V31.5 — CSV filename labels (released)
 
 `trade-lab.js` daily upload status rows render existing stored provenance and transient batch items using account or instrument/source-session hints. Generic staging uses resolved broker account or detected candle target. Selected/blocked states remain distinct from successful import; remove/clear restores saved provenance or original status. No new persistence, data mutation, parser or reconciliation changes.
 
