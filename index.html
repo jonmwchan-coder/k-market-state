@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="mountain-v30-5-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v30-5.svg" />
   <link rel="stylesheet" href="./daily-review.css?v=30-6" />
-  <title>Market State — V30.9</title>
+  <title>Market State — V31.0</title>
   <style>
     :root {
       color-scheme: dark;
@@ -1310,7 +1310,8 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
         }
         refreshDecisionWindowUI();
       });
-      panel.prepend(card);
+      const accountCard = panel.querySelector('#dkCloudAccountCard');
+      if (accountCard) accountCard.after(card); else panel.prepend(card);
       refreshDecisionWindowUI();
     }
     window.addEventListener('marketstate:layout-ready', mountDecisionWindowSettings);
@@ -1794,13 +1795,13 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-30-9-decision-window').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-0-google-login').catch(() => {});
       });
     }
   </script>
   <script defer src="./trade-lab-core.js?v=29-2-9-entry-polish"></script>
   <script defer src="./trade-lab-broker.js?v=28-0-reconciliation-2"></script>
-  <script defer src="./trade-lab-cloud.js?v=29-2-5-2b-ux"></script>
+  <script defer src="./trade-lab-cloud.js?v=31-0-google-login"></script>
   <script defer src="./trade-lab-review.js?v=30-0-precision-rail"></script>
   <script defer src="./trade-lab-history-storage.js?v=27-6-timestamped-trade-notes"></script>
   <script defer src="./trade-lab-plan.js?v=29-2-9-entry-polish"></script>

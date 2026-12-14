@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.0 — Google identity linking
+
+`trade-lab-cloud.js` uses Supabase PKCE on its existing project; the Google OAuth client may be shared but callback URLs, sessions, tokens, owner UUIDs, data and Google Drive authorization remain separate. Before any initial local-owner binding or sync, verify the original UUID fingerprint and fetch the confirmed user from Auth; the existing local owner guard and RLS remain authoritative. Manual linking runs only inside the verified original session; no account migration or database mutation. Provider identity comes from verified Auth user, not user metadata. Account card stays above decision-window settings. Email/password remains fallback; new signups disabled in Supabase configuration.
+
 ## V30.9 — Market State decision-window preference
 
 The timer remains in index.html; dedicated localStorage preference key `dk-market-state-decision-window-seconds-v1` holds allowed seconds (5–60, step 5; default 10). The Settings card mounts once on the existing marketstate:layout-ready event. Each new cycle reads the preference once to create the existing editUntil and lockUntil deadlines; no writes to active deadlines from Settings. No schema, record, cloud, auth, Desk or trading logic change.
