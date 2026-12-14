@@ -699,6 +699,43 @@ try{
     $('dkClear').click();return true;
    })()`),true,'notes-only clear and confirmation '+width);
   }
+  // Isolated historical state corrections use real saved records, not the live state.
+  for(const width of [1280,390,320]){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
+   assert.equal(await evaluate(String.raw`(async()=>{
+    const $=id=>document.getElementById(id),C=window.DKTradeLabCore,H=window.DKTradeLabHistoryStorage,R=window.DKTradeLabReview,f=$('dkForm'),cloud=window.DKTradeLabCloud;
+    const history=H.create(localStorage,null,'dk-trade-lab-v1',cloud?.mergeLocal,()=>localStorage.getItem('dk-trade-lab-owner-v1')),read=()=>history.read();
+    const check=(v,m)=>{if(!v)throw Error('Historical state correction: '+m);},set=(n,v)=>{const e=f.elements.namedItem(n);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));};
+    document.querySelector('[data-dk-tab=journal]').click();$('dkClear').click();
+    const old=cloud.syncRiskDeskRecord,calls=[];cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Synthetic offline');};
+    try{
+     for(const kind of ['live','cancelled']){
+      const ids=new Set(read().records.map(r=>r.id));set('instrument','Futures');set('direction','Long');
+      const note='Historical correction test '+kind+' '+width,input=$('dkTradeNoteDraft');input.value=note;input.dispatchEvent(new Event('input',{bubbles:true}));$('dkTradeNoteSubmit').click();
+      $(kind==='live'?'dkSubmit':'dkCancel').click();
+      const r=read().records.find(x=>!ids.has(x.id));check(r&&r.status===kind&&!r.retrospective,'normal submitted record '+kind);
+      const liveBefore=JSON.stringify(window.dkMarketStateSnapshot()),before=read().records,thesis=JSON.stringify(R.thesis(r)),draftBefore=localStorage.getItem('dk-trade-lab-v1-draft');
+      const button=$('dkRecords').querySelector('[data-edit-market-state="'+r.id+'"]');check(button,'record action');button.click();
+      let dialog=$('dkSavedStateDialog');check(dialog?.open&&$('dkSaveHistoricalState').disabled,'seed from stored state; unchanged disabled');
+      const opposite=r.marketAtRecord?.state?.htf==='Bullish'?'Bearish':'Bullish',choice=()=>dialog.querySelector('[data-state-field=htf][data-state-value='+opposite+']');
+      choice().click();$('dkCancelHistoricalState').click();await new Promise(r=>setTimeout(r,30));check(JSON.stringify(read().records)===JSON.stringify(before),'cancel creates no revision');
+      button.click();dialog=$('dkSavedStateDialog');choice().click();
+      const bounds=dialog.getBoundingClientRect();check(bounds.left>=0&&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight+1,'dialog fits viewport');
+      $('dkSaveHistoricalState').click();await new Promise(r=>setTimeout(r,40));
+      const records=read().records,after=records.find(x=>x.id===r.id),rev=after.notes.at(-1),recalled=R.retrospectiveStateValue(rev.fields),original={...after,notes:after.notes.slice(0,-1)};
+      check(records.length===before.length&&JSON.stringify(original)===JSON.stringify(r),'original record, fills, snapshots, notes and status byte-for-byte unchanged');
+      check(rev.kind==='journal_details_revision'&&recalled.state.htf===opposite&&recalled.captureMethod==='saved_trade_correction'&&Number.isFinite(recalled.recordedAt),'new timestamped state revision');
+      const fields={...rev.fields};delete fields.retrospectiveMarketState;check(JSON.stringify(fields)===JSON.stringify(r.fields),'all other fields unchanged');
+      check(C.tradeNarrationNotes(rev.fields).some(n=>n.text===note),'submitted notes retained');
+      check(JSON.stringify(R.thesis(after))===thesis,'original decision thesis preserved');
+      check(JSON.stringify(window.dkMarketStateSnapshot())===liveBefore&&localStorage.getItem('dk-trade-lab-v1-draft')===draftBefore,'live state, timers and active draft unchanged');
+      check(!calls.includes(r.id),'no Desk submission or correction');
+      const currentButton=$('dkRecords').querySelector('[data-edit-market-state="'+r.id+'"]');currentButton.click();dialog=$('dkSavedStateDialog');check(choice().getAttribute('aria-pressed')==='true','latest correction preselected');$('dkCancelHistoricalState').click();await new Promise(r=>setTimeout(r,30));
+     }
+     return true;
+    }finally{cloud.syncRiskDeskRecord=old;}
+   })()`),true,'historical market-state correction '+width);
+  }
   assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
 }finally{ws?.close();chrome.kill();server.kill();await wait(300);await rm(profile,{recursive:true,force:true});}
