@@ -1,6 +1,6 @@
 # Market State — architecture and data-safety map
 
-## Pending V30.9 — Market State decision-window preference
+## V30.9 — Market State decision-window preference
 
 The timer remains in index.html; dedicated localStorage preference key `dk-market-state-decision-window-seconds-v1` holds allowed seconds (5–60, step 5; default 10). The Settings card mounts once on the existing marketstate:layout-ready event. Each new cycle reads the preference once to create the existing editUntil and lockUntil deadlines; no writes to active deadlines from Settings. No schema, record, cloud, auth, Desk or trading logic change.
 

@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## Pending V30.9 — configurable decision window (supersedes fixed duration only)
+## V30.9 — configurable decision window (supersedes fixed duration only)
 
 Default remains 10 seconds. First eligible tap starts a single non-resetting window at the chosen 5–60-second duration; subsequent taps and Settings changes never alter active edit/lock deadlines. The five-minute lock, persistent deadlines, Reset and independent Pressure/CHOP behavior remain mandatory. Settings is per device, changes take effect next cycle, and invalid settings safely fall back to 10. Preserve existing trades and all unrelated preferences.
 
