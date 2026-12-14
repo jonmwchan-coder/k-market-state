@@ -1,8 +1,8 @@
 # Market State — architecture and data-safety map
 
-## V31.2 — Opportunity confirmation (pending)
+## V31.2 — Opportunity confirmation
 
-`trade-lab.js` uses a separate `opportunity` success tone for Missed, Not filled and Cancelled. Reuses fixed receipt and top saved banner, 3-second confirmation timeout, durable checkpoint and draft reset, then immediate scroll to top (non-executed only); saved record retains the submitted note history. Storage-error `warning` stays persistent; live and revision success remain green. No new storage or data model. Versioned script and SW cache references updated only on the candidate.
+`trade-lab.js` uses a separate `opportunity` success tone for Missed, Not filled and Cancelled. Reuses fixed receipt and top saved banner, 3-second confirmation timeout, durable checkpoint and draft reset, then immediate scroll to top (non-executed only); saved record retains the submitted note history. Storage-error `warning` stays persistent; live and revision success remain green. No new storage or data model. Versioned script and SW cache references updated on production V31.2.
 
 ## V31.1 — Account presentation
 

@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## V31.2 — Non-execution completion (pending)
+## V31.2 — Non-execution completion
 
 For successful Missed, Not filled and Cancelled submissions, use the same confirmation as executed trade capture but yellow and checkmarked, fade after three seconds, stay on Order Entry and immediately return to the top (reliable even after a large form reset). Clear only active trade notes and stale note-status text after successful durable save and draft reset. Never erase the saved opportunity or its timestamped notes; retain existing explicit Submit Note and dictation safety, failure warnings, account and Desk boundaries.
 
