@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.4")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.5")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate("document.querySelector('#dk-settings').firstElementChild.id==='dkCloudAccountCard'"),true,'account card first in Settings');
@@ -746,6 +746,43 @@ try{
      return true;
     }finally{cloud.syncRiskDeskRecord=old;}
    })()`),true,'historical market-state correction '+width);
+  }
+  // Selected filenames are row-local immediately and must not imply successful imports.
+  for(const width of [1280,390,320]){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
+   assert.equal(await evaluate(String.raw`(async()=>{
+    const $=id=>document.getElementById(id),check=(v,m)=>{if(!v)throw Error('CSV filename rows: '+m);},wait=ms=>new Promise(r=>setTimeout(r,ms));
+    document.querySelector('[data-dk-tab="dailyJournal"]').click();
+    $('dkJournalDay').value='2026-12-10';$('dkJournalDay').dispatchEvent(new Event('change',{bubbles:true}));$('dkDailyImports').open=true;
+    const rows=()=>[...$('dkDailyImports').querySelectorAll('[data-daily-upload]')],row=(kind,key,session=null)=>rows().find(n=>{const h=JSON.parse(n.dataset.dailyUpload).hint;return h.kind===kind&&(h.account===key||h.symbol===key&&(h.session||null)===session);});
+    for(let i=0;i<100&&!row('candles','NQ');i++)await wait(20);
+    const main=()=>row('Topstep','Main'),combine=()=>row('Topstep','Combine'),nq=()=>row('candles','NQ'),spx=()=>row('candles','SPX','cash');
+    check(main()&&combine()&&nq()&&spx(),'all target rows present');
+    $('dkDailyClearBatch').click();
+    const original=main().textContent,other=combine().textContent;
+    const stage=async(node,name,csv)=>{
+     const button=node.parentElement.querySelector('button'),input=$('dkDailyFiles'),click=input.click;
+     input.click=()=>{};try{button.click();}finally{input.click=click;}
+     const dt=new DataTransfer();dt.items.add(new File([csv],name,{type:'text/csv'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+     check(node.textContent.includes(name),'filename visible synchronously: '+name);
+     for(let i=0;i<100&&input.disabled;i++)await wait(20);
+     check(!input.disabled,'file inspection finished');
+    };
+    const long='Topstep-synthetic-'+('x'.repeat(100))+'.csv';
+    const csv='Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,PnL,Size,Type,TradeDay,Commissions\nfilename-test,NQZ26,12/10/2026 09:30:00 -05:00,12/10/2026 09:31:00 -05:00,20000,20001,1,20,1,Long,12/10/2026,1';
+    await stage(main(),long,csv);
+    check(main().textContent.includes(long)&&main().textContent.includes('Selected · not imported')&&!main().classList.contains('dk-good'),'valid broker filename staged, not uploaded');
+    check(combine().textContent===other,'other account unchanged');
+    const bounds=main().getBoundingClientRect();check(bounds.left>=-1&&bounds.right<=innerWidth+1,'long filename wraps within viewport');
+    await stage(nq(),'invalid-market-data.csv','invalid,csv\n1,2');
+    check(nq().textContent.includes('invalid-market-data.csv')&&nq().textContent.includes('blocked'),'invalid candle file remains clearly blocked on its row');
+    check(!spx().textContent.includes('invalid-market-data.csv'),'other ticker not affected');
+    const remove=[...$('dkDailyBatch').querySelectorAll('button')].find(b=>b.textContent==='Remove');remove.click();
+    check(main().textContent===original,'remove restores original broker label');
+    $('dkDailyClearBatch').click();
+    check(!nq().textContent.includes('invalid-market-data.csv')&&$('dkDailyBatch').children.length===0,'clear restores candle status');
+    return true;
+   })()`),true,'CSV upload filename labels '+width);
   }
   assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');

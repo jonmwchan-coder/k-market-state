@@ -151,7 +151,7 @@ panels.dailyJournal.append(dailyImportBox);
 const journalExportBox=el('section',undefined,'dk-card');journalExportBox.id='dkJournalExportBox';journalExportBox.innerHTML='<h2>Daily review export</h2><p id="dkJournalExportDate" class="dk-muted"></p><button type="button" id="dkJournalExport" class="dk-primary">Share / export this day to GPT</button><p id="dkJournalExportStatus" class="dk-status" role="status"></p>';
 panels.dailyJournal.append(journalExportBox);
 layout.textContent+='#dkDailyImports>summary{cursor:pointer;font-weight:750;overflow-wrap:anywhere}#dkDailyImports[open]>summary{margin-bottom:10px}#dkJournalExportBox button{width:100%}#dkDailyExportDialog .dk-export-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 8px;padding:8px 0;border-bottom:1px solid #382d47}#dkDailyExportDialog .dk-export-row small{grid-column:1/-1;overflow-wrap:anywhere}#dkDailyExportDialog .dk-export-row strong{overflow-wrap:anywhere}#dkDailyExportDialog .dk-actions{flex-wrap:wrap}#dkDailyExportDialog p{overflow-wrap:anywhere}';
-layout.textContent+='#dkDailyImports h2{margin:12px 0 7px}#dkDailyImports>h2:first-child{margin-top:0}#dkDailyImports .dk-record{display:grid;gap:4px}#dkDailyImports .dk-data-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#dkDailyImports .dk-data-title{flex:1;min-width:120px}#dkDailyImports .dk-data-status{font-size:12px;font-weight:700}#dkDailyImports .dk-batch-drop{display:flex;flex-direction:column;align-items:center;gap:8px;border:1px dashed #786394;border-radius:12px;background:#21192e;padding:18px 10px;text-align:center;margin-top:14px}#dkDailyImports .dk-batch-drop[data-drag=true]{border-color:#c4b5fd;background:#352348}#dkDailyImports .dk-batch-options{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}#dkDailyImports .dk-batch-options input[type=text],#dkDailyImports .dk-batch-options select{width:100%;min-width:0}#dkDailyImports .dk-batch-options label{white-space:normal}#dkDailyImports #dkDailyBrokerDetails>section{margin:10px 0 0;padding:8px}';
+layout.textContent+='#dkDailyImports h2{margin:12px 0 7px}#dkDailyImports>h2:first-child{margin-top:0}#dkDailyImports .dk-record{display:grid;gap:4px}#dkDailyImports .dk-data-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#dkDailyImports .dk-data-title{flex:1;min-width:120px}#dkDailyImports .dk-data-status{font-size:12px;font-weight:700;min-width:0;max-width:100%;overflow-wrap:anywhere;flex:0 1 auto}#dkDailyImports .dk-batch-drop{display:flex;flex-direction:column;align-items:center;gap:8px;border:1px dashed #786394;border-radius:12px;background:#21192e;padding:18px 10px;text-align:center;margin-top:14px}#dkDailyImports .dk-batch-drop[data-drag=true]{border-color:#c4b5fd;background:#352348}#dkDailyImports .dk-batch-options{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}#dkDailyImports .dk-batch-options input[type=text],#dkDailyImports .dk-batch-options select{width:100%;min-width:0}#dkDailyImports .dk-batch-options label{white-space:normal}#dkDailyImports #dkDailyBrokerDetails>section{margin:10px 0 0;padding:8px}';
 let dailyCandleLoaded=false,dailyCandleError='';
 const journalSubnav=el('nav',undefined,'dk-journal-subnav');journalSubnav.setAttribute('aria-label','Journal sections');panels.dailyJournal.prepend(journalSubnav);
 const studio=window.DKDailyReview.mount({panel:panels.dailyJournal,editor:dailyEditor,subnav:journalSubnav,dateRow:journalDateRow,trades:journalTrades,el});
@@ -2129,6 +2129,44 @@ function dailyRequirementGroups(day){
 function dailyUploadButton(label,hint){
  const b=el('button',label);b.type='button';b.onclick=()=>chooseDailyFiles(hint);return b;
 }
+// Row labels are presentation only: transient queue plus existing import provenance.
+function dailyUploadStatus(hint,day,label,good,names=[]){
+ const node=el('span',label,'dk-data-status '+(good?'dk-good':'dk-muted'));
+ node.dataset.dailyUpload=JSON.stringify({hint,day,label,good,names:[...new Set(names.filter(n=>typeof n==='string'&&n))]});
+ return node;
+}
+function dailyUploadTarget(item){
+ const h=item.hint||{};
+ if(h.account){
+  if(item.kind===h.kind&&!item.inspecting&&!item.error)return item.account?{kind:item.kind,account:item.account}:null;
+  return {kind:h.kind,account:h.account};
+ }
+ if(h.symbol)return {kind:'candles',symbol:h.symbol,session:h.session||null};
+ if((item.kind==='Topstep'||item.kind==='IBKR')&&item.account)return {kind:item.kind,account:item.account};
+ return item.candleTarget||null;
+}
+function updateDailyUploadLabels(){
+ for(const node of document.querySelectorAll('#dkDailyImports [data-daily-upload]')){
+  const {hint,day,label,good,names}=JSON.parse(node.dataset.dailyUpload);
+  const staged=dailyBatch.filter(item=>{
+   const t=dailyUploadTarget(item);
+   if(!t||t.kind!==hint.kind)return false;
+   if(['saved','duplicate','conflict'].includes(item.state)&&!item.days.includes(day))return false;
+   return hint.account?t.account===hint.account:t.symbol===hint.symbol&&(t.session||null)===(hint.session||null);
+  });
+  const entries=staged.map(item=>{
+   const status=item.inspecting?'Reading':item.state==='saved'?(item.conflictRows?'Imported with conflicts':'Imported'):item.state==='duplicate'?'Already imported':item.state==='conflict'?'Conflict':dailyItemIssue(item,day)?'Selected · blocked':'Selected · not imported';
+   return {name:item.file.name,status,good:item.state==='saved'&&!item.conflictRows||item.state==='duplicate'};
+  });
+  const text=[...entries.map(x=>x.name+' · '+x.status),...names.filter(n=>!entries.some(x=>x.name===n)).map(n=>n+' · '+label)].join(' / ');
+  node.textContent=(text||label)+(hint.symbol&&entries.length?' · Coverage: '+label:'');node.title=node.textContent;
+  node.classList.toggle('dk-good',entries.length?entries.every(x=>x.good)&&(!hint.symbol||good):good);
+  node.classList.toggle('dk-muted',!node.classList.contains('dk-good'));
+ }
+}
+function dailyCandleNames(dayData,day,symbol,session){
+ return dayData.filter(x=>x.d.symbol===symbol&&(!session||C.spxSourceSession(x.d)===session)).flatMap(({d})=>(d.files||[]).filter(f=>Number.isFinite(f.first)&&Number.isFinite(f.last)&&C.etDate(f.first*1000)<=day&&C.etDate(f.last*1000)>=day).map(f=>f.name));
+}
 function refreshDailyImports(day=brokerDay()){
  if(panels.dailyJournal.hidden||journalView!=='daily')return;
  tell('dkDailyImportDate',day+' ET · file timestamps determine saved dates.');
@@ -2137,17 +2175,17 @@ function refreshDailyImports(day=brokerDay()){
  for(const a of accounts()){
   const saved=imports.filter(x=>x.accountLabel===a.key),trades=items.filter(x=>x.broker&&C.accountKey(x.account)===a.key);
   const box=el('div',undefined,'dk-record'),head=el('div',undefined,'dk-data-row');
-  head.append(el('strong',a.label,'dk-data-title'),el('span',saved.length?'Uploaded':trades.length?'Execution linked':'Not uploaded','dk-data-status '+(saved.length||trades.length?'dk-good':'dk-muted')),dailyUploadButton('Upload CSV',{account:a.key,kind:a.broker}));
+  head.append(el('strong',a.label,'dk-data-title'),dailyUploadStatus({account:a.key,kind:a.broker},day,saved.length?'Uploaded':trades.length?'Execution linked':'Not uploaded',!!(saved.length||trades.length),saved.filter(x=>!x.riskDeskExport).map(x=>x.filename)),dailyUploadButton('Upload CSV',{account:a.key,kind:a.broker}));
   box.append(head,el('small',saved.length?saved.length+' CSV(s) · '+trades.length+' trade/fill windows':trades.length?'Execution linked; original CSV not listed':'No export recorded; zero trades not established.','dk-muted'));accountsHost.append(box);
  }
- const host=$('dkDailyCoverage'),savedHost=$('dkDailySavedData');host.replaceChildren();savedHost.replaceChildren();
+ const host=$('dkDailyCoverage'),savedHost=$('dkDailySavedData');host.replaceChildren();savedHost.replaceChildren();updateDailyUploadLabels();
  if(dailyCandleError){tell('dkDailyCoverageStatus','Market-data storage could not be read: '+dailyCandleError);return;}
  if(!dailyCandleLoaded){tell('dkDailyCoverageStatus','Reading saved market data…');return;}
- const groups=dailyRequirementGroups(day),needed=groups.flatMap(g=>g.items),count=needed.filter(x=>x.coverage.state==='complete').length;
+ const groups=dailyRequirementGroups(day),needed=groups.flatMap(g=>g.items),count=needed.filter(x=>x.coverage.state==='complete').length,dayData=datasets.map(d=>({d,count:sourceCoverage(d,day)})).filter(x=>x.count>0);
  tell('dkDailyCoverageStatus',groups.length?count+' / '+needed.length+' trade-data windows covered · holding minutes, not full-session coverage. Unlinked journal times are estimates.':'Upload broker CSVs to identify exact contracts and holding times.');
  for(const g of groups){
   const box=el('div',undefined,'dk-record'),head=el('div',undefined,'dk-data-row'),done=g.items.filter(x=>x.coverage.state==='complete').length,partial=g.items.some(x=>x.coverage.state==='partial');
-  head.append(el('strong',g.label+(g.symbol?' · 1m':''),'dk-data-title'),el('span',!g.symbol?'Identify contract':done===g.items.length?'Covered':done||partial?'Partial':'Missing','dk-data-status '+(done===g.items.length?'dk-good':'dk-muted')));
+  head.append(el('strong',g.label+(g.symbol?' · 1m':''),'dk-data-title'),g.symbol?dailyUploadStatus({kind:'candles',symbol:g.symbol,session:g.session},day,done===g.items.length?'Covered':done||partial?'Partial':'Missing',done===g.items.length,dailyCandleNames(dayData,day,g.symbol,g.session)):el('span','Identify contract','dk-data-status dk-muted'));
   if(g.symbol)head.append(dailyUploadButton('Upload',{kind:'candles',symbol:g.symbol,session:g.session}));
   box.append(head);const details=el('details');details.append(el('summary',done+' / '+g.items.length+' trade windows covered'));
   for(const x of g.items){
@@ -2158,11 +2196,11 @@ function refreshDailyImports(day=brokerDay()){
   }
   box.append(details);host.append(box);
  }
- const dayData=datasets.map(d=>({d,count:sourceCoverage(d,day)})).filter(x=>x.count>0);
+ 
  for(const [symbol,session,name] of [['NQ',null,'NQ'],['SPX','cash','SPX cash'],['SPX','noncash','SPX500USD / CFD']]){
   if(groups.some(g=>g.symbol===symbol&&g.session===session))continue;
   const found=dayData.some(x=>x.d.symbol===symbol&&(!session||C.spxSourceSession(x.d)===session)),row=el('div',undefined,'dk-data-row');
-  row.append(el('span',name,'dk-data-title'),el('small',found?'Data exists':'No data · not yet required','dk-muted'),dailyUploadButton('Upload',{kind:'candles',symbol,session}));host.append(row);
+  row.append(el('span',name,'dk-data-title'),dailyUploadStatus({kind:'candles',symbol,session},day,found?'Data exists':'No data · not yet required',found,dailyCandleNames(dayData,day,symbol,session)),dailyUploadButton('Upload',{kind:'candles',symbol,session}));host.append(row);
  }
  for(const {d,count} of dayData){
   const box=el('div',undefined,'dk-record'),frame=d.timeframe||'1m';
@@ -2196,7 +2234,7 @@ function dailyBatchCheckbox(checked,caption,onChange){
  input.onchange=()=>{onChange(input.checked);renderDailyBatch();};label.append(input,document.createTextNode(' '+caption));return label;
 }
 function renderDailyBatch(){
- const host=$('dkDailyBatch');if(!host)return;host.replaceChildren();
+ const host=$('dkDailyBatch');if(!host)return;updateDailyUploadLabels();host.replaceChildren();
  for(const item of dailyBatch){
   const row=el('div',undefined,'dk-record'),head=el('div',undefined,'dk-data-row'),remove=el('button','Remove');
   remove.type='button';remove.disabled=dailyBatchBusy;remove.onclick=()=>{dailyBatch=dailyBatch.filter(x=>x!==item);renderDailyBatch();};head.append(el('strong',item.file.name,'dk-data-title'),remove);
@@ -2228,11 +2266,11 @@ async function stageDailyFiles(files,hint={}){
  if(dailyBatchBusy||!files.length)return;dailyBatchBusy=true;renderDailyBatch();
  try{
   for(const file of files){
-   const item={file,hint:{...hint},kind:'unknown',days:[],state:'pending',account:'',eastern:false,flatAtStart:false};dailyBatch.push(item);tell('dkDailyBatchStatus','Inspecting '+file.name+'…');
+   const item={file,hint:{...hint},kind:'unknown',days:[],state:'pending',account:'',eastern:false,flatAtStart:false,inspecting:true};dailyBatch.push(item);updateDailyUploadLabels();tell('dkDailyBatchStatus','Inspecting '+file.name+'…');
    try{
     item.raw=await file.text();item.kind=C.csvImportKind(item.raw);
     if(item.kind==='candles'){
-     const d=detectCandleImport(item.raw,file.name,null);item.detected=d;item.sourceDescription=d.source+' · '+d.frame;
+     const d=detectCandleImport(item.raw,file.name,null);item.detected=d;item.candleTarget={kind:'candles',symbol:d.symbol,session:C.spxSourceSession(d)};item.sourceDescription=d.source+' · '+d.frame;
      item.days=[...new Set(d.parsed.bars.filter(b=>!b.edge).map(b=>C.etDate(b.time*1000)))].sort();item.rows=d.parsed.bars.length;
      if(!item.days.length)throw Error('No complete candle dates detected.');
     }else if(item.kind==='Topstep'||item.kind==='IBKR'){
@@ -2242,7 +2280,7 @@ async function stageDailyFiles(files,hint={}){
      item.hasNon0DTE=item.kind==='IBKR'&&parsed.some(x=>!B.is0DTEFill(x));item.rows=parsed.length;item.days=[...new Set(parsed.map(x=>C.etDate(x.entryAt||x.at)))].sort();
      if(hint.account&&hint.kind===item.kind)item.account=hint.account;
     }else throw Error('Unrecognized CSV headers. Use original broker or TradingView CSV export.');
-   }catch(e){item.error=e.message||String(e);}
+   }catch(e){item.error=e.message||String(e);}finally{item.inspecting=false;updateDailyUploadLabels();}
   }
  }finally{dailyBatchBusy=false;renderDailyBatch();}
 }
