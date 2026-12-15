@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="mountain-v30-5-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v30-5.svg" />
   <link rel="stylesheet" href="./daily-review.css?v=30-6" />
-  <title>Market State — V31.8</title>
+  <title>Market State — V31.9</title>
   <style>
     :root {
       color-scheme: dark;
@@ -867,6 +867,7 @@ main.app .no-trade-btn{background:#6639b2;border-color:#9165d7}
 main.app .no-trade-btn.active{background:#852b40;border-color:#de8997}
 main.app .lock-status{min-height:40px;font-size:11px;font-weight:600;letter-spacing:0;box-shadow:none}
 main.app .lock-status::before,main.app .updated-dot{box-shadow:none}
+main.app .ms-rec{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:0 8px;border:1px solid #a8404b;border-radius:8px;background:#391e29;color:#ff8993;font:inherit;font-size:11px;white-space:nowrap;cursor:pointer;touch-action:manipulation;flex:none}main.app .ms-rec b{font-weight:700}main.app .ms-rec span{width:7px;height:7px;border-radius:50%;background:currentColor;border:1px solid currentColor;flex:none}main.app .ms-rec[aria-pressed=false]{background:#24242c;border-color:#55545e;color:#b6b3c1}main.app .ms-rec[aria-pressed=false] span{background:transparent}main.app .ms-rec[data-error=true]{border-color:#eab65d;color:#fbbf24;background:#382f20}main.app .ms-rec:disabled{opacity:.65;cursor:default}@media(max-width:380px){main.app .ms-rec{font-size:10px;padding:0 5px;gap:3px}main.app .ms-rec span{width:6px;height:6px}main.app .status-row{flex-wrap:wrap}}
 main.app .state-line{margin-top:18px;gap:0;background:#181421;border:0;box-shadow:inset 0 0 0 1px #393044;border-radius:12px;overflow:hidden;font-size:clamp(15px,2vw,22px)}
 main.app .summary-chip{min-width:0;min-height:68px;padding:9px 4px;gap:6px;background:none;border:0;border-radius:0;position:relative}
 main.app .summary-chip:not(:last-child)::after{content:'';position:absolute;right:0;top:22%;height:56%;width:1px;background:#3e344e}
@@ -1252,6 +1253,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
           <div class="header-controls">
             <div class="status-row">
               <div class="lock-status ready" id="lockStatus" role="status" aria-live="polite">READY</div>
+              <button class="ms-rec" id="marketStateRec" type="button" aria-pressed="true" aria-label="Market State recording on" disabled><span aria-hidden="true"></span><b>REC ON</b></button>
               <button class="reset" id="resetBtn" type="button">Reset</button>
               <button class="no-trade-btn" id="noTradeBtn" type="button" aria-pressed="false" aria-label="CHOP. Tap to activate NO TRADE.">CHOP</button>
             </div>
@@ -1302,6 +1304,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
   <button type="button" id="msRailBackdrop" aria-label="Close navigation" tabindex="-1"></button>
   <button type="button" id="msRailToggle" aria-expanded="false" aria-label="Expand navigation" title="Expand navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m3-11 3 3-3 3"/></svg></button>
 
+  <script src="./market-state-recorder.js?v=31-9-market-state-recording"></script>
   <script>
     const STORAGE_KEY = 'dk-market-state-v1';
     const EDIT_UNTIL_KEY = 'dk-market-state-edit-until-v1';
@@ -1398,6 +1401,18 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
     let editUntil = loadTimestamp(EDIT_UNTIL_KEY);
     let lockUntil = loadTimestamp(LOCK_UNTIL_KEY);
     let cycleTimer = null;
+    const recButton=document.getElementById("marketStateRec");
+    let recError=null;
+    const recorder=window.DKMarketStateRecorder?.create({storage:localStorage,uuid:()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2),owner:()=>localStorage.getItem("dk-trade-lab-owner-v1"),sink:event=>window.dkRecordMarketObservation?.(event)===true,onError:e=>{recError=e;recButton.dataset.error="true";recButton.querySelector("b").textContent="REC ERR";recButton.title="Recording storage needs attention: "+(e.message||String(e));recButton.setAttribute("aria-label",recButton.title);}});
+    function refreshRecorderUI(){const on=recorder?.enabled()===true;recButton.setAttribute("aria-pressed",String(on));recButton.dataset.error=String(!!recError||!recorder);recButton.querySelector("b").textContent=recError||!recorder?"REC ERR":on?"REC ON":"REC OFF";recButton.title=recError?"Recording storage needs attention: "+(recError.message||String(recError)):!recorder?"Recording script unavailable":on?"Recording market observations on this device. Tap to pause.":"Recording paused on this device. Tap to resume.";recButton.setAttribute("aria-label",recButton.title);recButton.disabled=!recorder||!window.dkRecordMarketObservation;}
+    function flushRecorder(){if(!recorder||!window.dkRecordMarketObservation)return !recorder?false:true;const ok=recorder.flush();if(ok)recError=null;refreshRecorderUI();return ok;}
+    window.dkFlushMarketRecorder=flushRecorder;window.dkMarketRecorderRecovery=()=>recorder?.rawRecovery()||{};window.dkMarketRecorderRecoveryEvents=()=>recorder?.recoveryEvents()||[];
+    recButton.addEventListener("click",()=>{recError=null;recorder?.toggle();refreshRecorderUI();});
+    window.addEventListener("storage",e=>{if(e.key===recorder?.preferenceKey)refreshRecorderUI();});
+    window.addEventListener("marketstate:layout-ready",()=>{flushRecorder();refreshRecorderUI();});
+    window.addEventListener("pageshow",()=>{if(window.dkRecordMarketObservation)flushRecorder();});
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden&&window.dkRecordMarketObservation)flushRecorder();});
+    refreshRecorderUI();
 
     function loadState() {
       try {
@@ -1499,6 +1514,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
     }
 
     function updateLockUI() {
+      recorder?.settle();
       const status = document.getElementById('lockStatus');
       const reset = document.getElementById('resetBtn');
       const editing = isEditing();
@@ -1536,6 +1552,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
       cycleTimer = setInterval(() => {
         const wasEditing = isEditing();
+        recorder?.settle();
         if (clearExpiredCycle()) {
           clearInterval(cycleTimer);
           cycleTimer = null;
@@ -1593,9 +1610,11 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
       state[group.id] = state[group.id] === option ? null : option;
     }
 
-    function registerChange() {
+    function registerChange(field) {
+      const started=!isEditing()&&!isLocked();
       saveState();
       beginCommitCycle();
+      recorder?.selection({state,deadline:editUntil,lockUntil,started,field,at:lastUpdated.getTime()});
       render();
     }
 
@@ -1691,8 +1710,9 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
           button.disabled = isLocked();
           button.addEventListener('click', () => {
             if (isLocked()) return;
+            recorder?.settle();
             cycleOption(group, option);
-            registerChange();
+            registerChange(group.id);
           });
           segments.appendChild(button);
         });
@@ -1740,15 +1760,19 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
       // locked period the button is disabled, and this guard prevents bypassing it.
       if (isLocked()) return;
 
+      recorder?.settle();
       state = { ...defaultState };
       saveState();
+      recorder?.independent("reset",state,lastUpdated.getTime());
       render();
     });
 
     document.getElementById('noTradeBtn').addEventListener('click', () => {
       // A live trading filter: it never starts, extends or cancels the lock.
+      recorder?.settle();
       state.noTrade = !state.noTrade;
       saveState();
+      recorder?.independent("filter_change",state,lastUpdated.getTime());
       renderSummary();
       updateNoTradeUI();
     });
@@ -1758,8 +1782,10 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
       const nextValue = Number(event.target.value);
       const nextPressure = nextValue < 0 ? 'Bearish' : nextValue > 0 ? 'Bullish' : 'Neutral';
       if (state.pressure === nextPressure) return;
+      recorder?.settle();
       state.pressure = nextPressure;
       saveState();
+      recorder?.independent("pressure_change",state,lastUpdated.getTime());
       renderSummary();
       renderPressure();
     });
@@ -1832,11 +1858,11 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-8-market-csv-replace').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-9-market-state-recording').catch(() => {});
       });
     }
   </script>
-  <script defer src="./trade-lab-core.js?v=31-8-market-csv-replace"></script>
+  <script defer src="./trade-lab-core.js?v=31-9-market-state-recording"></script>
   <script defer src="./trade-lab-broker.js?v=28-0-reconciliation-2"></script>
   <script defer src="./trade-lab-cloud.js?v=31-1-google-account-polish"></script>
   <script defer src="./trade-lab-review.js?v=31-6-ai-review-corrections"></script>
@@ -1846,7 +1872,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
   <script defer src="./trade-lab-risk-ui.js?v=29-2-7-risk-sync"></script>
   <script defer src="./trade-lab-risk-view.js?v=29-2-9-entry-polish"></script>
   <script defer src="./trade-lab-daily.js?v=30-7"></script>
-  <script defer src="./trade-lab.js?v=31-8-market-csv-replace"></script>
+  <script defer src="./trade-lab.js?v=31-9-market-state-recording"></script>
   <script defer src="./trade-lab-dictation.js?v=31-3-notes-receipts"></script>
 
   <button type="button" id="dkScrollToTop" aria-label="Scroll to top" title="Scroll to top" hidden>

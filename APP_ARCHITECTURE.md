@@ -1,6 +1,10 @@
 # Market State — architecture and data-safety map
 
-## V31.8 — Date-scoped candle replacement (candidate)
+## V31.9 — Device-origin Market State history (candidate)
+
+`market-state-recorder.js` uses `dk-market-state-recorder-v1:` local preference/device ID, pending fixed-deadline decision and per-event recovery queue. UI lives immediately after lock status; local action handlers call recorder, and existing state change notification only refreshes UI. A lock row uses stable ID, exact absolute edit deadline and first/last input; pressure/filter carry partial observations; resets carry explicit cleared state; gaps contain no classifications. Existing states array, incremental journal queue, immutable state cloud event kind, backups and owner guards reused. No new table or API. Legacy events preserved; fallback saved-draft reconstruction avoids using merged new device histories as proof. Daily package adds versioned marketStateHistory selected ET date with preceding per-device event; carry across gaps forbidden. Recorder preference and unfinished cycle not portable settings; emergency raw recovery includes unsent recorder queue, read-only backup includes queued events. Existing compact browser history has finite quota; no retention policy/deletion, plan future paging/archive if volume warrants. Cloud sync receives events only, not mirrored live controls. No risk or timer changes.
+
+## V31.8 — Date-scoped candle replacement (released V31.8)
 
 Candle replacement revisions use immutable IDs `canonicalDatasetId|replace:<uuid>` and one file manifest `{replacement:{target,day,at},rows,first,last}`. Same-symbol/frame; only selected ET-date candles stored. Existing chunk protocol carries original source identity, revision ID and file metadata; no new cloud table or API. Validate on cloud/recovery/backup import; apply only when all manifest bars present. `C.effectiveCandleDatasets` strips superseded dates and projects complete ordered revisions onto canonical source IDs for Replay/coverage/export; raw reads for sync/backup/recovery unchanged. Retain old files; multi-date provenance clipped only in active projection. Older clients reject unrecognized revision IDs, so upgrade all clients.
 

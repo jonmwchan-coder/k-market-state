@@ -394,7 +394,9 @@ function restoredDraftMarket(checkpoint,states=[],restoredAt=Date.now()){
   const known=draftSavedMarket(v);
   if(known.market?.state)original=known;
   else if(Number.isFinite(x.savedAt)){
-   const eligible=states.filter(s=>Number.isFinite(s.at)&&s.at<=x.savedAt&&etDate(s.at)===etDate(x.savedAt)&&s.state&&typeof s.state==='object');
+   const dayStates=states.filter(s=>Number.isFinite(s.at)&&s.at<=x.savedAt&&etDate(s.at)===etDate(x.savedAt));
+   // New merged recorder data is device-specific, not proof of this draft's state.
+   const eligible=dayStates.some(s=>s.recordingVersion===1)?[]:dayStates.filter(s=>s.state&&typeof s.state==='object');
    const at=eligible.reduce((max,s)=>Math.max(max,s.at),-Infinity),latest=eligible.filter(s=>s.at===at);
    if(latest.length&&latest.every(s=>JSON.stringify(s.state)===JSON.stringify(latest[0].state)))original={source:'reconstructed_state_log',market:{at,state:structuredClone(latest[0].state)},stateEventId:latest[0].id||null};
   }
