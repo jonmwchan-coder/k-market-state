@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.6 — AI Review Corrections — December 14, 2026
+
+Production alias resolves to READY `dpl_7kpMb8qUDt96WFBoHT7E96ThZquS`, main `15984bedde92e6e34a9d3f560e59b1f9443ecddb`. Deployment metadata identifies authorized V31.6 AI correction entry time and focused Replay release; records prior candidate regression, paired Desk and Chromium run [49431422395](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49431422395). V31.6 includes append-only approved/rejected/reverted AI field reviews, original/reviewed/compare projections, exact broker entry times and return from focused pre-entry Replay to pending decisions; original execution, notes, risk and chart history remain separate. Prior candidate's changed blobs match production main.
+
 ## V31.4 — Historical trade market-state corrections — December 14, 2026
 
 Edit Market State on submitted journal records (executed, missed, unfilled and cancelled) in Order Entry, Journal and Replay. Start from stored state or latest revision; append timestamped corrections only, with original observations and plan, notes, execution and risk preserved. Replay distinguishes retrospective corrections from original evidence. Live state and timers unaffected.
