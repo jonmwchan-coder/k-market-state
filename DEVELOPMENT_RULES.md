@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## V31.7 — Classification presentation (pending)
+## V31.7 — Classification presentation (released)
 
 In Journal move the existing classification view dropdown directly left of the columns gear, not above the daily reflection editor. Keep the same selector and mode across Daily, All Trades and Performance (heading placement when no gear). Replay classification dropdown immediately to the right of Trade to replay, on the same row at mobile widths. Remove the separate AI corrections/checkmark/count node and redundant AI suffixes from the visual flow. Use purple text for approved effective AI values in reviewed/compare modes, including market-state and thesis values; original/unreviewed fields keep normal colors, conflicts are amber, and compare retains original and reviewed values. Preserve original selection access, retrospective provenance, correction history, approval/revert, evidence, chart timeline and every trade/risk field. Compact accessible native controls; no new storage or review logic.
 
