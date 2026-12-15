@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.6")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.7")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate("document.querySelector('#dk-settings').firstElementChild.id==='dkCloudAccountCard'"),true,'account card first in Settings');
@@ -791,9 +791,17 @@ try{
    assert.equal(await evaluate(String.raw`(async()=>{
     const $=id=>document.getElementById(id),R=window.DKTradeLabReview,H=window.DKTradeLabHistoryStorage,cloud=window.DKTradeLabCloud;
     const history=H.create(localStorage,null,'dk-trade-lab-v1',cloud?.mergeLocal,()=>localStorage.getItem('dk-trade-lab-owner-v1')),read=()=>history.read(),check=(v,m)=>{if(!v)throw Error('AI review: '+m);};
-    const r=read().records.find(x=>x.id==='archive-broker-fixture'),entry=r.brokerMatch.trade.entryAt,field='leg',old=R.aiSummary(r),now=Date.now(),original=old.original[field],reviewed=original==='Up'?'Down':'Up';
-    const packet={schema:R.aiSchema,calendarDateET:r.calendarDate,packageId:'synthetic-ai-'+innerWidth,reviewedAt:new Date(now).toISOString(),corrections:[{recordId:r.id,field,original,reviewed,classification:'interpretation_difference',confidence:'high',reason:'Synthetic fixture, no personal data.',cutoffAt:entry,evidence:[{kind:'closed_candle',at:entry-1,reference:'Synthetic test'}],baseHeads:old.heads[field]}]};
+    const r=read().records.find(x=>x.id==='archive-broker-fixture'),entry=r.brokerMatch.trade.entryAt,field='leg',old=R.aiSummary(r),now=Date.now(),original=old.original[field],reviewed=original==='Up'?'Down':'Up',reviewedThesis=R.aiChoices.thesis.find(x=>x!==old.original.thesis);
+    const packet={schema:R.aiSchema,calendarDateET:r.calendarDate,packageId:'synthetic-ai-'+innerWidth,reviewedAt:new Date(now).toISOString(),corrections:[{recordId:r.id,field,original,reviewed,classification:'interpretation_difference',confidence:'high',reason:'Synthetic fixture, no personal data.',cutoffAt:entry,evidence:[{kind:'closed_candle',at:entry-1,reference:'Synthetic test'}],baseHeads:old.heads[field]},{recordId:r.id,field:'thesis',original:old.original.thesis,reviewed:reviewedThesis,classification:'interpretation_difference',confidence:'high',reason:'Synthetic thesis fixture.',cutoffAt:entry,evidence:[{kind:'closed_candle',at:entry-1,reference:'Synthetic test'}],baseHeads:old.heads.thesis}]};
     document.querySelector('[data-dk-tab=dailyJournal]').click();document.querySelector('[data-journal-view=daily]').click();$('dkJournalDay').value=r.calendarDate;$('dkJournalDay').dispatchEvent(new Event('change',{bubbles:true}));
+    const classification=$('dkAIReviewMode'),source=$('dkAIReviewSource'),rect=e=>e.getBoundingClientRect(),sameRow=(a,b)=>Math.min(rect(a).bottom,rect(b).bottom)>Math.max(rect(a).top,rect(b).top),within=(a,b)=>rect(a).left>=rect(b).left-1&&rect(a).right<=rect(b).right+1;
+    const dailyGear=document.querySelector('.dk-day-trades .dk-columns-gear'),dailyHeader=document.querySelector('.dk-day-trades h2');
+    check(source.parentElement===dailyGear.parentElement&&source.nextElementSibling===dailyGear&&sameRow(classification,dailyGear)&&rect(classification).right<=rect(dailyGear).left+1&&within(classification,dailyHeader),'classification dropdown directly left of Daily gear');
+    dailyGear.click();check(dailyGear.getAttribute('aria-expanded')==='true','column menu opens');classification.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));check(dailyGear.getAttribute('aria-expanded')==='false','classification closes column menu');
+    classification.value='compare';classification.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-journal-view=history]').click();
+    const historyGear=document.querySelector('[data-view=history] .dk-columns-control:has(#dkAIReviewMode) .dk-columns-gear');check(historyGear&&source.nextElementSibling===historyGear&&classification.value==='compare','shared selector beside All Trades gear');
+    document.querySelector('[data-journal-view=performance]').click();check(source.parentElement.classList.contains('dk-ai-performance-heading')&&classification.value==='compare','performance classification preserved');
+    document.querySelector('[data-journal-view=daily]').click();check(source.nextElementSibling===dailyGear&&classification.value==='compare','Daily mode survives navigation');classification.value='reviewed';classification.dispatchEvent(new Event('change',{bubbles:true}));
     const input=$('dkAIReviewFile'),host=$('dkAIReviewPreview'),load=async p=>{const dt=new DataTransfer();dt.items.add(new File([JSON.stringify(p)],'synthetic-review.json',{type:'application/json'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));for(let i=0;i<50&&!host.children.length;i++)await new Promise(r=>setTimeout(r,20));};
     const before=read().records.find(x=>x.id===r.id),snap=JSON.stringify(window.dkMarketStateSnapshot()),oldThesis=JSON.stringify(R.thesis(before)),calls=[],oldRisk=cloud.syncRiskDeskRecord;cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Offline fixture');};
     try{
@@ -807,20 +815,25 @@ try{
      check(JSON.stringify(read().records.find(x=>x.id===r.id))===JSON.stringify(before),'opening replay does not write the decision');
      back.click();check(back.hidden&&host.querySelector('select').value==='approve'&&document.activeElement===reviewLink,'returns to same card with unsubmitted choice preserved');
      check(JSON.stringify(read().records.find(x=>x.id===r.id))===JSON.stringify(before),'return is read-only');
+     for(const choice of host.querySelectorAll('select'))choice.value='approve';
      [...host.querySelectorAll('button')].find(b=>b.textContent==='Apply decisions').click();
-     const after=read().records.find(x=>x.id===r.id);check(R.aiSummary(after).reviewed.leg===reviewed&&after.notes.length===before.notes.length+1,'approved sidecar persisted');
+     const after=read().records.find(x=>x.id===r.id);check(R.aiSummary(after).reviewed.leg===reviewed&&R.aiSummary(after).reviewed.thesis===reviewedThesis&&after.notes.length===before.notes.length+2,'approved sidecar persisted');
      check(JSON.stringify(R.thesis(after))===oldThesis&&JSON.stringify(after.brokerMatch)===JSON.stringify(before.brokerMatch),'original thesis and fills unchanged');
      check(JSON.stringify(window.dkMarketStateSnapshot())===snap&&!calls.includes(r.id),'no live-state or Desk changes');
      await load(packet);check(host.textContent.includes('Already processed')&&!host.querySelector('select'),'duplicate file cannot write again');
      document.querySelector('[data-dk-tab=replay]').click();$('dkReplayDay').value=r.calendarDate;$('dkReplayDay').dispatchEvent(new Event('change',{bubbles:true}));$('dkReplayPick').value=r.id;$('dkReplayPick').dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,100));
-     const mode=$('dkAIReplayMode'),state=$('dkReplayMarketState'),leg=()=>state.querySelectorAll('strong')[2].textContent;
-     mode.value='original';mode.dispatchEvent(new Event('change',{bubbles:true}));check(!leg().includes('AI')&&state.dataset.ai==='false','original mode');
-     mode.value='reviewed';mode.dispatchEvent(new Event('change',{bubbles:true}));check(leg().includes(reviewed)&&leg().includes('AI')&&state.dataset.ai==='true','reviewed mode');
-     mode.value='compare';mode.dispatchEvent(new Event('change',{bubbles:true}));check(leg().includes('→')&&state.dataset.compare==='true','comparison mode');
+     const mode=$('dkAIReplayMode'),state=$('dkReplayMarketState'),legCell=()=>state.querySelectorAll('.dk-replay-state-cell')[2],leg=()=>legCell().querySelector('strong').textContent,hero=()=>$('dkTradeThesis').querySelector('.dk-idea-hero'),purple=e=>getComputedStyle(e).color==='rgb(196, 160, 255)',strip=$('dkTradeThesis');
+     check(mode.closest('label').previousElementSibling===$('dkReplayPick').closest('label')&&sameRow(mode,$('dkReplayPick'))&&rect(mode).left>=rect($('dkReplayPick')).right-1&&within(mode,state.parentElement),'classification dropdown to right of Trade to replay on same row '+JSON.stringify({width:innerWidth,adjacent:mode.closest('label').previousElementSibling===$('dkReplayPick').closest('label'),trade:rect($('dkReplayPick')).toJSON(),mode:rect(mode).toJSON(),row:rect(state.parentElement).toJSON(),columns:getComputedStyle(state.parentElement).gridTemplateColumns}));
+     mode.value='original';mode.dispatchEvent(new Event('change',{bubbles:true}));check(!leg().includes('AI')&&state.dataset.ai==='false'&&legCell().dataset.aiCorrected==='false'&&!hero().hasAttribute('data-ai-corrected'),'original mode has no AI color');
+     mode.value='reviewed';mode.dispatchEvent(new Event('change',{bubbles:true}));check(leg()===reviewed&&state.dataset.ai==='true'&&legCell().dataset.aiCorrected==='true'&&purple(legCell().querySelector('strong')),'reviewed leg shown purple without suffix');
+     check(hero().dataset.aiCorrected==='true'&&purple(hero().querySelector('.dk-idea-val'))&&hero().querySelector('.dk-idea-val').textContent===reviewedThesis,'reviewed thesis shown purple');
+     check(state.querySelectorAll('[data-ai-corrected=true]').length===1&&strip.querySelectorAll('[data-ai-corrected=true]').length===1&&!strip.querySelector('.dk-idea-lane').textContent.includes('AI corrections'),'only approved values purple; no standalone AI corrections tile');
+     mode.value='compare';mode.dispatchEvent(new Event('change',{bubbles:true}));check(leg().includes('→')&&state.dataset.compare==='true'&&purple(legCell().querySelector('strong'))&&hero().querySelector('.dk-idea-val').textContent.includes('→'),'comparison mode preserves original and reviewed values');
      const notes=$('dkTradeThesis').querySelector('button[aria-label="View original notes and evidence"]');if(!notes)throw Error('AI comparison detail unavailable');notes.click();
      const box=document.querySelector('[data-ai-review-comparison="'+r.id+'"]');check(box?.textContent.includes('Original')&&box.textContent.includes('AI reviewed'),'two data columns and history');
      [...box.querySelectorAll('button')].find(b=>b.textContent==='Revert reviewed 1m Leg').click();check(!Object.hasOwn(R.aiSummary(read().records.find(x=>x.id===r.id)).reviewed,'leg'),'revert preserves original and removes effective override');
-     check(R.aiHistory(read().records.find(x=>x.id===r.id)).length===old.history.length+2,'append-only approval and revert');
+     [...box.querySelectorAll('button')].find(b=>b.textContent==='Revert reviewed Thesis').click();check(!Object.hasOwn(R.aiSummary(read().records.find(x=>x.id===r.id)).reviewed,'thesis'),'revert reviewed thesis');
+     check(R.aiHistory(read().records.find(x=>x.id===r.id)).length===old.history.length+4,'append-only approvals and reverts');
      $('dkIdeaDialog').close();mode.value='mine';mode.dispatchEvent(new Event('change',{bubbles:true}));return true;
     }finally{cloud.syncRiskDeskRecord=oldRisk;}
    })()`),true,'AI review preview, separate data and replay comparison '+width);
