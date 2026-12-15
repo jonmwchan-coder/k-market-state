@@ -2,6 +2,8 @@
 
 ## V31.9.1 pending — intraday options
 
+Follow-up to 8e1ff23 (67/67, paired 5/5, Chromium passed). Order Entry now displays 0DTE/1DTE, preserving internal 0DTE and separate strike, underlying and premium inputs. Browser assertion added.
+
 Branch v31-9-1-intraday-1dte based on V31.9 docs f6bf83f over live 79c0f99. HOLD for explicit deploy. Intraday next-day IBKR matching, manual strike discrepancy review, separate Strike and underlying price, ticker-only Replay context. Node checks and tests/intraday-one-day.test.cjs passed. Verify CI and devices. No record rewrites. Desk submission remains same-day expiry only.
 
 ## V31.9 — Device-specific Market State recording — December 15, 2026

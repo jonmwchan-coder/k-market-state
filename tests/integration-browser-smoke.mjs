@@ -407,6 +407,8 @@ try{
   const time=C.etInput(Date.now()-180000);
   try{
    set('instrument','0DTE');set('direction','Long');set('plannedStrike','7875');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('plannedLossPct','25');set('stressLossMultiple','2');set('maxLossUsd','500');set('tradeQuantity','1');
+   const optionsButton=document.querySelector('#dkCaptureCard button[aria-label="0DTE/1DTE"]');
+   if(optionsButton?.lastElementChild.textContent!=='0DTE/1DTE'||optionsButton.getAttribute('aria-pressed')!=='true'||f.elements.namedItem('instrument').value!=='0DTE'||document.querySelector('#dkCaptureCard [data-entry-caption]').textContent!=='Planned entry (underlying)')throw Error('Order Entry instrument label and stored value');
    const t=document.getElementById('dkRetroTime');t.value=time;t.dispatchEvent(new Event('change',{bubbles:true}));
    const loss=f.elements.namedItem('maxLossUsd');loss.click();
    const wheel=document.getElementById('dkPriceWheelTitle').closest('dialog');

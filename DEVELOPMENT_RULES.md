@@ -2,7 +2,7 @@
 
 ## V31.9.1 pending — intraday options
 
-Intraday next-day options belong in the 0DTE journal. Require existing flat-start checks. No premium chart required to reconcile. Strike sits left of underlying entry. Never use underlying price as the strike in confirmation.
+Display Futures and 0DTE/1DTE on Order Entry. Store the existing 0DTE value. Intraday next-day options belong in the 0DTE journal. Require existing flat-start checks. No premium chart required to reconcile. Strike sits left of underlying entry. Never use underlying price as the strike in confirmation.
 
 ## V31.9 — Market State recording (released / permanent)
 

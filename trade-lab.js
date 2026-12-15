@@ -251,7 +251,7 @@ opt($('dkTradeLabel'),[{label:'Unknown',value:'Unknown'},...Array.from({length:2
 const quickCapture=new Map(),confluenceButtons=new Map();
 const captureIcons={
  direction:{Long:['↑','Long','good'],Short:['↓','Short','bad']},
- instrument:{Futures:['▥','Futures','violet'],'0DTE':['◴','0DTE','blue']},
+ instrument:{Futures:['▥','Futures','violet'],'0DTE':['◴','0DTE/1DTE','blue']},
  entryBasis:{'Planned retest':['↪','Retest','blue'],'Anticipatory entry':['◈','Anticipatory','amber'],Reactionary:['↯','Reactionary','violet'],'Qualified retest':['↪','Qualified retest','blue'],'Developing PA':['↯','Developing PA','violet'],'Developing 1min Candles':['↯','Developing 1min Candles','violet'],'Confirmed Trigger':['✓','Confirmed Trigger','good']},
  expectedMove:{'Bounded move':['🎯','Bounded move','blue'],'Directional expansion':['🚀','Expansion','violet']},
  effortScope:{'Structural battle':['▰','Structural battle','violet'],'Local PA':['⌁','Local PA','blue'],Both:['⇄','Both','good']},
@@ -381,8 +381,14 @@ for(const [name,label,values] of fields){
  const buttons=new Map();
  for(const v of values){
   const [icon,short,tone]=captureIcons[name]?.[v]||['',v,'neutral'],button=el('button',undefined,'dk-capture-choice');
-  button.type='button';button.dataset.tone=tone;button.title=v;button.setAttribute('aria-label',v);button.setAttribute('aria-pressed','false');
-  const glyph=captureGlyph(v,icon);if(directionalGlyphs[v])button.title=v+' — '+directionalGlyphs[v].tip;button.append(glyph,el('span',short));buttons.set(v,button);
+  button.type='button';button.dataset.tone=tone;button.title=name==='instrument'?short:v;button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed','false');
+  const glyph=captureGlyph(v,icon);if(directionalGlyphs[v])button.title=v+' — '+directionalGlyphs[v].tip;button.append(glyph,el('span',short));
+  if(name==='instrument'&&v==='0DTE'){
+   const label=button.lastElementChild;
+   label.style.whiteSpace='normal';label.style.overflowWrap='normal';
+   label.replaceChildren('0DTE/',document.createElement('wbr'),'1DTE');
+  }
+  buttons.set(v,button);
   button.onclick=()=>{if(name==='spx'){const selected=C.toggleSpxSelection(Array.from(select.selectedOptions,o=>o.value),v);for(const o of select.options)o.selected=selected.includes(o.value);}else{const optional=!['direction','instrument'].includes(name),next=optional&&select.value===v?'':v;if(name==='direction'&&next!==select.value){const previous=readFields(),change=C.patternDirectionChange(previous,next);select.value=next;setCaptureValues(change.values);if(previous.observedEffortSideSource==='direction_default'){quickCapture.get('observedEffortSide').select.value='';}draft.fields={...draft.fields,patternAutoFields:change.autoFields};}else {select.value=next;if(name==='observedEffortSide')draft.fields={...draft.fields,observedEffortSideSource:'user_selected'};}}syncCaptureButtons();select.dispatchEvent(new Event('input',{bubbles:true}));};
   choices.append(button);
  }
