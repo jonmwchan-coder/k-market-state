@@ -799,7 +799,15 @@ try{
     try{
      await load(packet);check(host.textContent.includes('Synthetic fixture')&&host.querySelector('select').value==='skip','review preview with no default approval');
      check(JSON.stringify(read().records.find(x=>x.id===r.id))===JSON.stringify(before),'preview is read-only');
-     host.querySelector('select').value='approve';[...host.querySelectorAll('button')].find(b=>b.textContent==='Apply decisions').click();
+     const stamp=host.querySelector('[data-ai-review-entry]'),reviewLink=host.querySelector('[data-ai-review-replay]');
+     check(stamp?.dataset.aiReviewEntry===String(entry)&&stamp.textContent.includes(window.DKTradeLabCore.etInput(entry).replace('T',' ')+' ET'),'visible exact broker entry in Eastern time');
+     check(reviewLink?.dataset.aiReviewReplay===r.id,'record-specific replay shortcut');
+     host.querySelector('select').value='approve';reviewLink.click();
+     const back=$('dkAIReviewReturn');check(!back.hidden&&$('dkReplayPick').value===r.id&&$('dkReplayDay').value===window.DKTradeLabCore.etDate(entry),'opens selected trade at correct replay date');
+     check(JSON.stringify(read().records.find(x=>x.id===r.id))===JSON.stringify(before),'opening replay does not write the decision');
+     back.click();check(back.hidden&&host.querySelector('select').value==='approve'&&document.activeElement===reviewLink,'returns to same card with unsubmitted choice preserved');
+     check(JSON.stringify(read().records.find(x=>x.id===r.id))===JSON.stringify(before),'return is read-only');
+     [...host.querySelectorAll('button')].find(b=>b.textContent==='Apply decisions').click();
      const after=read().records.find(x=>x.id===r.id);check(R.aiSummary(after).reviewed.leg===reviewed&&after.notes.length===before.notes.length+1,'approved sidecar persisted');
      check(JSON.stringify(R.thesis(after))===oldThesis&&JSON.stringify(after.brokerMatch)===JSON.stringify(before.brokerMatch),'original thesis and fills unchanged');
      check(JSON.stringify(window.dkMarketStateSnapshot())===snap&&!calls.includes(r.id),'no live-state or Desk changes');

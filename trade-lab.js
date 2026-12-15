@@ -156,10 +156,11 @@ panels.dailyJournal.append(journalExportBox);
  const aiSourceBox=el('section',undefined,'dk-card');aiSourceBox.id='dkAIReviewSource';
  aiSourceBox.innerHTML='<label>Classification view <select id="dkAIReviewMode"><option value="reviewed">AI reviewed · approved, original otherwise</option><option value="original">Original selections</option><option value="compare">Compare original / AI</option></select></label><small class="dk-muted">Approved reviews are retrospective. Original timing and all execution figures stay unchanged.</small>';
  panels.dailyJournal.append(aiSourceBox);
- let aiPreview=null,aiPreviewDay=null;
+ let aiPreview=null,aiPreviewDay=null,aiReviewReturn=null;
+ function clearAIReviewReturn(){aiReviewReturn=null;const b=$('dkAIReviewReturn');if(b)b.hidden=true;}
  $('dkAIReviewMode').onchange=()=>{journalLimit=100;renderJournalTrades();};
  $('dkAIReviewFile').onchange=async()=>{const input=$('dkAIReviewFile'),file=input.files[0],day=$('dkJournalDay').value;input.value='';if(!file)return;
-  aiPreview=null;aiPreviewDay=null;$('dkAIReviewPreview').replaceChildren();
+  aiPreview=null;aiPreviewDay=null;clearAIReviewReturn();$('dkAIReviewPreview').replaceChildren();
   try{if(file.size>2*1024*1024)throw Error('Correction JSON exceeds 2 MB.');const packet=JSON.parse(await file.text());if($('dkJournalDay').value!==day)throw Error('Journal date changed. Select the file again.');
    const rows=R.aiPacket(packet,visibleRecords(),day);aiPreview=packet;aiPreviewDay=day;renderAIImport(rows);
   }catch(e){tell('dkAIReviewStatus',e.message||String(e));}
@@ -1658,7 +1659,12 @@ function appendTradeNarrationTimeline(root,r){
   const choices=[];let duplicates=0;
   for(const item of rows){
    const p=item.proposal,r=visibleRecords().find(x=>x.id===p.recordId),card=el('div',undefined,'dk-record');
-   card.append(el('strong','Trade '+(r?.fields?.label||p.recordId)+' · '+R.aiLabels[p.field]),el('p',aiValue(p.original)+' → '+aiValue(p.reviewed)),el('small',aiClass(p.classification)+' · '+p.confidence+' confidence','dk-muted'),el('p',p.reason));
+   const identity='Trade '+(r?.fields?.label||p.recordId)+' · '+R.aiLabels[p.field];
+    const replay=el('button','Review at entry →');replay.type='button';replay.dataset.aiReviewReplay=p.recordId;replay.setAttribute('aria-label','Review '+identity+' at broker entry in Replay');
+    const entry=el('strong','Entry · '+C.etInput(p.cutoffAt).replace('T',' ')+' ET');entry.dataset.aiReviewEntry=String(p.cutoffAt);
+    const entryRow=el('div',undefined,'dk-actions');entryRow.append(entry,replay);
+    replay.onclick=()=>{const fresh=visibleRecords().find(x=>x.id===p.recordId);if(!fresh||fresh.brokerMatch?.trade?.entryAt!==p.cutoffAt){tell('dkAIReviewStatus','Broker entry changed; re-open the corrections file.');return;}if(!show('replay',{day:C.etDate(p.cutoffAt),id:p.recordId}))return;aiReviewReturn={day:aiPreviewDay,card,replay};$('dkAIReviewReturn').hidden=false;};
+    card.append(el('strong',identity),entryRow,el('p',aiValue(p.original)+' → '+aiValue(p.reviewed)),el('small',aiClass(p.classification)+' · '+p.confidence+' confidence','dk-muted'),el('p',p.reason));
    const evidence=el('details');evidence.append(el('summary','Pre-entry evidence'));for(const e of p.evidence)evidence.append(el('p',C.etInput(e.at).replace('T',' ')+' ET · '+e.kind+' · '+e.reference,'dk-muted'));card.append(evidence);
    if(item.duplicate){duplicates++;card.append(el('p','Already processed — no duplicate write.','dk-muted'));}
    else{const label=el('label','Decision '),select=el('select');for(const [val,name] of [['skip','Skip'],['approve','Approve'],['reject','Reject']]){const option=el('option',name);option.value=val;select.append(option);}select.setAttribute('aria-label','Trade '+(r?.fields?.label||'')+' '+R.aiLabels[p.field]+' decision');label.append(select);card.append(label);choices.push({p,select});}
@@ -1670,7 +1676,7 @@ function appendTradeNarrationTimeline(root,r){
   for(const b of [high,all,apply,cancel])b.type='button';
   high.onclick=()=>{for(const x of choices)x.select.value=x.p.confidence==='high'?'approve':'skip';};
   all.onclick=()=>{for(const x of choices)x.select.value='approve';};
-  cancel.onclick=()=>{aiPreview=null;aiPreviewDay=null;host.replaceChildren();tell('dkAIReviewStatus','Preview discarded. No changes saved.');};
+  cancel.onclick=()=>{aiPreview=null;aiPreviewDay=null;clearAIReviewReturn();host.replaceChildren();tell('dkAIReviewStatus','Preview discarded. No changes saved.');};
   apply.onclick=()=>{
    try{
     const selected=choices.filter(x=>x.select.value!=='skip');if(!selected.length)throw Error('Choose at least one approval or rejection.');
@@ -1681,7 +1687,7 @@ function appendTradeNarrationTimeline(root,r){
      const note=R.aiDecision(record,item.proposal,x.select.value,now,uid());if(!notes.has(record.id))notes.set(record.id,[]);notes.get(record.id).push(note);
     }
     if(!persist({...store,records:store.records.map(r=>notes.has(r.id)?{...r,notes:[...(r.notes||[]),...notes.get(r.id)]}:r)}))throw Error('No review decisions saved; storage unavailable.');
-    const count=selected.length;aiPreview=null;aiPreviewDay=null;host.replaceChildren();tell('dkAIReviewStatus',count+' decisions saved. Original observations and broker data preserved.');renderJournalTrades();showCaptureReceipt('AI review decisions saved',count+' fields · original records preserved');
+    const count=selected.length;aiPreview=null;aiPreviewDay=null;clearAIReviewReturn();host.replaceChildren();tell('dkAIReviewStatus',count+' decisions saved. Original observations and broker data preserved.');renderJournalTrades();showCaptureReceipt('AI review decisions saved',count+' fields · original records preserved');
    }catch(e){tell('dkAIReviewStatus',e.message||String(e));}
   };
   actions.append(high,all,apply,cancel);host.append(actions);
@@ -1937,7 +1943,7 @@ function renderJournalTrades(){
  if(panels.dailyJournal.hidden)return;
  panels.dailyJournal.dataset.view=journalView;
  for(const b of journalSubnav.children)b.setAttribute('aria-selected',String(b.dataset.journalView===journalView));
- studio.visible(journalView==='daily');dailyImportBox.hidden=journalExportBox.hidden=aiImportBox.hidden=journalView!=='daily';if(aiPreviewDay&&aiPreviewDay!==$('dkJournalDay').value){aiPreview=null;aiPreviewDay=null;$('dkAIReviewPreview').replaceChildren();tell('dkAIReviewStatus','Journal date changed; select a matching corrections file.');}
+ studio.visible(journalView==='daily');dailyImportBox.hidden=journalExportBox.hidden=aiImportBox.hidden=journalView!=='daily';if(aiPreviewDay&&aiPreviewDay!==$('dkJournalDay').value){aiPreview=null;aiPreviewDay=null;clearAIReviewReturn();$('dkAIReviewPreview').replaceChildren();tell('dkAIReviewStatus','Journal date changed; select a matching corrections file.');}
  if(journalView!=='daily')dailyColumns.close();if(journalView!=='history')historyColumns.close();
  journalFilters.hidden=journalView==='daily';journalHistoryPanel.hidden=journalView!=='history';journalPerformancePanel.hidden=journalView!=='performance';
  if(journalView==='daily'){
@@ -3305,6 +3311,8 @@ panels.replay.innerHTML="<section id=\"dkReplayWorkspace\" class=\"dk-card\"><di
  layout.textContent+='#dkReplaySticky .dk-replay-selectors{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:flex-start;gap:6px 10px;width:100%;min-width:0}#dkReplaySticky .dk-replay-selectors label{flex:0 1 auto;min-width:0;width:auto;max-width:100%}#dkReplaySticky .dk-replay-selectors label:first-child{width:136px;max-width:46%}#dkReplaySticky .dk-replay-selectors label:nth-child(2){width:232px;max-width:calc(54% - 10px)}#dkReplaySticky #dkReplayDay,#dkReplaySticky #dkReplayPick{width:100%;min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dkReplaySticky #dkReplayDay{display:block;-webkit-appearance:none;appearance:none}#dkReplaySticky #dkReplayPick{padding-right:18px}#dkTradeThesis{margin-top:5px;padding:5px 7px;border:1px solid #382a4c;border-radius:9px;background:#17121f;min-width:0}#dkTradeThesis[hidden]{display:none!important}.dk-thesis-title{display:flex;gap:6px;align-items:center;justify-content:space-between;min-width:0}.dk-thesis-title strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.dk-thesis-title button,#dkReplaySticky #dkSSQuick{flex:0 0 auto;min-height:27px!important;padding:2px 7px!important;font-size:11px!important;border-radius:7px}.dk-thesis-flow{display:flex;gap:4px;align-items:center;overflow-x:auto;scrollbar-width:none;margin:4px 0;min-width:0;overscroll-behavior-x:contain}.dk-thesis-flow::-webkit-scrollbar{display:none}.dk-thesis-chip{flex:0 0 auto;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;border:1px solid #443457;border-radius:5px;padding:3px 5px;color:#e9defc;background:#211a2e}.dk-thesis-arrow{color:#a78bfa;flex:none;font-size:11px}.dk-thesis-facts,.dk-thesis-summary{font-size:10px;color:#c4b8d4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 0}.dk-thesis-details{font-size:11px;max-height:128px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.dk-thesis-details summary{padding:2px 0!important}.dk-thesis-details p{margin:3px 0}#dkSSControls{display:flex;align-items:center;gap:5px;font-size:11px;color:#c4b8d4}#dkSSControls input{width:95px!important;min-height:24px!important;padding:0!important}@media(max-width:420px){#dkReplaySticky .dk-replay-selectors{gap:5px}#dkReplaySticky .dk-replay-selectors label:first-child{width:126px;max-width:40%}#dkReplaySticky .dk-replay-selectors label:nth-child(2){width:186px;max-width:calc(60% - 60px)}#dkReplaySticky #dkReplayDay,#dkReplaySticky #dkReplayPick{font-size:12px;padding:4px 5px;min-height:40px}.dk-thesis-chip{max-width:135px}}@media(max-width:265px){#dkReplaySticky .dk-replay-selectors label:first-child,#dkReplaySticky .dk-replay-selectors label:nth-child(2){max-width:100%}}@media(pointer:fine) and (min-width:900px){html.dk-replay-active{scroll-snap-type:y mandatory}#dkReplayWorkspace{scroll-snap-stop:always}#dkReplay .dk-card{scroll-snap-align:start}}';
  // Saved market context belongs beside the replay selector, not inside the trade-idea strip.
  const replaySelectorRow=$('dkReplaySticky').querySelector('.dk-replay-selectors');
+ const aiReturnButton=el('button','← Back to AI corrections');aiReturnButton.id='dkAIReviewReturn';aiReturnButton.type='button';aiReturnButton.hidden=true;replaySelectorRow.before(aiReturnButton);
+ aiReturnButton.onclick=()=>{const target=aiReviewReturn;if(!target||!aiPreview||target.day!==aiPreviewDay||target.day!==$('dkJournalDay').value){clearAIReviewReturn();return;}if(!show('dailyJournal'))return;clearAIReviewReturn();if(target.card.isConnected&&!panels.dailyJournal.hidden){target.card.scrollIntoView({block:'center'});target.replay.focus({preventScroll:true});}};
  const replayMarketState=el('div',undefined,'dk-replay-state');replayMarketState.id='dkReplayMarketState';replayMarketState.setAttribute('role','group');replayMarketState.setAttribute('aria-label','Saved market state at trade decision');
  const replayStateFields=['HTF','Regime','Leg','Lean','Pressure'];
  const replayStateCells=new Map();
