@@ -39,6 +39,7 @@ on:
       - "v31-5-upload-filenames"
       - "v31-6-ai-review-corrections"
       - "v31-7-classification-layout"
+      - "v31-8-market-csv-replace"
   workflow_dispatch:
 permissions:
   contents: read
@@ -54,25 +55,25 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production 15984bedde92e6e34a9d3f560e59b1f9443ecddb
+          git worktree add --detach /tmp/market-production 8776c1bc0b470a5d2cee73df6c2e8fa11e9afe25
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
-          const base='15984bedde92e6e34a9d3f560e59b1f9443ecddb';
-          const allowed=['.github/workflows/integration-regression.yml','APP_ARCHITECTURE.md','CHANGELOG.md','DEVELOPMENT_RULES.md','PENDING_CHANGES.md','index.html','sw.js','trade-lab.js','tests/integration-browser-smoke.mjs'].sort();
+          const base='8776c1bc0b470a5d2cee73df6c2e8fa11e9afe25';
+          const allowed=['.github/workflows/integration-regression.yml','APP_ARCHITECTURE.md','CHANGELOG.md','DEVELOPMENT_RULES.md','PENDING_CHANGES.md','index.html','sw.js','trade-lab.js','trade-lab-core.js','tests/integration-browser-smoke.mjs','tests/candle-replacement.test.cjs'].sort();
           const changed=execFileSync('git',['diff','--name-only',base,'HEAD'],{encoding:'utf8'}).trim().split('\n').sort();
-          assert.deepEqual(changed,allowed,'Classification layout release scope');
+          assert.deepEqual(changed,allowed,'Date-scoped market-data replacement release scope');
           const before=f=>fs.readFileSync('/tmp/market-production/'+f,'utf8');
-          assert.equal(fs.readFileSync('sw.js','utf8'),before('sw.js').replace('market-state-trade-lab-31-6-ai-review-corrections','market-state-trade-lab-31-7-classification-layout').replace('./trade-lab.js?v=31-6-ai-review-corrections','./trade-lab.js?v=31-7-classification-layout'));
+          assert.equal(fs.readFileSync('sw.js','utf8'),before('sw.js').replaceAll('31-7-classification-layout','31-8-market-csv-replace').replace('trade-lab-core.js?v=29-2-9-entry-polish','trade-lab-core.js?v=31-8-market-csv-replace'));
           const approved=fs.readFileSync('market-state-opening-v30-8.mp4');
           const {createHash}=await import('node:crypto');
           assert.equal(approved.length,9479441);
           assert.equal(createHash('sha256').update(approved).digest('hex'),'df9292b54e323c2801c8c4a07259360952868e0c16729edb21fe4364c7d57fa7');
           assert.ok(!fs.readFileSync('sw.js','utf8').includes('opening-v30-8.mp4'),'Video must remain outside precache');
-          console.log('Exact approved MP4 and classification layout change boundaries verified');
+          console.log('Exact approved MP4 and candle replacement change boundaries verified');
           for(const file of ['trade-lab.js','trade-lab-daily.js','trade-lab-dictation.js','sw.js'])new Function(fs.readFileSync(file,'utf8'));
-          console.log('V31.7 change boundaries and scripts verified');
+          console.log('V31.8 change boundaries and scripts verified');
           const html=fs.readFileSync('index.html','utf8');
           for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){if(match[1].trim())new Function(match[1]);}
           console.log('Inline scripts parse successfully');
@@ -92,6 +93,7 @@ jobs:
           console.log('NEW FAILURES',fresh);
           if(fresh.length){console.log(b);process.exit(1);}
           JS
+          node --test tests/candle-replacement.test.cjs
           node --test tests/ai-review-corrections.test.cjs
           node --test tests/daily-review.test.cjs
           node --test tests/linked-return-v292.test.cjs
