@@ -1,5 +1,11 @@
 # Market State — production release history
 
+## V31.9.1 — Intraday options — December 15, 2026
+
+Released and verified on main 0935e8302e9890094abd5f9bc7e56e88985a5f25, production READY dpl_76GmRZEXfqAHMsD7yHh16GFSSVYP at k-market-state.vercel.app. Order Entry displays 0DTE/1DTE with separate strike, underlying and premium. Confirmed flat, closed same-session next-day IBKR options can reconcile without premium CSV. Strike discrepancies require manual selection. Replay uses the journal ticker before linking. No retroactive edits or schema changes. Desk still assumes same-day expiry at submission.
+
+CI 49659481750 passed 67/67, paired 5/5 and Chromium desktop/mobile. No preview. Production HTML, broker, plan, app and worker HTTP 200. No deployment runtime logs returned. Physical devices untested. Previous production 79c0f99a84a85d71c4139652e243c67cc3258b1d.
+
 ## V31.9 — Device-specific Market State recording — December 15, 2026
 
 Red REC ON / grey REC OFF, permanent origin-only locked market observations and pause gaps, local device preference, offline recovery, daily AI export including sessions without trades, existing cloud/backup protocol. AI grading not yet added.

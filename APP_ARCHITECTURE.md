@@ -1,6 +1,6 @@
 # Market State — architecture and data-safety map
 
-## V31.9.1 pending — intraday options
+## V31.9.1 released — intraday options
 
 Broker eligibility permits resolved same-session IBKR next-day options with matching root and side. Preserve Options and expiry. Strike discrepancy requires manual selection. Replay may use journal ticker independently of premium candles. plannedStrike is optional and separate from plannedEntry and sizing.
 
