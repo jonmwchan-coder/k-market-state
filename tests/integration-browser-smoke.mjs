@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.7")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.8")'),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
  assert.equal(await evaluate("document.querySelector('#dk-settings').firstElementChild.id==='dkCloudAccountCard'"),true,'account card first in Settings');
@@ -838,6 +838,38 @@ try{
     }finally{cloud.syncRiskDeskRecord=oldRisk;}
    })()`),true,'AI review preview, separate data and replay comparison '+width);
   }
+
+  // Replace a synthetic wrong futures contract; assert real IndexedDB persistence and exported evidence.
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.equal(await evaluate(String.raw`(async()=>{
+    const $=id=>document.getElementById(id),check=(v,m)=>{if(!v)throw Error('Candle replace: '+m)},wait=ms=>new Promise(r=>setTimeout(r,ms)),C=window.DKTradeLabCore;
+    const day='2026-12-14',old='CME_MINI:NQZ2026',next='CME_MINI:NQH2027',oldId='NQ|'+old,newId='NQ|'+next,t=C.fromET(day+'T09:30:00')/1000;
+    document.querySelector('[data-dk-tab="dailyJournal"]').click();$('dkJournalDay').value=day;$('dkJournalDay').dispatchEvent(new Event('change',{bubbles:true}));$('dkDailyImports').open=true;$('dkDailySavedData').parentElement.open=true;$('dkDailyClearBatch').click();
+    const csv=(times,base)=>'time,open,high,low,close,volume\n'+times.map((time,i)=>[time,base+i,base+i+1,base+i-1,base+i,1].join(',')).join('\n');
+    const stage=async(button,name,raw)=>{check(!!button,'button exists '+name);const input=$('dkDailyFiles'),original=input.click;input.click=()=>{};try{button.click()}finally{input.click=original}const dt=new DataTransfer();dt.items.add(new File([raw],name,{type:'text/csv'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));for(let i=0;i<150&&input.disabled;i++)await wait(20);check(!input.disabled,'file inspection complete '+name)};
+    const commit=async()=>{const b=$('dkDailyImportReady');check(!b.disabled,'confirmed action enabled '+$('dkDailyBatchStatus').textContent);b.click();for(let i=0;i<150&&$('dkDailyFiles').disabled;i++)await wait(20);check(!$('dkDailyFiles').disabled,'write completed')};
+    const find=id=>[...$('dkDailySavedData').querySelectorAll('[data-replace-candle]')].find(b=>b.dataset.replaceCandle===id);
+    const row=()=>[...$('dkDailyImports').querySelectorAll('[data-daily-upload]')].find(n=>JSON.parse(n.dataset.dailyUpload).hint.symbol==='NQ');
+    for(let i=0;i<100&&!row();i++)await wait(20);
+    await stage(row().parentElement.querySelector('button'),'CME_MINI_NQZ2026, 1_wrong.csv',csv([t-86400,t-86340,t,t+60,t+120],20000));await commit();
+    check(find(oldId),'old data saved');
+    await stage(find(oldId),'CME_MINI_NQH2027, 1_wrong_day.csv',csv([t-86400,t-86340,t-86280],21000));
+    check($('dkDailyImportReady').disabled&&$('dkDailyBatch').textContent.includes('Wrong date'),'wrong date blocked');$('dkDailyClearBatch').click();
+    await stage(find(oldId),'CME_MINI_NQH2027, 1_right.csv',csv([t,t+60,t+120,t+180],21000));
+    check($('dkDailyImportReady').textContent.includes('Replace'),'explicit replacement action');await commit();
+    check(!find(oldId)&&find(newId),'only corrected contract active on selected date: '+$('dkDailySavedData').textContent);
+    check(row().textContent.includes('1_right.csv')&&!row().textContent.includes('1_wrong.csv'),'active filename correct');
+    const raw=await new Promise((ok,bad)=>{const request=indexedDB.open('dk-trade-lab-candles-v1');request.onsuccess=()=>{const db=request.result;if(!db.objectStoreNames.contains('datasets')){db.close();bad(Error('dataset store missing'));return;}const q=db.transaction('datasets').objectStore('datasets').getAll();q.onsuccess=()=>{db.close();ok(q.result)};q.onerror=()=>bad(q.error)};request.onerror=()=>bad(request.error)});
+    check(raw.some(d=>d.id===oldId&&d.bars.some(b=>b.time===t))&&raw.some(d=>d.id.startsWith(newId+'|replace:')),'original and immutable replacement both saved');
+    const active=C.effectiveCandleDatasets(raw),prior=active.find(d=>d.id===oldId),correct=active.find(d=>d.id===newId);check(prior.bars.some(b=>b.time===t-86400)&&!prior.bars.some(b=>b.time===t)&&correct.bars.some(b=>b.time===t&&b.close===21000),'selected date only');
+    $('dkJournalExport').click();for(let i=0;i<100&&!$('dkDailyExportDialog').open;i++)await wait(20);check($('dkDailyExportDialog').open&&$('dkDailyExportDialog').textContent.includes(next),'corrected export coverage');$('dkDailyExportDialog').close();
+    $('dkDailyReplay').click();check($('dkNqPick').value===newId,'Replay selects corrected contract');
+    return true;
+  })()`),true,'actual replace wrong contract on selected day');
+  await send('Page.reload',{ignoreCache:true});await until('window.__marketStateLayoutReady === true');await evaluate("document.querySelector('.startup-skip')?.click()");await until("!document.getElementById('marketStateStartup')");
+  await evaluate("document.querySelector('[data-dk-tab=dailyJournal]').click();document.getElementById('dkJournalDay').value='2026-12-14';document.getElementById('dkJournalDay').dispatchEvent(new Event('change',{bubbles:true}));");
+  await until("[...document.querySelectorAll('#dkDailySavedData [data-replace-candle]')].some(b=>b.dataset.replaceCandle==='NQ|CME_MINI:NQH2027')");
+  assert.equal(await evaluate("![...document.querySelectorAll('#dkDailySavedData [data-replace-candle]')].some(b=>b.dataset.replaceCandle==='NQ|CME_MINI:NQZ2026')"),true,'replacement survives actual reload');
 
   assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('Actual Chromium desktop/mobile DOM smoke passed');
