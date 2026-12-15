@@ -443,6 +443,51 @@ function pastTradeTimes(entryText,exitText,now=Date.now()){
  if(exitAt!==null&&exitAt<entryAt)throw Error('Exit cannot precede entry.');
  return {entryAt,exitAt};
 }
-const api={restoreDraftTemplate,cloneTradeDraft,nextCloneLabel,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,dailyTradeLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,typedTradingAccounts,compatibleTradingAccount,chooseTypedAccount,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,makeTradeNarration,tradeNarrationNotes,tradeNarrationTimeline,blindPacket};
+// Replacement datasets remain immutable raw sources. Only their complete
+// selected-day revision is projected onto canonical source IDs for consumers.
+function candleDatasetId(symbol,source,frame='1m'){return symbol+'|'+source+(frame==='1m'?'':'|'+frame);}
+function candleReplacementMeta(d){
+ const frame=d.timeframe||'1m',base=candleDatasetId(d.symbol,d.source,frame);
+ if(d.id===base)return null;
+ if(!d.id.startsWith(base+'|replace:')||!/^[a-zA-Z0-9-]{8,100}$/.test(d.id.slice(base.length+9)))throw Error('Invalid candle replacement identity');
+ const f=d.files?.[0],m=f?.replacement,suffix=frame==='1m'?'':'|'+frame;
+ if(d.files?.length!==1||!m||typeof m.target!=='string'||!m.target.startsWith(d.symbol+'|')||m.target.includes('|replace:')||!m.target.endsWith(suffix)||m.target.length<=d.symbol.length+1+suffix.length||!/^\d{4}-\d{2}-\d{2}$/.test(m.day)||!Number.isSafeInteger(m.at)||m.at<=0||!Number.isSafeInteger(f.rows)||f.rows<2||f.rows>20000||!Number.isSafeInteger(f.first)||!Number.isSafeInteger(f.last)||f.last<f.first||etDate(f.first*1000)!==m.day||etDate(f.last*1000)!==m.day||!Array.isArray(d.bars)||d.bars.length>f.rows||d.bars.some(b=>b.time<f.first||b.time>f.last||etDate(b.time*1000)!==m.day))throw Error('Invalid candle replacement manifest');
+ return {...m,base,file:f};
+}
+function effectiveCandleDatasets(raw){
+ const active=new Map(),revisions=[];
+ for(const d of raw||[]){
+  const m=candleReplacementMeta(d);
+  if(!m){active.set(d.id,d);continue;}
+  if(d.bars.length===m.file.rows&&d.bars[0]?.time===m.file.first&&d.bars.at(-1)?.time===m.file.last&&d.bars.some(b=>!b.edge))revisions.push({d,m});
+ }
+ // A partial cloud transfer never suppresses the previous complete source.
+ if(!revisions.length)return [...active.values()];
+ const aliases=new Map(),bounds=new Map();
+ const dayBounds=day=>{if(!bounds.has(day)){const next=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10);bounds.set(day,[fromET(day+'T00:00:00')/1000,fromET(next+'T00:00:00')/1000]);}return bounds.get(day);};
+ function withoutDay(d,day){
+  const [start,end]=dayBounds(day);
+  const bars=d.bars.filter(b=>b.time<start||b.time>=end),files=[];
+  for(const f of d.files||[]){
+   if(f.last<start||f.first>=end){files.push(f);continue;}
+   if(f.first<start)files.push({...f,last:start-1});
+   if(f.last>=end)files.push({...f,first:end});
+  }
+  return {...d,bars,files};
+ }
+ revisions.sort((a,b)=>a.m.at-b.m.at||a.d.id.localeCompare(b.d.id));
+ for(const {d,m} of revisions){
+  if(!aliases.has(m.day))aliases.set(m.day,new Map());const links=aliases.get(m.day);
+  const affected=new Set([m.target,m.base,links.get(m.target),links.get(m.base)].filter(Boolean));
+  // Competing replacements and chains converge deterministically across devices.
+  for(const [k,v] of links)if(affected.has(v)||affected.has(k)){affected.add(k);affected.add(v);}
+  for(const id of affected){if(active.has(id))active.set(id,withoutDay(active.get(id),m.day));links.set(id,m.base);}
+  const previous=active.get(m.base),bars=[...(previous?.bars||[]),...d.bars].sort((a,b)=>a.time-b.time);
+  active.set(m.base,{...d,id:m.base,bars,files:[...(previous?.files||[]),m.file]});
+ }
+ return [...active.values()].filter(d=>d.bars.length);
+}
+
+const api={candleDatasetId,candleReplacementMeta,effectiveCandleDatasets,restoreDraftTemplate,cloneTradeDraft,nextCloneLabel,draftSavedMarket,savedMarketSignature,restoredDraftMarket,draftMarketSourceText,pastTradeTimes,createTextSaveBuffer,mergeImportCandles,spxSessionAt,spxSourceSession,tradeDataWindow,tradeDataRequirements,datasetWindowCoverage,requirementCoverage,csvImportKind,lowerCandleIndex,tradePatterns,patternAllowedForDirection,patternPreset,patternManagedFields,patternAutoValues,patternSelectionChange,patternDirectionChange,patternDirectionPatch,dailyRangePreference,parseRangePrice,validateRelevantRange,normalizeRelevantRange,spxSelections,toggleSpxSelection,spxSummary,manualEntryEvent,manualEntryAt,validateManualEntry,manualExitEvent,manualExitAt,validateManualExit,markerBar,tickET,priceSymbol,underlyingSymbol,optionKey,optionFromKey,optionFromText,optionLabel,validMarketSymbol,validMarketPrice,optionForRecord,tradeLayout,executionPoints,letterLabel,dailyTradeLabel,nextLabel,isRemoved,noteHeads,noteVersion,accountKey,accountLabel,typedTradingAccounts,compatibleTradingAccount,chooseTypedAccount,frameSeconds,replayBars,replayStep,developingBar,preEntryCursor,relation,etDate,etInput,fromET,timestamp,csvRows,parseCandles,sameBar,mergeBars,bucket,aggregate,activeLevels,parseLevels,postTradeReviewNotes,makePostTradeReviewNote,makeTradeNarration,tradeNarrationNotes,tradeNarrationTimeline,blindPacket};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
