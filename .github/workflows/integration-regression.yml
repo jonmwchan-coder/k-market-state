@@ -63,7 +63,7 @@ jobs:
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
           const base='79c0f99a84a85d71c4139652e243c67cc3258b1d';
-          const allowed=[".github/workflows/integration-regression.yml","APP_ARCHITECTURE.md","DEVELOPMENT_RULES.md","PENDING_CHANGES.md","index.html","sw.js","tests/integration-browser-smoke.mjs","tests/intraday-one-day.test.cjs","tests/linked-return-v292.test.cjs","tests/paired-release.test.mjs","trade-lab-broker.js","trade-lab-core.js","trade-lab-plan.js","trade-lab-risk-bridge.js","trade-lab.js"];
+          const allowed=[".github/workflows/integration-regression.yml","APP_ARCHITECTURE.md","CHANGELOG.md","DEVELOPMENT_RULES.md","PENDING_CHANGES.md","index.html","sw.js","tests/integration-browser-smoke.mjs","tests/intraday-one-day.test.cjs","tests/linked-return-v292.test.cjs","tests/paired-release.test.mjs","trade-lab-broker.js","trade-lab-core.js","trade-lab-plan.js","trade-lab-risk-bridge.js","trade-lab.js"];
           const changed=execFileSync('git',['diff','--name-only',base,'HEAD'],{encoding:'utf8'}).trim().split('\n').sort();
           assert.deepEqual(changed,allowed,'Intraday option release scope');
           const before=f=>fs.readFileSync('/tmp/market-production/'+f,'utf8');
