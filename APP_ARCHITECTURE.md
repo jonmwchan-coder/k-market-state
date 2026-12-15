@@ -1,6 +1,6 @@
 # Market State — architecture and data-safety map
 
-## V31.7 — Classification presentation (pending)
+## V31.7 — Classification presentation (released)
 
 `trade-lab.js` moves the same native Journal classification select between existing column-control containers or the Performance heading on view changes, preserving selected value and handler. Replay selector is a sibling of the trade picker in its responsive grid; accessible status describes approved, fallback and unresolved fields. Purple text uses per-field `data-ai-corrected` derived from effective `R.aiSummary(r).reviewed`; conflicts stay distinct, no new review persistence. Existing comparison and original timeline remain unchanged. Update HTML title and changed script/SW cache references together.
 
