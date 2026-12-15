@@ -2306,7 +2306,7 @@ function refreshDailyImports(day=brokerDay()){
  }
  for(const {d,count} of dayData){
   const box=el('div',undefined,'dk-record'),frame=d.timeframe||'1m';
-  box.append(el('strong',C.optionLabel(d.symbol)+' · '+frame),el('small',d.source+' · '+count+' complete source bars · '+(frame==='1m'?'Higher frames derived from complete groups':frame==='5s'?'1m derived from complete 12-bar minutes':'Native timeframe; no lower timeframe inference'),'dk-muted'));savedHost.append(box);
+  const head=el('div',undefined,'dk-data-row'),replace=dailyUploadButton('Replace',{kind:'candles',symbol:d.symbol,replaceId:d.id,replaceDay:day,replaceFrame:frame,replaceSource:d.source});replace.dataset.replaceCandle=d.id;replace.title='Replace only '+day+' ET · '+d.source+' · '+frame;head.append(el('strong',C.optionLabel(d.symbol)+' · '+frame+' · '+d.source,'dk-data-title'),replace);const names=dailyCandleNames([{d}],day,d.symbol,null);box.append(head,el('small',([...new Set(names)].join(' / ')||d.source)+' · '+count+' complete source bars','dk-muted'));savedHost.append(box);
  }
  if(!dayData.length)savedHost.append(el('p','No complete candles saved for this date.','dk-muted'));
  renderDailyBatch();
@@ -2322,6 +2322,7 @@ function dailyItemIssue(item,day=brokerDay()){
  if(item.kind==='candles'){
   if(item.hint.symbol&&item.detected.symbol!==item.hint.symbol)return 'Wrong instrument: expected '+C.optionLabel(item.hint.symbol)+', detected '+C.optionLabel(item.detected.symbol)+'.';
   if(item.hint.session&&C.spxSourceSession(item.detected)!==item.hint.session)return 'Wrong SPX source: expected '+(item.hint.session==='cash'?'SP:SPX cash':'SPX500USD / CFD')+'.';
+  if(item.hint.replaceId){if(item.hint.replaceDay!==day)return 'Return to '+item.hint.replaceDay+' ET to replace this file.';if(item.detected.frame!==item.hint.replaceFrame)return 'Replacement must use the same '+item.hint.replaceFrame+' interval.';if(!item.days.includes(day))return mismatchText(item.days,day);}
  }
  if(dateMismatch(item.days,day)&&item.otherDateApproved!==day)return mismatchText(item.days,day);
  if(item.kind==='Topstep'||item.kind==='IBKR'){
@@ -2340,7 +2341,7 @@ function renderDailyBatch(){
  for(const item of dailyBatch){
   const row=el('div',undefined,'dk-record'),head=el('div',undefined,'dk-data-row'),remove=el('button','Remove');
   remove.type='button';remove.disabled=dailyBatchBusy;remove.onclick=()=>{dailyBatch=dailyBatch.filter(x=>x!==item);renderDailyBatch();};head.append(el('strong',item.file.name,'dk-data-title'),remove);
-  row.append(head,el('small',[item.kind,item.sourceDescription,item.rows?item.rows+' rows':null,item.days.length?item.days.join(', ')+' ET':null].filter(Boolean).join(' · '),'dk-muted'));
+  row.append(head,el('small',[item.kind,item.sourceDescription,item.rows?item.rows+' rows':null,item.days.length?item.days.join(', ')+' ET':null].filter(Boolean).join(' · '),'dk-muted'));if(item.hint.replaceId)row.append(el('p','Replace '+item.hint.replaceDay+' ET · '+item.hint.replaceSource+' · '+item.hint.replaceFrame+' with this file. Only this date is changed; any existing data for the replacement source on this date is superseded. All original files remain recoverable.','dk-muted'));
   if(!item.error&&!['saved','duplicate','conflict'].includes(item.state)){
    const controls=el('div',undefined,'dk-batch-options');
    if(item.kind==='Topstep'||item.kind==='IBKR'){
@@ -2350,7 +2351,7 @@ function renderDailyBatch(){
      controls.append(dailyBatchCheckbox(!!item.eastern,'Export timestamps are Eastern (ET)',v=>item.eastern=v));if(item.hasNon0DTE)controls.append(dailyBatchCheckbox(!!item.flatAtStart,'Non-0DTE contracts: no open starting positions',v=>item.flatAtStart=v));
     }
    }
-   if(dateMismatch(item.days,brokerDay())){
+   if(!item.hint.replaceId&&dateMismatch(item.days,brokerDay())){
     controls.append(dailyBatchCheckbox(item.otherDateApproved===brokerDay(),'I intend to import these other dates (not the selected day).',v=>item.otherDateApproved=v?brokerDay():null));
     if(item.days.length===1){const open=el('button','Open '+item.days[0]);open.type='button';open.disabled=dailyBatchBusy;open.onclick=()=>switchJournalDay(item.days[0]);controls.append(open);}
    }
@@ -2361,11 +2362,11 @@ function renderDailyBatch(){
  }
  const ready=dailyBatch.filter(dailyReady).length,blocked=dailyBatch.filter(x=>!['saved','duplicate','conflict'].includes(x.state)&&!dailyReady(x)).length;
  $('dkDailyImportReady').disabled=dailyBatchBusy||!ready;$('dkDailyClearBatch').disabled=dailyBatchBusy;$('dkDailyChooseFiles').disabled=dailyBatchBusy;$('dkDailyFiles').disabled=dailyBatchBusy;
- $('dkDailyImportReady').textContent='Import '+ready+' confirmed file'+(ready===1?'':'s');
+ const replacing=dailyBatch.filter(x=>dailyReady(x)&&x.hint.replaceId).length;$('dkDailyImportReady').textContent=replacing?(ready===replacing?'Replace '+replacing+' confirmed file'+(replacing===1?'':'s'):'Import / replace '+ready+' confirmed files'):'Import '+ready+' confirmed file'+(ready===1?'':'s');
  if(!dailyBatchBusy)tell('dkDailyBatchStatus',dailyBatch.length?ready+' ready · '+blocked+' blocked · '+dailyBatch.filter(x=>['saved','duplicate','conflict'].includes(x.state)).length+' processed':'Choose or drop CSV files to preview before importing.');
 }
 async function stageDailyFiles(files,hint={}){
- if(dailyBatchBusy||!files.length)return;dailyBatchBusy=true;renderDailyBatch();
+ if(dailyBatchBusy||!files.length)return;if(hint.replaceId&&files.length!==1){tell('dkDailyBatchStatus','Choose one replacement CSV at a time.');return;}dailyBatchBusy=true;renderDailyBatch();
  try{
   for(const file of files){
    const item={file,hint:{...hint},kind:'unknown',days:[],state:'pending',account:'',eastern:false,flatAtStart:false,inspecting:true};dailyBatch.push(item);updateDailyUploadLabels();tell('dkDailyBatchStatus','Inspecting '+file.name+'…');
@@ -2395,10 +2396,10 @@ async function importDailyBatch(){
    try{
     let result;
     if(item.kind==='candles'){
-     const run=candleImportQueue.catch(()=>{}).then(()=>importCandles(item.file,null,{stayOnJournal:true,raw:item.raw,journalDay:day,allowOtherDate:item.otherDateApproved===day}));
+     const run=candleImportQueue.catch(()=>{}).then(()=>importCandles(item.file,null,{stayOnJournal:true,raw:item.raw,journalDay:day,allowOtherDate:item.otherDateApproved===day,replacement:item.hint.replaceId?item.hint:null}));
      candleImportQueue=run.catch(()=>{});result=await run;if(result.status==='error')throw Error(result.error);
     }else result=await saveBrokerCSV(item.file,item.kind,item.account,{raw:item.raw,eastern:item.eastern,flatAtStart:item.flatAtStart,journalDay:day,allowOtherDate:item.otherDateApproved===day});
-    item.state=result.status==='conflict'?'conflict':result.status;item.result=importResultText(result,item.kind);item.conflictRows=result.conflictRows||0;item.conflictDetails=(result.conflicts||[]).map(x=>x.reason||String(x)).join('; ');delete item.raw;delete item.detected;refreshRecords();
+    if(result.replaced){dailyBatch=dailyBatch.filter(x=>x===item||!(x.kind==='candles'&&['saved','duplicate','conflict'].includes(x.state)&&x.days.includes(day)&&[item.hint.replaceSource,result.source].some(src=>x.sourceDescription===src+' · '+result.frame)));}item.state=result.status==='conflict'?'conflict':result.status;item.result=result.replaced?'Replaced · '+day+' ET · '+result.rows+' bars · '+result.source:importResultText(result,item.kind);item.conflictRows=result.conflictRows||0;item.conflictDetails=(result.conflicts||[]).map(x=>x.reason||String(x)).join('; ');delete item.raw;delete item.detected;refreshRecords();
    }catch(e){item.error=e.message||String(e);}
   }
  }finally{dailyBatchBusy=false;refreshRecords();refreshBroker();renderDailyBatch();}
@@ -2417,7 +2418,7 @@ async function sessionPacket(day=$('dkDay').value){
  if(!flushLocalHandoff())throw Error('Save the daily journal and capture draft before exporting.');const rows=recordsOn(day),start=C.fromET(day+'T00:00:00'),nextDay=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10),end=C.fromET(nextDay+'T00:00:00');
  const states=store.states.filter(s=>C.etDate(s.at)===day);const carry=store.states.filter(s=>s.at<start).at(-1);
  const levelEvents=store.levels.filter(e=>e.effectiveAt<end||C.etDate(e.recordedAt)===day);
- let freshDatasets,candleStorageWarning=null;try{freshDatasets=await getDatasets();}catch(e){freshDatasets=datasets;candleStorageWarning='Could not read saved candle storage: '+(e.message||String(e));}const candleEvidence=R.candleEvidence(freshDatasets,day);if(candleStorageWarning)candleEvidence.storageWarning=candleStorageWarning;const brokerSequence=daySequence(day);const brokerTrades=brokerRows().filter(t=>C.etDate(t.entryAt)===day);const tradeDataCoverage=brokerTrades.map(t=>({tradeId:t.id,contract:t.contract,window:C.tradeDataWindow({brokerMatch:{trade:t}}),requirements:C.tradeDataRequirements({brokerMatch:{trade:t}}).map(req=>({...req,...C.requirementCoverage(freshDatasets,req)}))}));const optionCoverage=brokerTrades.filter(t=>t.option).map(t=>({tradeId:t.id,contract:t.contract,option:t.option,required:tradeDataCoverage.find(x=>x.tradeId===t.id).requirements.map(req=>({...req,frame:'1m',available:req.state==='complete'}))}));return {schema:'dk-trade-lab-daily-v1',exportVersion:25,reviewPackageVersion:'dk-review-package-v3',aiReviewCorrections:rows.filter(r=>!r.rawBroker).map(r=>R.aiSummary(r)),tradeNarrationNotes:rows.flatMap(r=>C.tradeNarrationTimeline(r).map(n=>({...n,submittedAtET:C.etInput(n.at),submittedAtUtc:new Date(n.at).toISOString(),recordId:r.id,journalLabel:r.fields?.label||null,tradeDateET:r.calendarDate,tradeEntryAt:r.brokerMatch?.trade?.entryAt??C.manualEntryAt(r)??r.fills?.entryAt??r.reportedEntryAt??null,tradeExitAt:r.brokerMatch?.trade?.exitAt??C.manualExitAt(r)??r.fills?.exits?.at(-1)?.at??null}))),postTradeReviewNotes:rows.flatMap(r=>C.postTradeReviewNotes(r).map(n=>({...n,origin:n.origin||(String(n.source||'').includes('replay')?'replay':'unknown'),recordId:r.id,journalLabel:r.fields?.label||null,tradeDateET:r.calendarDate,tradeEntryAt:r.brokerMatch?.trade?.entryAt??C.manualEntryAt(r)??r.fills?.entryAt??r.reportedEntryAt??null,tradeExitAt:r.brokerMatch?.trade?.exitAt??C.manualExitAt(r)??r.fills?.exits?.at(-1)?.at??null}))),decisionDefinitions:R.decisionDefinitions,decisionDefinitionsCatalog:R.definitionsCatalog,independentReviewTags:rows.map(r=>({recordId:r.id,tags:R.reviewTags(r)})).filter(x=>x.tags.length),optionCoverage,tradeDataCoverage,levelTickerCatalog:availableTickers(),calendarDateET:day,exportedAtUtc:new Date().toISOString(),timeZone:'America/New_York',records:rows,currentJournalDetails:rows.filter(r=>latestDetails(r)).map(r=>({recordId:r.id,revisionId:latestDetails(r).id,recordedAt:latestDetails(r).at,fields:currentDetails(r),retrospective:true,concurrentHeads:detailHeads(r).map(n=>n.id)})),manualEntryTimes:rows.filter(r=>C.manualEntryAt(r)!==null).map(r=>({recordId:r.id,label:r.fields?.label||null,entryAt:C.manualEntryAt(r),recordedAt:C.manualEntryEvent(r)?.at,source:'user-reported entry; reconciliation only'})),manualExitTimes:rows.filter(r=>C.manualExitAt(r)!==null).map(r=>({recordId:r.id,label:r.fields?.label||null,exitAt:C.manualExitAt(r),recordedAt:C.manualExitEvent(r)?.at,source:'user-reported final exit; reconciliation only'})),reconciliation:brokerSequence,brokerTrades,brokerImportIssues:[...brokerIssues],tradeTheses:rows.map(R.thesis),captureDrafts:captureDraftArchive().filter(x=>C.etDate(x.savedAt)===day||x.draft?.plan?.at&&C.etDate(x.draft.plan.at)===day||String(x.draft?.retro?.time||'').slice(0,10)===day),activeCaptureDraft:meaningfulCapture(draft)?structuredClone(draft):null,activeDraftWarning:'Unsubmitted draft, not an execution. Inspect timestamps.',syncConflicts:store.syncConflicts||[],candleEvidence,reviewInstructions:{chronology:'Freeze setup and entry at actual entry or decision. An active frozen plan retains its original context and fields; released plans remain in planHistory as earlier versions, not the final plan. Submission state is separately recorded and not necessarily actual entry-time state. Original user labels and retrospective revisions are not independent facts. RetrospectiveMarketState in fields or journal revisions is a user-recalled market state at the reported entry reference; its actual recordedAt remains after entry. Never use it as a contemporaneous snapshot or replace historical state events with it. All postTradeReviewNotes and notes of kind post_trade_review are explicitly hindsight: never use them as contemporaneous setup/entry evidence or let them anchor a blind reconstruction. The replay cursor is historical chart time, not the note creation time. Review price data before revealing outcome. '+R.decisionDefinitions.reviewStandard,master:'Review before explicit commit; reconcile both canonical masters. Preserve executed trades, daily journal, premarket evidence and meaningful thoughts. Keep missed, cancelled and unfilled opportunities separate from executed trades.',market:'Source-separated OHLCV and coverage; no imputation or silent conflict resolution. Prefer cash SPX in RTH; label CFD fallback. Attach original CSVs for missing or uncertain evidence.'},removedRecords:recordsOn(day,true).filter(r=>C.isRemoved(r.id,store.visibility)),visibility:(store.visibility||[]).filter(v=>recordsOn(day,true).some(r=>r.id===v.recordId)),dailyJournal:C.noteVersion(store.dailyNotes||[],day)?.text||'',dailyNotes:(store.dailyNotes||[]).filter(n=>n.day===day),dailyNoteConflicts:C.noteHeads(store.dailyNotes||[],day).length>1,accounts:accounts(),accountEvents:store.accounts||[],states,carryInState:carry||null,levels:levelEvents,styles:store.styles||[],brokerImports:(store.brokerImports||[]).filter(b=>b.calendarDates?.includes(day)),executionVerification:'Manual entry and exit times are user-reported reconciliation hints only, never inferred fills or verified exits. Original broker exports determine execution times and prices.',marketData:'Embedded raw OHLCV with source and coverage. Attach original CSVs where missing or reconciliation requires them.'};
+ let freshDatasets,candleStorageWarning=null;try{freshDatasets=C.effectiveCandleDatasets(await getDatasets());}catch(e){freshDatasets=datasets;candleStorageWarning='Could not read saved candle storage: '+(e.message||String(e));}const candleEvidence=R.candleEvidence(freshDatasets,day);if(candleStorageWarning)candleEvidence.storageWarning=candleStorageWarning;const brokerSequence=daySequence(day);const brokerTrades=brokerRows().filter(t=>C.etDate(t.entryAt)===day);const tradeDataCoverage=brokerTrades.map(t=>({tradeId:t.id,contract:t.contract,window:C.tradeDataWindow({brokerMatch:{trade:t}}),requirements:C.tradeDataRequirements({brokerMatch:{trade:t}}).map(req=>({...req,...C.requirementCoverage(freshDatasets,req)}))}));const optionCoverage=brokerTrades.filter(t=>t.option).map(t=>({tradeId:t.id,contract:t.contract,option:t.option,required:tradeDataCoverage.find(x=>x.tradeId===t.id).requirements.map(req=>({...req,frame:'1m',available:req.state==='complete'}))}));return {schema:'dk-trade-lab-daily-v1',exportVersion:25,reviewPackageVersion:'dk-review-package-v3',aiReviewCorrections:rows.filter(r=>!r.rawBroker).map(r=>R.aiSummary(r)),tradeNarrationNotes:rows.flatMap(r=>C.tradeNarrationTimeline(r).map(n=>({...n,submittedAtET:C.etInput(n.at),submittedAtUtc:new Date(n.at).toISOString(),recordId:r.id,journalLabel:r.fields?.label||null,tradeDateET:r.calendarDate,tradeEntryAt:r.brokerMatch?.trade?.entryAt??C.manualEntryAt(r)??r.fills?.entryAt??r.reportedEntryAt??null,tradeExitAt:r.brokerMatch?.trade?.exitAt??C.manualExitAt(r)??r.fills?.exits?.at(-1)?.at??null}))),postTradeReviewNotes:rows.flatMap(r=>C.postTradeReviewNotes(r).map(n=>({...n,origin:n.origin||(String(n.source||'').includes('replay')?'replay':'unknown'),recordId:r.id,journalLabel:r.fields?.label||null,tradeDateET:r.calendarDate,tradeEntryAt:r.brokerMatch?.trade?.entryAt??C.manualEntryAt(r)??r.fills?.entryAt??r.reportedEntryAt??null,tradeExitAt:r.brokerMatch?.trade?.exitAt??C.manualExitAt(r)??r.fills?.exits?.at(-1)?.at??null}))),decisionDefinitions:R.decisionDefinitions,decisionDefinitionsCatalog:R.definitionsCatalog,independentReviewTags:rows.map(r=>({recordId:r.id,tags:R.reviewTags(r)})).filter(x=>x.tags.length),optionCoverage,tradeDataCoverage,levelTickerCatalog:availableTickers(),calendarDateET:day,exportedAtUtc:new Date().toISOString(),timeZone:'America/New_York',records:rows,currentJournalDetails:rows.filter(r=>latestDetails(r)).map(r=>({recordId:r.id,revisionId:latestDetails(r).id,recordedAt:latestDetails(r).at,fields:currentDetails(r),retrospective:true,concurrentHeads:detailHeads(r).map(n=>n.id)})),manualEntryTimes:rows.filter(r=>C.manualEntryAt(r)!==null).map(r=>({recordId:r.id,label:r.fields?.label||null,entryAt:C.manualEntryAt(r),recordedAt:C.manualEntryEvent(r)?.at,source:'user-reported entry; reconciliation only'})),manualExitTimes:rows.filter(r=>C.manualExitAt(r)!==null).map(r=>({recordId:r.id,label:r.fields?.label||null,exitAt:C.manualExitAt(r),recordedAt:C.manualExitEvent(r)?.at,source:'user-reported final exit; reconciliation only'})),reconciliation:brokerSequence,brokerTrades,brokerImportIssues:[...brokerIssues],tradeTheses:rows.map(R.thesis),captureDrafts:captureDraftArchive().filter(x=>C.etDate(x.savedAt)===day||x.draft?.plan?.at&&C.etDate(x.draft.plan.at)===day||String(x.draft?.retro?.time||'').slice(0,10)===day),activeCaptureDraft:meaningfulCapture(draft)?structuredClone(draft):null,activeDraftWarning:'Unsubmitted draft, not an execution. Inspect timestamps.',syncConflicts:store.syncConflicts||[],candleEvidence,reviewInstructions:{chronology:'Freeze setup and entry at actual entry or decision. An active frozen plan retains its original context and fields; released plans remain in planHistory as earlier versions, not the final plan. Submission state is separately recorded and not necessarily actual entry-time state. Original user labels and retrospective revisions are not independent facts. RetrospectiveMarketState in fields or journal revisions is a user-recalled market state at the reported entry reference; its actual recordedAt remains after entry. Never use it as a contemporaneous snapshot or replace historical state events with it. All postTradeReviewNotes and notes of kind post_trade_review are explicitly hindsight: never use them as contemporaneous setup/entry evidence or let them anchor a blind reconstruction. The replay cursor is historical chart time, not the note creation time. Review price data before revealing outcome. '+R.decisionDefinitions.reviewStandard,master:'Review before explicit commit; reconcile both canonical masters. Preserve executed trades, daily journal, premarket evidence and meaningful thoughts. Keep missed, cancelled and unfilled opportunities separate from executed trades.',market:'Source-separated OHLCV and coverage; no imputation or silent conflict resolution. Prefer cash SPX in RTH; label CFD fallback. Attach original CSVs for missing or uncertain evidence.'},removedRecords:recordsOn(day,true).filter(r=>C.isRemoved(r.id,store.visibility)),visibility:(store.visibility||[]).filter(v=>recordsOn(day,true).some(r=>r.id===v.recordId)),dailyJournal:C.noteVersion(store.dailyNotes||[],day)?.text||'',dailyNotes:(store.dailyNotes||[]).filter(n=>n.day===day),dailyNoteConflicts:C.noteHeads(store.dailyNotes||[],day).length>1,accounts:accounts(),accountEvents:store.accounts||[],states,carryInState:carry||null,levels:levelEvents,styles:store.styles||[],brokerImports:(store.brokerImports||[]).filter(b=>b.calendarDates?.includes(day)),executionVerification:'Manual entry and exit times are user-reported reconciliation hints only, never inferred fills or verified exits. Original broker exports determine execution times and prices.',marketData:'Embedded raw OHLCV with source and coverage. Attach original CSVs where missing or reconciliation requires them.'};
 }
 function fileFor(data,name){return new File([JSON.stringify(data,null,2)],name,{type:'application/json'});}
 function download(file){const u=URL.createObjectURL(file),a=el('a');a.href=u;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}
@@ -2492,7 +2493,7 @@ function validateBackupPayload(p){
  const ids=new Set();
  for(const d of p.datasets){
   if(!validBackupObject(d)||typeof d.id!=='string'||!d.id||ids.has(d.id)||typeof d.symbol!=='string'||typeof d.source!=='string'||!Array.isArray(d.bars)||!Array.isArray(d.files||[]))throw Error('Invalid or duplicate candle dataset.');
-  const frame=d.timeframe||'1m';if(!C.validMarketSymbol(d.symbol)||!CANDLE_FRAMES.includes(frame)||d.id!==d.symbol+'|'+d.source+(frame==='1m'?'':'|'+frame)||C.optionFromKey(d.symbol)&&d.source!==d.symbol)throw Error('Invalid candle source identity: '+d.id);
+  const frame=d.timeframe||'1m';if(!C.validMarketSymbol(d.symbol)||!CANDLE_FRAMES.includes(frame)||C.optionFromKey(d.symbol)&&d.source!==d.symbol)throw Error('Invalid candle source identity: '+d.id);C.candleReplacementMeta(d);
   ids.add(d.id);let prev=-Infinity;
   for(const b of d.bars){if(!validBackupObject(b)||!Number.isSafeInteger(b.time)||b.time<=prev||['open','high','low','close'].some(k=>!Number.isFinite(b[k]))||b.low>Math.min(b.open,b.close)||b.high<Math.max(b.open,b.close)||b.low>b.high||b.volume!=null&&(!Number.isFinite(b.volume)||b.volume<0))throw Error('Invalid OHLCV in '+d.id+' at '+b?.time);prev=b.time;}
  }
@@ -2902,7 +2903,7 @@ async function mergeRecoveryCandles(rows){
     added+=choice.newBars;
    }catch(e){issues.push(d.id+': not merged, '+e.message+'; retry from recovery vault');}
   }
-  datasets=await getDatasets();refreshDataPicks();return {added,conflicts,issues};
+  datasets=C.effectiveCandleDatasets(await getDatasets());refreshDataPicks();return {added,conflicts,issues};
  });
  candleImportQueue=run.catch(()=>{});return run;
 }
@@ -3504,14 +3505,24 @@ async function importCandles(file,symbol,options={}){
   const raw=options.raw??await file.text(),detected=detectCandleImport(raw,file.name,symbol),{source,sourceClass,frame,frameNote,parsed:p}=detected;symbol=detected.symbol;
   const completeDays=[...new Set(p.bars.filter(b=>!b.edge).map(b=>C.etDate(b.time*1000)))].sort();
   if(options.journalDay&&dateMismatch(completeDays,options.journalDay)&&!options.allowOtherDate)throw Error(mismatchText(completeDays,options.journalDay));
-  const hash=await shaText(raw),id=symbol+'|'+source+(frame==='1m'?'':'|'+frame),old=(await getDatasets()).find(x=>x.id===id),merged=C.mergeImportCandles(old?.bars||[],p.bars);
+  const hash=await shaText(raw),id=C.candleDatasetId(symbol,source,frame),saved=await getDatasets();
+   if(options.replacement){
+    const hint=options.replacement,day=options.journalDay,old=C.effectiveCandleDatasets(saved).find(x=>x.id===hint.replaceId);
+    if(day!==hint.replaceDay||!old||old.symbol!==symbol||(old.timeframe||'1m')!==frame||hint.replaceFrame!==frame||!sourceCoverage(old,day)||!completeDays.includes(day))throw Error('Replacement source, interval or selected date changed. Choose Replace again.');
+    const bars=p.bars.filter(b=>C.etDate(b.time*1000)===day);if(bars.length<2||!bars.some(b=>!b.edge))throw Error('Replacement needs at least two candles and complete data for '+day+' ET.');
+    const at=Date.now(),replacement={target:old.id,day,at},fileInfo={name:file.name,sha256:hash,importedAt:at,first:bars[0].time,last:bars.at(-1).time,rows:bars.length,gaps:p.gaps,frameNote,replacement};
+    const value={id:id+'|replace:'+crypto.randomUUID(),symbol,source,sourceClass,timeframe:frame,bars,files:[fileInfo]};C.candleReplacementMeta(value);await putDataset(value);
+    const readback=await getDatasets(),stored=readback.find(x=>x.id===value.id);if(!stored||stored.bars.length!==bars.length||stored.bars.some((b,i)=>!C.sameBar(b,bars[i])||!!b.edge!==!!bars[i].edge))throw Error('Replacement read-back incomplete; original data retained.');
+    datasets=C.effectiveCandleDatasets(readback);refreshDataPicks();window.DKTradeLabCloud?.schedule(true);tell('dkDataStatus','Replaced '+day+' ET · '+source+' · '+frame);return {status:'saved',replaced:true,days:[day],newDates:[day],rows:bars.length,newRows:bars.length,duplicateRows:0,edgeConfirmed:0,conflictRows:0,conflicts:[],symbol,source,frame};
+   }
+   const old=saved.find(x=>x.id===id),merged=C.mergeImportCandles(old?.bars||[],p.bars);
   const days=[...new Set(p.bars.map(b=>C.etDate(b.time*1000)))].sort(),newDates=[...new Set(merged.newTimes.map(t=>C.etDate(t*1000)))].sort();
   const audit={rows:p.bars.length+(p.duplicates||0),newRows:merged.newRows,duplicateRows:merged.duplicateRows+(p.duplicates||0),edgeConfirmed:merged.edgeConfirmed,conflictRows:merged.conflictRows,conflicts:merged.conflicts};
   const changed=!!(merged.newRows||merged.edgeConfirmed),result={status:changed?'saved':audit.conflictRows?'conflict':'duplicate',days,newDates,...audit,symbol,source,frame};
   if(changed){
    const provenance=old?.files||[],fileInfo={name:file.name,sha256:hash,importedAt:Date.now(),first:p.bars[0].time,last:p.bars.at(-1).time,rows:p.bars.length,gaps:p.gaps,frameNote,importAudit:audit},repeat=provenance.some(f=>f.sha256===hash);
    const value={id,symbol,source,sourceClass,timeframe:frame,bars:merged.bars,files:repeat?provenance:[...provenance,fileInfo]};
-   await putDataset(value);datasets=await getDatasets();refreshDataPicks();window.DKTradeLabCloud?.schedule(true);
+   await putDataset(value);datasets=C.effectiveCandleDatasets(await getDatasets());refreshDataPicks();window.DKTradeLabCloud?.schedule(true);
   }
   if(!options.stayOnJournal){const brokerDays=[...new Set(brokerRows().map(t=>C.etDate(t.entryAt)))].filter(day=>days.includes(day)).sort();if(!days.includes(replayDay()))$('dkReplayDay').value=brokerDays.at(-1)||days.at(-1);refreshReplayPick();autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}
   tell('dkDataStatus',importResultText(result,'candles')+' · '+source+' · '+frame+(audit.conflictRows?' · '+audit.conflicts.map(x=>x.reason).join('; '):'')+(sourceClass==='unverified'?' · Provider unverified.':''));
@@ -3520,8 +3531,8 @@ async function importCandles(file,symbol,options={}){
 }
 function validateCloudCandleChunk(p){
  if(p?.schema!=='dk-candle-chunk-v1'||!C.validMarketSymbol(p.symbol)||typeof p.source!=='string'||p.source.length>300||!CANDLE_FRAMES.includes(p.timeframe)||!Number.isSafeInteger(p.start)||p.start%3600!==0||!Array.isArray(p.bars)||p.bars.length<1||p.bars.length>720||!Array.isArray(p.files))throw Error('Invalid candle chunk');
- const id=p.symbol+'|'+p.source+(p.timeframe==='1m'?'':'|'+p.timeframe);
- if(p.id!==id||C.optionFromKey(p.symbol)&&p.source!==p.symbol)throw Error('Candle chunk source mismatch');
+ const id=p.id;
+ if(typeof id!=='string'||C.optionFromKey(p.symbol)&&p.source!==p.symbol)throw Error('Candle chunk source mismatch');
  const seen=new Set(),bars=p.bars.map(b=>{
   if(!Number.isSafeInteger(b.time)||b.time<p.start||b.time>=p.start+3600||b.time%(C.frameSeconds(p.timeframe)<60?C.frameSeconds(p.timeframe):60)||seen.has(b.time))throw Error('Invalid candle timestamp');
   seen.add(b.time);
@@ -3530,7 +3541,7 @@ function validateCloudCandleChunk(p){
  }).sort((a,b)=>a.time-b.time);
  const files=p.files.filter(f=>f&&typeof f.name==='string'&&Number.isFinite(f.first)&&Number.isFinite(f.last)&&f.first<=f.last);
  if(files.length!==p.files.length)throw Error('Invalid file provenance');
- return {id,symbol:p.symbol,source:p.source,sourceClass:p.sourceClass||recognizedCandleSource(p.source)?.sourceClass||'unverified',timeframe:p.timeframe,bars,files};
+ const value={id,symbol:p.symbol,source:p.source,sourceClass:p.sourceClass||recognizedCandleSource(p.source)?.sourceClass||'unverified',timeframe:p.timeframe,bars,files};C.candleReplacementMeta(value);return value;
 }
 function mergeCandleFiles(a,b){
  const map=new Map();for(const f of [...(a||[]),...(b||[])]){const key=f.sha256?JSON.stringify([f.name,f.sha256]):JSON.stringify([f.name,f.importedAt,f.first,f.last,f.rows]),old=map.get(key);if(!old||(f.importedAt||0)<(old.importedAt||0))map.set(key,f);}return [...map.values()].sort((x,y)=>(x.importedAt||0)-(y.importedAt||0)||x.name.localeCompare(y.name));
@@ -3550,7 +3561,7 @@ function mergeCloudCandles(rows,guard){
     applied.push(row.chunk_id);
    }catch(e){errors.push(row.payload?.source+': '+e.message);}
   }
-  guard();if(changed){datasets=await getDatasets();refreshDataPicks();
+  guard();if(changed){datasets=C.effectiveCandleDatasets(await getDatasets());refreshDataPicks();
    if(!panels.replay.hidden){const chosen=selectedRecord();if(!chosen&&!datasets.some(d=>sourceCoverage(d,replayDay())>0))$('dkReplayDay').value=preferredReplayDay();refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart(false,false);else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}
   }
   return {applied,errors};
@@ -4215,11 +4226,11 @@ if(!ACCOUNT_PREVIEW_ONLY&&window.DKTradeLabCloud)window.DKTradeLabCloud.init({mo
 if(storageFault){tell('dkJStatus','Existing journal storage could not be read. Export or inspect storage before recording.');showStorageIssue(storageIssue||Error('Existing journal storage could not be read.'));}
 else {logState('app_open_baseline');if(meaningfulCapture(draft))checkpointDraft(draft,'app_open');if(storageMigrationWarning)showStorageIssue(Error('Compact storage migration not completed: '+storageMigrationWarning));}
 window.addEventListener('dk:statechange',()=>{try{logState('change');}catch(e){console.warn('Trade Lab state log failed',e);}});
-getDatasets().then(x=>{datasets=x;refreshDataPicks();if(!panels.replay.hidden){$('dkReplayDay').value=preferredReplayDay();refreshReplayPick();autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}}).catch(e=>{tell('dkDataStatus','Candle storage unavailable: '+e.message);refreshDailyImports();});
+getDatasets().then(x=>{datasets=C.effectiveCandleDatasets(x);refreshDataPicks();if(!panels.replay.hidden){$('dkReplayDay').value=preferredReplayDay();refreshReplayPick();autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}}).catch(e=>{tell('dkDataStatus','Candle storage unavailable: '+e.message);refreshDailyImports();});
 window.addEventListener('pagehide',()=>{flushLocalHandoff();});document.addEventListener('visibilitychange',()=>{if(document.hidden)flushLocalHandoff();});
 window.addEventListener('hashchange',()=>{try{loadProjectionLink();}catch(e){tell('dkORStatus',e.message);}});
 const driveReturn=new URL(location.href).searchParams.get('drive');if(driveReturn==='connected'||driveReturn==='error'){const clean=new URL(location.href);clean.searchParams.delete('drive');history.replaceState(null,'',clean.href);show('settings');tell('dkDriveStatus',driveReturn==='connected'?'Google authorization completed. Refresh status after Cloud sync signs in.':'Google authorization was not completed. Check the configured redirect URI and try connecting again.');}
-if(location.hash.startsWith('#or='))getDatasets().then(x=>{datasets=x;refreshDataPicks();loadProjectionLink();}).catch(e=>tell('dkORStatus',e.message));
+if(location.hash.startsWith('#or='))getDatasets().then(x=>{datasets=C.effectiveCandleDatasets(x);refreshDataPicks();loadProjectionLink();}).catch(e=>tell('dkORStatus',e.message));
 
 riskUI?.start();
  window.__marketStateLayoutReady=true;window.dispatchEvent(new Event('marketstate:layout-ready'));
