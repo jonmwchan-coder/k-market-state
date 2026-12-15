@@ -1,6 +1,10 @@
 # Market State — architecture and data-safety map
 
-## V31.7 — Classification presentation (pending)
+## V31.8 — Date-scoped candle replacement (candidate)
+
+Candle replacement revisions use immutable IDs `canonicalDatasetId|replace:<uuid>` and one file manifest `{replacement:{target,day,at},rows,first,last}`. Same-symbol/frame; only selected ET-date candles stored. Existing chunk protocol carries original source identity, revision ID and file metadata; no new cloud table or API. Validate on cloud/recovery/backup import; apply only when all manifest bars present. `C.effectiveCandleDatasets` strips superseded dates and projects complete ordered revisions onto canonical source IDs for Replay/coverage/export; raw reads for sync/backup/recovery unchanged. Retain old files; multi-date provenance clipped only in active projection. Older clients reject unrecognized revision IDs, so upgrade all clients.
+
+## V31.7 — Classification presentation (released)
 
 `trade-lab.js` moves the same native Journal classification select between existing column-control containers or the Performance heading on view changes, preserving selected value and handler. Replay selector is a sibling of the trade picker in its responsive grid; accessible status describes approved, fallback and unresolved fields. Purple text uses per-field `data-ai-corrected` derived from effective `R.aiSummary(r).reviewed`; conflicts stay distinct, no new review persistence. Existing comparison and original timeline remain unchanged. Update HTML title and changed script/SW cache references together.
 
