@@ -1,5 +1,11 @@
 # Market State — production release history
 
+## V31.8 — Replace market-data CSV for selected date — December 14, 2026
+
+Single Replace action per saved source/timeframe/date. New contract or source of same instrument and interval supported. Preserve original raw data, other dates and all trade records; use complete replacement for Replay, coverage and daily exports. No schema migration.
+
+**DEPLOYED AND VERIFIED — December 14, 2026 (ET).** Production V31.8 READY `dpl_V9b4nr8xPCbEWr1PFajH35hgkST3`, main `36949700e9ddb747b47a9cc998e89090d63e8304`, [PR #57](https://github.com/jonmwchan-coder/k-market-state/pull/57). Exact candidate `ff97443e81cecf8a71b44776557705c5c09e1ffd` and merged commit have identical Git tree `6e53c998d3a381aa73c12397e84f9afb0926ddfa`. [CI 49445090748](https://github.com/jonmwchan-coder/k-market-state/actions/runs/49445090748) passed 60/60 regression (54/54 baseline, six new replacement tests), 5/5 paired Desk, actual Chromium desktop/mobile including replacement, wrong date, Replay, export and reload. Production alias and HTML/SW/core/Trade Lab assets returned HTTP 200 and exactly matched Git; build 6.455s. No matching error/fatal logs in deployment scan; no external drains. No production records or database migration. Physical-device and authenticated cloud sync not exercised; update all clients before replacement. Prior V31.7 deployment `dpl_C3Pgx32N5xBTxWMZ8G9pLd3siq6M` is code rollback reference; earlier app versions cannot interpret replacement revisions, so do not roll back casually after replacement. No outstanding V31.8 implementation. This docs-only branch is the release checkpoint to reconcile in the next release without an unnecessary production rebuild.
+
 ## V31.7 — Compact classification selectors and reviewed value color — December 14, 2026
 
 Journal classification selector beside column settings; Replay selector beside Trade to replay on desktop/mobile. Remove separate correction indicator tile and AI suffixes; approved effective field values purple, conflicts distinct, unreviewed/original values retain colors. All original records and review history remain unchanged.
