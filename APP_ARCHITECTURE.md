@@ -1,6 +1,6 @@
 # Market State — architecture and data-safety map
 
-## V31.8 — Date-scoped candle replacement (candidate)
+## V31.8 — Date-scoped candle replacement (released V31.8)
 
 Candle replacement revisions use immutable IDs `canonicalDatasetId|replace:<uuid>` and one file manifest `{replacement:{target,day,at},rows,first,last}`. Same-symbol/frame; only selected ET-date candles stored. Existing chunk protocol carries original source identity, revision ID and file metadata; no new cloud table or API. Validate on cloud/recovery/backup import; apply only when all manifest bars present. `C.effectiveCandleDatasets` strips superseded dates and projects complete ordered revisions onto canonical source IDs for Replay/coverage/export; raw reads for sync/backup/recovery unchanged. Retain old files; multi-date provenance clipped only in active projection. Older clients reject unrecognized revision IDs, so upgrade all clients.
 
