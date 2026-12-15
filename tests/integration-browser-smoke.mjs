@@ -247,7 +247,7 @@ try{
     const qty=planHost.querySelector('[name="tradeQuantity"]'),loss=planHost.querySelector('[name="maxLossUsd"]'),deskNote=planHost.querySelector('[data-desk-quantity]');
     const set=(node,v)=>{node.value=v;node.dispatchEvent(new Event('change',{bubbles:true}));planUI.paint();};
     planUI.load(initial,{usePreference:false});
-    if(planUI.capture().plannedStrike!=='7875'||original.confirmationDefaults(planUI.capture()).strike!=='7875.00'||!planHost.querySelector('[name="plannedStrike"]').compareDocumentPosition(planHost.querySelector('[name="plannedEntry"]')))throw Error('Separate strike and underlying');
+    if(planUI.capture().plannedStrike!=='7875'||original.confirmationDefaults(planUI.capture()).strike!=='7875.00'||!(planHost.querySelector('[name="plannedStrike"]').compareDocumentPosition(planHost.querySelector('[name="plannedEntry"]'))&Node.DOCUMENT_POSITION_FOLLOWING))throw Error('Separate strike and underlying');
     const planCorrect=planHost.querySelectorAll('[name="tradeQuantity"]').length===1&&!planHost.querySelector('[data-recommended-qty]')&&qty.value==='7'&&planHost.querySelector('[data-option-exposure]').textContent.includes('$805.00')&&planHost.querySelector('[data-extra-qty]').textContent.includes('$20.00')&&deskNote.textContent.includes('Exceeds Swing Desk risk budget')&&deskNote.textContent.includes('CAD $')&&!deskNote.textContent.includes('quantity unchanged')&&planHost.querySelector('[data-option-exposure]').tagName==='OUTPUT'&&qty.parentElement.contains(planHost.querySelector('[data-extra-qty]'))&&planUI.capture().plannedTradeQuantity===7&&planUI.capture().tradeQuantity==='';
     planUI.load({...initial,plannedPremiumEntry:'2.00',maxLossUsd:'500'},{usePreference:false});
     const defaultFive=qty.value==='5'&&planUI.capture().plannedTradeQuantity===5&&original.confirmationDefaults({...fields,...planUI.capture()}).qty===5;
@@ -423,7 +423,7 @@ try{
    const slideThumb=actual.querySelector('[data-swipe-thumb]');if(slideThumb)slideThumb.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));else{actual.elements.namedItem('confirmed').checked=true;actual.querySelector('button[type=submit]').click();}
    await new Promise(r=>setTimeout(r,1150));
    const saved=H.parse(localStorage.getItem('dk-trade-lab-v1-compact-v1')||localStorage.getItem('dk-trade-lab-v1'));
-   const records=saved.records.filter(x=>x.riskDeskEntry?.entry?.strike===7875.8);
+   const records=saved.records.filter(x=>x.riskDeskEntry?.entry?.strike===7875&&Number(x.fields.plannedEntry)===7875.8&&Number(x.fields.plannedStrike)===7875);
    const record=records[0],e=record?.riskDeskEntry?.entry;
    return {mode,defaults,wheelSaved,rememberedAfterSubmit:loss.value==='900',saved:records.length===1&&record.retrospective===true&&record.reportedEntryAt===C.fromET(time)&&record.calendarDate===time.slice(0,10)&&e.date===time.slice(0,10)&&e.expiry===e.date&&e.time===time.slice(11)&&e.qty===7&&e.plannedLossPct===25&&e.stressPct===50&&record.fields.plannedLossPct==='25'&&record.fields.stressLossMultiple==='2',routed:calls.includes(record?.id)};
   }finally{cloud.syncRiskDeskRecord=old;}
