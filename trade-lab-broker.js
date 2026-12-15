@@ -92,6 +92,22 @@ function groupTopstep(rows,{overrides=[],links=[]}={}){
 }
 function sourceIds(t){return t?.sourceIds||(t?.fills?t.fills.map(f=>f.id):t?[t.id]:[]);}
 function overlaps(a,b){return a.some(x=>b.includes(x));}
+// A next-calendar-day contract can be traded in the intraday journal.
+// Keep its native instrument and expiry. Never infer a flat start from this rule.
+function intradayOneDay(t,r){
+ const f=r?.fields||{},p=r?.plan?.fields||f,o=t?.option;
+ if(t?.broker!=='IBKR'||t.instrument!=='Options'||!o||t.status!=='closed'||t.uncertainStart||t.unresolved||
+    (p.instrument||f.instrument)!=='0DTE'||!Number.isFinite(t.entryAt)||!Number.isFinite(t.exitAt)||t.exitAt<t.entryAt)return false;
+ const day=C.etDate(t.entryAt),root=s=>String(s||'').trim().toUpperCase().replace(/^SPXW$/,'SPX');
+ const ticker=root(p.tradePlanSymbol||f.tradePlanSymbol||r.riskDeskEntry?.entry?.ticker);
+ return !!ticker&&ticker===root(o.underlying)&&o.right===(f.direction==='Long'?'C':'P')&&
+   C.etDate(t.exitAt)===day&&Date.parse(o.expiry)-Date.parse(day)===86400000;
+}
+function strikeReview(t,r){
+ if(!intradayOneDay(t,r))return '';
+ const strike=r.riskDeskEntry?.entry?.strike||r.plan?.fields?.plannedStrike||r.fields?.plannedStrike;
+ return strike&&Number(strike)!==t.option.strike?'Review strike before saving · Journal '+strike+' vs IBKR '+t.option.strike+' · expires '+t.option.expiry:'';
+}
 function eligibilityIssues(t,r){
  const issues=[];
  if(!t||!r)return ['Missing broker trade or journal record'];
@@ -101,7 +117,7 @@ function eligibilityIssues(t,r){
  if(t.status==='open_or_missing_exit'||!Number.isFinite(t.exitAt))issues.push('Broker final exit unavailable');
  const f=r.fields||{},p=r.plan?.fields||f;
  if(f.direction!==t.direction)issues.push('Direction: original journal '+(f.direction||'unknown')+' vs broker '+(t.direction||'unknown'));
- if((p.instrument||f.instrument)!==t.instrument)issues.push('Instrument: original journal '+(p.instrument||f.instrument||'unknown')+' vs broker '+(t.instrument||'unknown'));
+ if((p.instrument||f.instrument)!==t.instrument&&!intradayOneDay(t,r))issues.push('Instrument: original journal '+(p.instrument||f.instrument||'unknown')+' vs broker '+(t.instrument||'unknown'));
  const day=Number.isFinite(t.entryAt)?C.etDate(t.entryAt):null;
  if(r.calendarDate!==day)issues.push('ET date: journal '+(r.calendarDate||'unknown')+' vs broker '+(day||'unknown'));
  const account=C.accountKey(p.account||f.account),other=C.accountKey(t.accountLabel||t.account);
@@ -129,6 +145,7 @@ function matchDiagnostics(t,r,minutes=3){
  const times=matchingTimes(r),limit=minutes*60,diff=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?Math.abs(a-b)/1000:null;
  const entryDeltaSeconds=diff(times.entry,t.entryAt),exitDeltaSeconds=diff(times.exit,t.exitAt),manualExitDeltaSeconds=diff(times.manualExit,t.exitAt);
  const issues=eligibilityIssues(t,r).slice();
+ const review=strikeReview(t,r);if(review)issues.push(review);
  if(activeMatch(r))issues.push('Journal already has a broker link');
  if(suppressed(t,r))issues.push('This pairing was explicitly unlinked or remapped');
  const used=times.evidence.map(e=>{
@@ -251,7 +268,7 @@ function partitionBrokerImport(imports,broker,account,items){
  }
  return {added,duplicates,conflicts,scanned:items.length};
 }
-return {topstep,ibkr,is0DTEFill,ibCampaigns,ibkrScope,validateIBKRGrouping,topstepScope,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
+return {strikeReview,topstep,ibkr,is0DTEFill,ibCampaigns,ibkrScope,validateIBKRGrouping,topstepScope,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
 }
 const core=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeBroker(core);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabBroker=api;

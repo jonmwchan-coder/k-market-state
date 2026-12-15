@@ -22,7 +22,7 @@ function confirmationDefaults(fields={},existing=null,preferPlan=true){
  const lotto=preferPlan&&Object.hasOwn(fields,'lottoMode')?fields.lottoMode===true||fields.lottoMode==='true':existing?existing.lotto===true:fields.lottoMode===true||fields.lottoMode==='true';
  const stress=lotto?100:Object.hasOwn(fields,'plannedLossPct')?(positive(stressFor({...fields,lottoMode:lotto}),100)??''):choose(positive(fields.stressedStopPct,100),existing?.lotto?null:positive(existing?.stressPct,100));
  const root=String(fields.tradePlanSymbol||'').trim().toUpperCase(),ticker=root==='SPX'?'SPXW':root;
- return {ticker:choose(ticker,existing?.ticker),optionType:choose(fields.direction==='Long'?'Call':fields.direction==='Short'?'Put':null,existing?.optionType),strike:choose(strikeValue(fields.plannedEntry),strikeValue(existing?.strike)),price:choose(positive(fields.plannedPremiumEntry,100000),positive(existing?.price,100000)),qty:choose(plannedQty,positive(existing?.qty,99999,true)),time:existing?.time||etParts().time,lotto,stressPct:stress};
+ return {ticker:choose(ticker,existing?.ticker),optionType:choose(fields.direction==='Long'?'Call':fields.direction==='Short'?'Put':null,existing?.optionType),strike:choose(strikeValue(fields.plannedStrike),strikeValue(existing?.strike)),price:choose(positive(fields.plannedPremiumEntry,100000),positive(existing?.price,100000)),qty:choose(plannedQty,positive(existing?.qty,99999,true)),time:existing?.time||etParts().time,lotto,stressPct:stress};
 }
 // Planned loss is a USD scenario, not the stress reserve or permission to trade.
 // Derive a percentage of confirmed gross position premium, not the planned
@@ -140,8 +140,8 @@ function resolveLinkedSource(records){
 function captureHeadingOption(record,fields,details){
  const source=resolveLinkedSource([record]),e=source.entry.entry;
  const edited=details&&Number(details.at)>Number(source.revision?.at??record.recordedAt??0);
- const strike=Number(fields?.plannedEntry),symbol=String(fields?.tradePlanSymbol||'').trim().toUpperCase();
- if(edited&&fields?.instrument==='0DTE'&&String(fields.plannedEntry??'').trim()&&num(strike,.01,99999.99)&&/^[A-Z][A-Z0-9.-]{0,11}$/.test(symbol)&&['Long','Short'].includes(fields.direction)){
+ const strike=Number(fields?.plannedStrike),symbol=String(fields?.tradePlanSymbol||'').trim().toUpperCase();
+ if(edited&&fields?.instrument==='0DTE'&&String(fields.plannedStrike??'').trim()&&num(strike,.01,99999.99)&&/^[A-Z][A-Z0-9.-]{0,11}$/.test(symbol)&&['Long','Short'].includes(fields.direction)){
   return {underlying:symbol==='SPX'?'SPXW':symbol,strike,right:fields.direction==='Long'?'C':'P',expiry:e.expiry};
  }
  return {underlying:e.ticker,strike:e.strike,right:e.optionType==='Call'?'C':'P',expiry:e.expiry};
