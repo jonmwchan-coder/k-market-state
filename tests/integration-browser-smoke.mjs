@@ -30,7 +30,7 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.9")'),true);
+ assert.equal(await evaluate('document.title.includes("V31.9.1")'),true);
  assert.equal(await evaluate(`(()=>{const b=document.getElementById('marketStateRec'),s=document.getElementById('lockStatus');if(!b||b.previousElementSibling!==s||b.disabled||b.getAttribute('aria-pressed')!=='true')throw Error('REC initial layout');const before=JSON.stringify(window.dkMarketStateSnapshot());b.click();if(b.getAttribute('aria-pressed')!=='false'||!b.textContent.includes('REC OFF'))throw Error('REC OFF');b.click();if(b.getAttribute('aria-pressed')!=='true'||!b.textContent.includes('REC ON')||before!==JSON.stringify(window.dkMarketStateSnapshot()))throw Error('REC ON changed timers or live state');return true;})()`),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
