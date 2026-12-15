@@ -2443,6 +2443,8 @@ async function openDailyExport(day,statusId){
   dailyExportDialog.append(el('h4','Journal & review'));
   row('Journal records',String(summary.journal.records),summary.journal.executed+' executed records · '+summary.journal.linked+' confirmed broker links · '+summary.journal.reviewNotes+' trade review notes');
   row('Daily journal',summary.journal.dailyNotes?'Included':'Not recorded',summary.journal.dailyNotes+' saved journal version(s)',summary.journal.dailyNotes?'dk-good':'dk-muted');
+  const observations=packet.marketStateHistory.events,confirmed=observations.filter(e=>e.type==='market_state_locked').length;
+  row('Market State history',observations.length?'Included':'Not recorded',confirmed+' confirmed lock(s) · '+observations.length+' recorder events on this date',observations.length?'dk-good':'dk-muted');
   dailyExportDialog.append(el('h4','Broker executions'));
   if(!summary.brokers.length)dailyExportDialog.append(el('p','No account exports recorded.','dk-muted'));
   for(const b of summary.brokers)row(b.label,b.status==='included'?'Included':b.status==='execution_only'?'Execution only':'Not recorded',b.sourceRows+' source rows for this date · '+b.trades+' grouped trades/campaigns'+(b.uncertain?' · '+b.uncertain+' uncertain/open':'')+(b.status==='not_recorded'?' · zero trades not established':''),b.status==='included'?'dk-good':'dk-muted');
