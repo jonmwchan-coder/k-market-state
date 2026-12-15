@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## V31.8 — Market data replacement rule
+## V31.8 — Market data replacement rule (released)
 
 Only explicit Replace action on saved date/source/interval; one file, matching symbol/interval/date. Different contract/source accepted. New file supersedes old and destination's selected-day bars, not other dates. Do not delete raw data or cloud chunks; preserve full backup, do not alter broker executions. Never activate an incomplete replacement. No separate Exclude, Restore or Delete buttons. Regression-test replacement, wrong-date blocking, replay/export, refresh and partial-sync ordering.
 
