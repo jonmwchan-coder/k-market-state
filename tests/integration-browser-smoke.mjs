@@ -217,7 +217,7 @@ try{
   await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width!==1280});
   await send('Emulation.setTouchEmulationEnabled',{enabled:width!==1280,maxTouchPoints:1});
   const result=await evaluate(String.raw`(async()=>{
-   const original=window.DKRiskBridge,fields={instrument:'0DTE',account:'IBKR 0DTE',direction:'Short',tradePlanSymbol:'SPX',plannedEntry:'7050.25',plannedPremiumEntry:'1.40',tradeQuantity:'2',stressedStopPct:'40',lottoMode:'false'};
+   const original=window.DKRiskBridge,fields={instrument:'0DTE',account:'IBKR 0DTE',direction:'Short',tradePlanSymbol:'SPX',plannedStrike:'7050.25',plannedEntry:'7051.25',plannedPremiumEntry:'1.40',tradeQuantity:'2',stressedStopPct:'40',lottoMode:'false'};
    const date=original.etParts().day,raw=original.makeConfirmedEntry({recordId:'browser-fixture',accountKey:fields.account,fields,actual:{confirmed:true,ticker:'SPXW',optionType:'Put',strike:7050.25,price:1.4,qty:2,time:original.etParts().time}});
    const record={id:raw.recordId,status:'live',calendarDate:date,fields,riskDeskEntry:raw,notes:[]};
    const box=document.createElement('div');document.body.append(box);
@@ -243,10 +243,11 @@ try{
     const planHost=document.createElement('div');document.body.append(planHost);
     let deskBudget={...risk(),remainingCad:131.40,spendableCad:131.40,perTradeCapCad:131.40,fxCadPerUsd:1.4257};
     const planUI=window.DKTradePlan.install(planHost,{direction:()=> 'Long',instrument:()=> '0DTE',account:()=>fields.account,useLinkedRisk:()=>true,linkedRisk:()=>deskBudget});
-    const initial={tradePlanSymbol:'SPX',plannedEntry:'7875.80',plannedPremiumEntry:'2.30',plannedLossPct:'25',stressLossMultiple:'2',stressedStopPct:'50',maxLossUsd:'900'};
+    const initial={tradePlanSymbol:'SPX',plannedStrike:'7875',plannedEntry:'7875.80',plannedPremiumEntry:'2.30',plannedLossPct:'25',stressLossMultiple:'2',stressedStopPct:'50',maxLossUsd:'900'};
     const qty=planHost.querySelector('[name="tradeQuantity"]'),loss=planHost.querySelector('[name="maxLossUsd"]'),deskNote=planHost.querySelector('[data-desk-quantity]');
     const set=(node,v)=>{node.value=v;node.dispatchEvent(new Event('change',{bubbles:true}));planUI.paint();};
     planUI.load(initial,{usePreference:false});
+    if(planUI.capture().plannedStrike!=='7875'||original.confirmationDefaults(planUI.capture()).strike!=='7875.00'||!planHost.querySelector('[name="plannedStrike"]').compareDocumentPosition(planHost.querySelector('[name="plannedEntry"]')))throw Error('Separate strike and underlying');
     const planCorrect=planHost.querySelectorAll('[name="tradeQuantity"]').length===1&&!planHost.querySelector('[data-recommended-qty]')&&qty.value==='7'&&planHost.querySelector('[data-option-exposure]').textContent.includes('$805.00')&&planHost.querySelector('[data-extra-qty]').textContent.includes('$20.00')&&deskNote.textContent.includes('Exceeds Swing Desk risk budget')&&deskNote.textContent.includes('CAD $')&&!deskNote.textContent.includes('quantity unchanged')&&planHost.querySelector('[data-option-exposure]').tagName==='OUTPUT'&&qty.parentElement.contains(planHost.querySelector('[data-extra-qty]'))&&planUI.capture().plannedTradeQuantity===7&&planUI.capture().tradeQuantity==='';
     planUI.load({...initial,plannedPremiumEntry:'2.00',maxLossUsd:'500'},{usePreference:false});
     const defaultFive=qty.value==='5'&&planUI.capture().plannedTradeQuantity===5&&original.confirmationDefaults({...fields,...planUI.capture()}).qty===5;
@@ -405,7 +406,7 @@ try{
   const calls=[];cloud.syncRiskDeskRecord=async id=>{calls.push(id);throw Error('Synthetic offline after local save');};
   const time=C.etInput(Date.now()-180000);
   try{
-   set('instrument','0DTE');set('direction','Long');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('plannedLossPct','25');set('stressLossMultiple','2');set('maxLossUsd','500');set('tradeQuantity','1');
+   set('instrument','0DTE');set('direction','Long');set('plannedStrike','7875');set('plannedEntry','7875.80');set('plannedPremiumEntry','2.30');set('plannedLossPct','25');set('stressLossMultiple','2');set('maxLossUsd','500');set('tradeQuantity','1');
    const t=document.getElementById('dkRetroTime');t.value=time;t.dispatchEvent(new Event('change',{bubbles:true}));
    const loss=f.elements.namedItem('maxLossUsd');loss.click();
    const wheel=document.getElementById('dkPriceWheelTitle').closest('dialog');

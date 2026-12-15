@@ -41,6 +41,7 @@ on:
       - "v31-7-classification-layout"
       - "v31-8-market-csv-replace"
       - "v31-9-market-state-recording"
+      - "v31-9-1-intraday-1dte"
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,17 +57,17 @@ jobs:
       - name: Run regression suite (no production credentials)
         run: |
           node --version
-          git worktree add --detach /tmp/market-production 36949700e9ddb747b47a9cc998e89090d63e8304
+          git worktree add --detach /tmp/market-production 79c0f99a84a85d71c4139652e243c67cc3258b1d
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
-          const base='36949700e9ddb747b47a9cc998e89090d63e8304';
-          const allowed=['.github/workflows/integration-regression.yml','APP_ARCHITECTURE.md','CHANGELOG.md','DEVELOPMENT_RULES.md','PENDING_CHANGES.md','index.html','sw.js','trade-lab.js','trade-lab-core.js','tests/integration-browser-smoke.mjs','market-state-recorder.js','tests/market-state-recorder.test.cjs'].sort();
+          const base='79c0f99a84a85d71c4139652e243c67cc3258b1d';
+          const allowed=[".github/workflows/integration-regression.yml","APP_ARCHITECTURE.md","DEVELOPMENT_RULES.md","PENDING_CHANGES.md","index.html","sw.js","tests/integration-browser-smoke.mjs","tests/intraday-one-day.test.cjs","tests/linked-return-v292.test.cjs","tests/paired-release.test.mjs","trade-lab-broker.js","trade-lab-core.js","trade-lab-plan.js","trade-lab-risk-bridge.js","trade-lab.js"];
           const changed=execFileSync('git',['diff','--name-only',base,'HEAD'],{encoding:'utf8'}).trim().split('\n').sort();
-          assert.deepEqual(changed,allowed,'Market State recording release scope');
+          assert.deepEqual(changed,allowed,'Intraday option release scope');
           const before=f=>fs.readFileSync('/tmp/market-production/'+f,'utf8');
-          assert.equal(fs.readFileSync('sw.js','utf8'),before('sw.js').replaceAll('31-8-market-csv-replace','31-9-market-state-recording').replace("const ASSETS=['./','./index.html',","const ASSETS=['./','./index.html','./market-state-recorder.js?v=31-9-market-state-recording',"));
+          assert.equal(fs.readFileSync('sw.js','utf8'),before('sw.js').replace(/trade-lab(-core|-broker|-risk-bridge|-plan)?\.js\?v=[\w-]+/g,x=>x.split('?')[0]+'?v=31-9-1-strike').replace('trade-lab-31-9-market-state-recording','trade-lab-31-9-1-strike'));
           const approved=fs.readFileSync('market-state-opening-v30-8.mp4');
           const {createHash}=await import('node:crypto');
           assert.equal(approved.length,9479441);

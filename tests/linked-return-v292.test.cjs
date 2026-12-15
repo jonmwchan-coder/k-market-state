@@ -12,7 +12,7 @@ function record(){
 }
 test('confirmation carries newest plan and quantity with two-decimal strike; original activation time retained',()=>{
  const old=record().riskDeskEntry.entry;
- const defaults=B.confirmationDefaults({...fields,plannedEntry:'7060',plannedPremiumEntry:'1.8',tradeQuantity:'3',lottoMode:'true'},old,true);
+ const defaults=B.confirmationDefaults({...fields,plannedStrike:'7060',plannedEntry:'7059.75',plannedPremiumEntry:'1.8',tradeQuantity:'3',lottoMode:'true'},old,true);
  assert.equal(defaults.strike,'7060.00');assert.equal(defaults.price,1.8);assert.equal(defaults.qty,3);assert.equal(defaults.lotto,true);assert.equal(defaults.stressPct,100);assert.equal(defaults.time,old.time);
  const unchanged=B.confirmationDefaults(fields,old,false);assert.equal(unchanged.strike,'7050.25');
 });
@@ -89,7 +89,7 @@ test('risk sizing preserves strict, stress, fee/FX, stale, lockout and pending b
 });
 
 test('saved journal strike displays immediately without changing confirmed execution',()=>{
- const r=record(),before=structuredClone(r.riskDeskEntry),fieldsNew={...r.fields,plannedEntry:'6999'};
+ const r=record(),before=structuredClone(r.riskDeskEntry),fieldsNew={...r.fields,plannedStrike:'6999',plannedEntry:'6998.50'};
  const edit={at:Date.now()+1,fields:fieldsNew};
  assert.equal(B.captureHeadingOption(r,fieldsNew,edit).strike,6999);
  assert.deepEqual(r.riskDeskEntry,before);

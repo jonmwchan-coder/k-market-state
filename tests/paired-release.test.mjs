@@ -12,7 +12,7 @@ const deskPath=process.env.DESK_CANDIDATE;
 if(!deskPath)throw Error('An exact checked-out Desk release candidate is required');
 const load=name=>import(pathToFileURL(resolve(deskPath,'lib',name+'.mjs')).href);
 const [{createRiskBridgeHandler},{applyIntradayHistory},{calculateAccount},{normalizeLinkedEntry}]=await Promise.all(['risk-bridge-handler','intraday','risk','linked-entry'].map(load));
-const fields={instrument:'0DTE',account:accountKey,direction:'Short',tradePlanSymbol:'SPX',plannedEntry:'7050.25',plannedPremiumEntry:'1.40',tradeQuantity:'1',stressedStopPct:'40',maxLossUsd:'70',lottoMode:'false'};
+const fields={instrument:'0DTE',account:accountKey,direction:'Short',tradePlanSymbol:'SPX',plannedStrike:'7050.25',plannedEntry:'7051.25',plannedPremiumEntry:'1.40',tradeQuantity:'1',stressedStopPct:'40',maxLossUsd:'70',lottoMode:'false'};
 const account={id:'cash',name:'Fixture',portfolioType:'0dte',brokerAccountId:'fixture',fx:1.4,mode:'stress',roundStep:0,stressPct:40,riskPct:4,perTradeRiskPct:2,equityCad:10000,buyFeePerContractUsd:1,sellFeePerContractUsd:1,intradaySessions:[]};
 const topCsv='Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,PnL,Size,Type,TradeDay,Commissions\n'+
  'T1,NQZ6,12/11/2026 10:00:00 -05:00,12/11/2026 10:10:00 -05:00,100,110,1,200,1,Long,12/11/2026,2\n'+
