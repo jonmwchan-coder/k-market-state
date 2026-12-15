@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## V31.9 — Market State recording (approved)
+## V31.9 — Market State recording (released / permanent)
 
 Small red REC ON / grey REC OFF immediately right of READY, default ON per browser profile, one-tap pause/resume, no confirmation. Only originating local user action can record; no app-open state snapshot or cloud receipt duplicate. Preserve permanent prior events and test pause metadata without test classifications, including gap when an unrecorded change occurs. Resume never reconstructs earlier test clicks or unfinished decisions. Record confirmed lock deadline, device, event ID, first/last interaction, changed fields and visible classification; independent Pressure/CHOP/reset events do not affect locks. Never treat inherited fields as individually reconfirmed, stale age as error, or missing events as lack of market change. Review only candles available by each observation cutoff, including days without trades. Do not overwrite original user observations with AI or retrospective review. Keep recording preference local and out of portable backups. Preserve existing journal, trade, timer, sync and recovery behavior. No data deletion, production change or deployment without explicit authorization.
 

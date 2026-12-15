@@ -1,6 +1,6 @@
 # Market State — architecture and data-safety map
 
-## V31.9 — Device-origin Market State history (candidate)
+## V31.9 — Device-origin Market State history (released)
 
 `market-state-recorder.js` uses `dk-market-state-recorder-v1:` local preference/device ID, pending fixed-deadline decision and per-event recovery queue. UI lives immediately after lock status; local action handlers call recorder, and existing state change notification only refreshes UI. A lock row uses stable ID, exact absolute edit deadline and first/last input; pressure/filter carry partial observations; resets carry explicit cleared state; gaps contain no classifications. Existing states array, incremental journal queue, immutable state cloud event kind, backups and owner guards reused. No new table or API. Legacy events preserved; fallback saved-draft reconstruction avoids using merged new device histories as proof. Daily package adds versioned marketStateHistory selected ET date with preceding per-device event; carry across gaps forbidden. Recorder preference and unfinished cycle not portable settings; emergency raw recovery includes unsent recorder queue, read-only backup includes queued events. Existing compact browser history has finite quota; no retention policy/deletion, plan future paging/archive if volume warrants. Cloud sync receives events only, not mirrored live controls. No risk or timer changes.
 
