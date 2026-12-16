@@ -1,7 +1,7 @@
 # Market State — production release history
 
 ## V31.10 — December 16, 2026
-Order Entry connected bookmarks, collapsible icon rail and phone selector. Updated title and offline cache.
+Production READY 8f1c5f8, dpl_34K6BioWtQ1yJpzs1cDZYgtaGo7N. Order Entry connected bookmarks, collapsible icon rail and phone selector. Updated title and offline cache.
 
 ## V31.9.6 — December 16, 2026
 Illustrated direction-sensitive thesis selectors; read-only original notes on submitted trade edits; compact note receipt and no autosubmit caution. Exact UI candidate ee54290 passed CI 49879752093; verified production 274827c READY dpl_DFMCdHNyv9kEysYyH2VUJMkZ6EwQ on k-market-state.vercel.app. HTML, SW and changed JS HTTP 200; no runtime errors in initial check. 
