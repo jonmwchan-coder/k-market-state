@@ -22,6 +22,8 @@ with sync_playwright() as pw:
         p.route('**/*',route)
         p.clock.install()
         p.goto('https://localhost/')
+        p.evaluate("document.querySelector('.startup-skip')?.click()")
+        p.clock.fast_forward(1500)
         def mock_voice():
             p.evaluate("""()=>{
               window.DKTradeLabCloud={...window.DKTradeLabCloud,dictationToken:async()=>'mock'};
@@ -62,6 +64,8 @@ with sync_playwright() as pw:
         p.clock.fast_forward(1100)
         assert feed.count()==1 and 'correction' in feed.inner_text() and not note.input_value()
         p.reload()
+        p.evaluate("document.querySelector('.startup-skip')?.click()")
+        p.clock.fast_forward(1500)
         mock_voice()
         press(tab)
         assert feed.count()==1
