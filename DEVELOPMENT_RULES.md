@@ -1,5 +1,8 @@
 # Market State — permanent development rules
 
+## V31.10.2 — December 16, 2026
+Do not include the sticky Live Market State banner as an Order Entry bookmark. Preserve all other navigation and sticky banner clearance.
+
 ## V31.10 — December 16, 2026
 Order Entry bookmarks scroll only. Preserve form nodes, drafts, timers and visible position on collapse. Use pulse, guitar, bulb and shield-X. Fold overlays dismiss on selection.
 
