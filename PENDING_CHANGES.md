@@ -1,16 +1,10 @@
 # Market State — pending changes and permanent handoff
 
-## V31.9.5 pending — Daily Review Studio autosave
+## V31.9.5 — December 16, 2026
 
-Branch v31-9-5-voice-note after f41bee5. Live V31.9.4 at 276802a. Journal alone saves 10 seconds after first unsaved input, including continued typing. Keep immediate blur and background saves. No storage changes. Syntax and three Node regressions passed. Isolated Chromium tests/journal-save.py passed at 1440, 834 and 360 including touch emulation and reload. Physical devices and PWA upgrade untested. Hold for explicit deployment.
+Daily Review Studio saves edits every 10 seconds and immediately on blur. Order Entry submits dictated notes after five idle seconds. Past trades can copy entry time to exit. Journal edits direct notes to Review Notes.
 
-## V31.9.5 pending — Past trade times and journal edits
-
-Integrated on v31-9-5-voice-note after 9275448. Same as entry copies exact ET time. Hide Trade-specific notes during journal edits and point to Review Notes. Node syntax and simulated tests/past-entry-edit.cjs, tests/voice-note.cjs and tests/session-thoughts.cjs passed. Physical device, browser and PWA testing outstanding. Hold for explicit deployment.
-
-## V31.9.5 pending — Order Entry voice notes
-
-Branch v31-9-5-voice-note from a13cf69 (production 276802a). Hold for explicit deployment. Order Entry only. After successful AI dictation, submit the note after five idle seconds. Keyboard edits restart the wait. Voice restart cancels until successful insertion. No automatic trade action. Node syntax, tests/voice-note.cjs and tests/session-thoughts.cjs passed. Local Chromium executable missing. Verify actual microphone, touch and installed PWA on devices. Wait for Jon's trial before extending to other fields.
+Release from v31-9-5-voice-note through b298e73. Syntax, Node and isolated Chromium journal and mock voice checks passed at 1440, 834 and 360. Physical microphone and installed PWA upgrade untested.
 
 ## V31.9.4 — December 16, 2026
 

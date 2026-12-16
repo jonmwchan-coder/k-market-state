@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.9.5 — December 16, 2026
+
+Daily Review Studio saves edits every 10 seconds and immediately on blur. Order Entry submits dictated notes after five idle seconds. Past trades can copy entry time to exit. Journal edits direct notes to Review Notes.
+
 ## V31.9.4 — December 16, 2026
 
 Verified 276802a READY on k-market-state.vercel.app (dpl_4fSv6trSsPLLwGREdcrbvQFs4iW7). Journal shows Session thoughts above broker imports. Daily JSON v26 includes timestamped notes and marks unfinished text by backup time. Saving and loading ideas keeps market context live. Explicit manual freezes remain available.
