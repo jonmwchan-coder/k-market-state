@@ -1,5 +1,9 @@
 # Market State — pending changes and permanent handoff
 
+## V31.9.5 pending — Daily Review Studio autosave
+
+Branch v31-9-5-voice-note after f41bee5. Live V31.9.4 at 276802a. Journal alone saves 10 seconds after first unsaved input, including continued typing. Keep immediate blur and background saves. No storage changes. Syntax and three Node regressions passed. Isolated Chromium tests/journal-save.py passed at 1440, 834 and 360 including touch emulation and reload. Physical devices and PWA upgrade untested. Hold for explicit deployment.
+
 ## V31.9.5 pending — Past trade times and journal edits
 
 Integrated on v31-9-5-voice-note after 9275448. Same as entry copies exact ET time. Hide Trade-specific notes during journal edits and point to Review Notes. Node syntax and simulated tests/past-entry-edit.cjs, tests/voice-note.cjs and tests/session-thoughts.cjs passed. Physical device, browser and PWA testing outstanding. Hold for explicit deployment.

@@ -1506,7 +1506,7 @@ function archiveJournalRecord(r,{fromJournal=false,brokerVerified=false}={}){
  if(confirm('Archive '+label(current)+'?\nSubmitted '+C.etInput(current.recordedAt).replace('T',' ')+' ET.\nOriginal journal details remain recoverable.'))archiveOnly(current);
 }
 let noteDay=$('dkJournalDay').value,noteParents=[],noteDirty=false,notePendingId=null,lastObservedToday=C.etDate();
-const dailyNoteBuffer=C.createTextSaveBuffer(commitDailyNote);
+const dailyNoteBuffer=C.createTextSaveBuffer(commitDailyNote,{delay:10000});
 const DAILY_NOTE_TEMPLATE=window.DKDailyReview.template;
  // An unedited template is a virtual starting point, never a stored revision.
  // Existing saved text, including an intentionally empty note, takes precedence.
@@ -1625,7 +1625,7 @@ $('dkNoteHistory').addEventListener('toggle',renderNoteHistory);
 $('dkJournalToday').onclick=()=>{if(switchJournalDay(C.etDate()))lastObservedToday=C.etDate();};
 for(const field of studio.inputs){
 field.addEventListener('beforeinput',e=>{if(!checkJournalDate()){e.preventDefault();return;}if(e.inputType==='historyUndo'||e.inputType==='historyRedo'){e.preventDefault();undoDailyNote(e.inputType==='historyRedo');}});
-field.addEventListener('input',()=>{if(!noteDirty){noteDirty=true;tell('dkNoteStatus','Editing · saves every 5 seconds or on leaving the field');updateNoteControls();}dailyNoteBuffer.mark();});
+field.addEventListener('input',()=>{if(!noteDirty){noteDirty=true;tell('dkNoteStatus','Editing · saves every 10 seconds or on leaving the field');updateNoteControls();}dailyNoteBuffer.mark();});
 field.addEventListener('focus',checkJournalDate);field.addEventListener('blur',saveDailyNote);
 }
 $('dkJournalDay').onchange=()=>{if(switchJournalDay($('dkJournalDay').value))lastObservedToday=C.etDate();};
