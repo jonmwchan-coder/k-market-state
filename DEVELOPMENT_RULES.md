@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.9.4 pending — Session thoughts
+
+Clear Form must leave a clean form without creating trades. Preserve timestamped thinking from unsubmitted setups for daily AI review even with no trades. Never treat backup time as a note submission or infer trades from thoughts.
+
 ## V31.9.4 pending — Live Market State for saved ideas
 
 Save Idea and overwrite must never freeze Market State. Preserve any explicit freeze on the current draft only. Loading any idea uses live state and restores form inputs and notes. Freeze changes alone do not mark an idea edited.

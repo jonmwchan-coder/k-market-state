@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.9.4 pending — Session thoughts
+
+Daily JSON export v26 projects sessionThoughts from capture backups by ET date, deduplicates note IDs across checkpoints and filters narration already in records. Unfinished text uses the last checkpoint per draft that day. No storage or sync changes.
+
 ## V31.9.4 pending — Live Market State for saved ideas
 
 Saved Ideas keep the existing storage keys and capture shape. Store null plan and empty planHistory. Ignore legacy plan and history when loading an idea without migrating stored rows. Active draft freeze evidence remains separate. Compare form fields except the auto label for unsaved changes.
