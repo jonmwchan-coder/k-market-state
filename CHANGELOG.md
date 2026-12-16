@@ -1,5 +1,8 @@
 # Market State — production release history
 
+## V31.10.2 — December 16, 2026
+Production READY `1ab5ece4022e7e45f59a05df8a477015da015994`, `dpl_9QL51m4t5kBJ7C6mctwurthqsWHX`, PR #59. Removed redundant sticky Market State bookmark only; banner and eight remaining bookmarks retained. Title and PWA assets synchronized. Exact production HTML, SW and order-nav script HTTP 200 and identical to candidate `2b1b3aeb59d2d89131a5faffe0bdf36da74f76be`. Node syntax and simulated navigation at 375/768/834/1194/1440px passed. No matching error/fatal logs. Chromium binary unavailable, physical devices and installed PWA refresh not tested; no CI runs reported. No preview, trading logic, schema or production data changes. Rollback V31.10.1 c10e50d; code only. No pending changes in this release scope.
+
 ## V31.10.1 — December 16, 2026
 Production READY c10e50d, dpl_HEzYT5NBdn15bhBUN2aos4QRhu1N. Order Entry bookmarks account for the sticky banner height and 12px clearance. Market State returns to the capture card.
 
