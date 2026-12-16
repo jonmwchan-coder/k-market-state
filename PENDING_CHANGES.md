@@ -1,8 +1,8 @@
 # Market State — pending changes and permanent handoff
 
-## V31.9.3 pending — Invalidation basis
+## V31.9.3 released — Invalidation basis
 
-Implemented on v31-9-3-invalidation-basis from 2ce022d. Hold for explicit deployment. New plans use the five clarified labels in DEVELOPMENT_RULES.md. Preserve historical strings on load and save. Narrow grids stack the two fields to fit. No change to risk logic, warnings, records or schema. Title, plan script URL and service worker cache synchronized.
+Implemented on v31-9-3-invalidation-basis from 2ce022d. Verified production b01452e READY dpl_FxgDgKiyp3f2FTgu1i2Y5Ujgvinf on k-market-state.vercel.app. Live HTML, service worker and plan script verified. Deployed plan module passed Chromium checks at five widths. No error or fatal runtime logs found at verification. New plans use the five clarified labels in DEVELOPMENT_RULES.md. Preserve historical strings on load and save. Narrow grids stack the two fields to fit. No change to risk logic, warnings, records or schema. Title, plan script URL and service worker cache synchronized.
 Node syntax and isolated Chromium plan checks passed at 320, 360, 768, 834 and 1440 px, including touch emulation, option capture, legacy reload, blank reset, stop calculation and option strike. Branch previews disabled. Physical devices and installed PWA upgrade unverified.
 
 ## V31.9.2 released — Order Entry option prices

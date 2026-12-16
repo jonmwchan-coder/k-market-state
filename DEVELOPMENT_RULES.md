@@ -1,6 +1,6 @@
 # Market State — permanent development rules
 
-## V31.9.3 pending — Invalidation basis
+## V31.9.3 released — Invalidation basis
 
 Use Trigger candle wick high/low, Structural swing high/low, 2B sweep high/low, AOI / level breaks, Range breaks, Other and Undefined. Keep Not recorded as the blank default. Retain historical values when reopened or edited unless the user changes the selection. Do not infer a 2B from a historical Sweep extreme.
 

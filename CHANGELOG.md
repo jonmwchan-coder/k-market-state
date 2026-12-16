@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.9.3 — Invalidation basis — December 16, 2026
+
+Clarify five Order Entry labels and keep original historical selections. Verified production b01452e READY dpl_FxgDgKiyp3f2FTgu1i2Y5Ujgvinf on k-market-state.vercel.app. Live HTML, service worker and plan script verified. Deployed plan module passed Chromium checks at five widths. No error or fatal runtime logs found at verification.
+
 ## V31.9.2 — Order Entry option prices — December 16, 2026
 
 Verified 2ce022d READY on k-market-state.vercel.app (dpl_D5RL7icJJL75PT2GunZ5hJCmkQKh). Strike, Planned entry and Premium share one row across widths.
