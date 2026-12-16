@@ -35,7 +35,6 @@ function initOrderBookmarks(){
  `;
  document.head.append(style);
  const rows=[
- ['#dkCaptureContext','Market State','State','M2 12h5l3-9 4 18 3-9h5'],
  ['[data-field=instrument]','Instrument','Instrument','M12 14l7-7 3-1-1-4-4 1-1 3-7 7 M13 10C9 6 7 9 7 11c-6 0-6 7-3 9s9 2 9-3c3 0 5-4 1-6 M10 15a1 1 0 1 0 0 .1'],
  ['[data-field=thesis]','Trade Thesis','Thesis','M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9z M9 20h6 M11 23h2'],
  ['[name=plannedEntry]','Planned Entry','Entry','M3 6h18v15H3z M3 11h18 M7 15h1m4 0h1m4 0h1M7 18h1m4 0h1m4 0h1 M6 3h12'],
