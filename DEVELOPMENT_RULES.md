@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.9.5 pending — Past trade times and journal edits
+
+Allow identical manual past entry and exit times. Reject earlier exits and preserve broker timestamps. Hide Trade-specific notes on journal edits and use Review Notes for post-trade dictation. Preserve historical observations and show the composer for new trades.
+
 ## V31.9.5 pending — Order Entry voice notes
 
 Trial only on Order Entry trade notes. Wait five idle seconds after AI voice insertion or further text edits. Pause for composition and Clear confirmation. Cancel on recording restart, manual submit, blank input, draft reload and page exit. Keep keyboard-only notes manual. Never submit a trade on a timer. Other fields require approval after user testing.

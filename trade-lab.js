@@ -633,6 +633,7 @@ function scheduleVoiceNote(){
 }
 voiceInput.addEventListener('dk-voice-start',cancelVoiceNote);
 voiceInput.addEventListener('dk-voice-added',()=>{
+ if(draft.editRecordId)return;
  voiceCapture=voiceInput.dataset.dkTradeNoteCapture;
  scheduleVoiceNote();
 });
@@ -652,6 +653,7 @@ function renderCaptureNotes(){
 }
 function submitCaptureNote(){
  cancelVoiceNote();
+ if(draft.editRecordId)return;
  const input=$('dkTradeNoteDraft'),status=$('dkTradeNoteStatus');
  try{
   if(window.DKTradeLabDictation?.isBusy(input))throw Error('Finish dictating before submitting.');
@@ -772,13 +774,15 @@ function refreshCaptureTitle(){
 layout.textContent+='#dkCaptureCard .dk-editing-banner[data-mode=clone]{background:#28203f;border-color:#a78bfa}#dkCaptureCard .dk-editing-banner[data-mode=clone] .dk-editing-info strong{color:#e9d5ff}#dkCaptureCard .dk-editing-banner[data-mode=clone] .dk-editing-info small{color:#cbbade}#dkCaptureCard[data-capture-mode=clone] #dkCaptureContext{position:static;box-shadow:none}.dk-journal-actions .dk-clone-record{color:#e9d5ff;border-color:#8061b4}';
 function refreshCaptureModeBanner(){
  const editing=!!draft.editRecordId,cloning=!editing&&!!draft.cloneSession,restoring=!editing&&!cloning&&!!draft.restoreSession,mode=editing?'edit':cloning?'clone':restoring?'restore':'normal',banner=$('dkEditingBanner'),cancel=$('dkRetroClose'),save=$('dkModeSave');
+ $('dkTradeNoteComposer').hidden=editing;
+ $('dkTradeNoteDraft').readOnly=editing;
  $('dkCaptureCard').dataset.captureMode=mode;banner.dataset.mode=mode;banner.hidden=mode==='normal';cancel.hidden=mode==='normal';save.hidden=mode==='normal';
  $('dkClear').hidden=mode!=='normal';$('dkSubmit').hidden=cloning;$('dkSaveDraft').hidden=cloning;save.textContent=cloning?'Confirm Clone':'Save changes';save.disabled=false;
  if(cloning){
   const x=draft.cloneSession;tell('dkEditingRecordTitle','Clone '+x.sourceLabel+' → Trade '+suggestLabel());tell('dkEditingDescription','Adjust this new trade. Confirm Clone only after a fill.');cancel.textContent='Cancel';cancel.title='Cancel clone and restore the previous form';cancel.setAttribute('aria-label','Cancel clone');save.title='Submit this clone as a new executed trade';
  }else if(editing){
   const r=editTarget();tell('dkEditingRecordTitle','Editing Trade '+(currentDetails(r).label||draft.fields?.label||'Unknown')+' · '+(r?.calendarDate||captureDay())+' ET');
-  tell('dkEditingDescription','Save changes adds a revision to this trade.');
+  tell('dkEditingDescription','Add post-trade observations in Review Notes.');
   cancel.textContent='✕ Cancel editing';cancel.title='Leave this edit without changing the saved trade';cancel.setAttribute('aria-label','Cancel editing saved trade');save.title='Save a revision to the existing trade';
  }else if(restoring){
   const x=draft.restoreSession,stamp=Number.isFinite(x.savedAt)?C.etInput(x.savedAt).replace('T',' ')+' ET':'unknown saved time';
@@ -837,7 +841,11 @@ layout.textContent+=`
 `;
 function updatePastTradeTimes(){
  const box=$('dkPastTradeTimes'),enabled=!!draft.retro?.enabled&&!draft.editRecordId,row=$('dkEntryTimeRow');
- box.hidden=true;row.dataset.inlinePast='false';if(!enabled)return;
+ box.hidden=true;row.dataset.inlinePast='false';
+ if(!enabled){
+  // A fresh past trade must not inherit a prior broker exit or its lock.
+  $('dkPastExitTime').value='';$('dkPastExitTime').disabled=false;return;
+ }
  setEntryTimeEditor(false);
  const entry=$('dkPastEntryTime'),exit=$('dkPastExitTime'),linked=draft.retro.tradeId?retroChoices().find(x=>x.tradeId===draft.retro.tradeId)?.trade:null;
  entry.value=linked&&Number.isFinite(linked.entryAt)?C.etInput(linked.entryAt):draft.retro.time||'';
@@ -940,6 +948,27 @@ const pastModule=el('section',undefined,'dk-past-state-module');pastModule.id='d
 panels.journal.append(pastTimeDialog);
 const pastPicker=window.DKTradePlan.installReferenceTime({host:pastTimeDialog,date:$('dkPastPickerDate'),time:$('dkPastPickerTime'),getDay:()=>C.etDate(),getTime:()=>C.etInput().slice(11,16),onNow:()=>{$('dkPastPickerDate').value=C.etDate();$('dkPastPickerSeconds').value=C.etInput().slice(17,19);}});
 let pastPickerSession=null;
+const sameTime=el('button','Same as entry');
+sameTime.type='button';sameTime.id='dkPastSameTime';
+function pickerTimestamp(){
+ const sec=$('dkPastPickerSeconds'),raw=sec.value.trim();
+ if(sec.validity?.badInput||raw!==''&&(!/^\d{1,2}$/.test(raw)||Number(raw)>59))throw Error('Seconds must be 0 to 59.');
+ return $('dkPastPickerDate').value.trim()+'T'+$('dkPastPickerTime').value+':'+String(Number(raw)||0).padStart(2,'0');
+}
+sameTime.onclick=()=>{
+ const p=pastPickerSession;
+ if(!p||!pastTimeDialog.open||draft.editRecordId||$('dkPastExitTime').disabled)return;
+ try{
+  const entry=p.kind==='entry'&&!p.timeLocked?pickerTimestamp():draft.retro.time;
+  C.pastTradeTimes(entry,entry);
+  if(p.kind==='entry')$('dkPastCombinedExit').value=entry;
+  else{
+   pastPicker.reset({date:entry.slice(0,10),time:entry.slice(11,16)});
+   $('dkPastPickerSeconds').value=entry.slice(17,19)||'0';
+  }
+  tell('dkPastPickerStatus','');
+ }catch(e){tell('dkPastPickerStatus',e.message);}
+};
 function renderCombinedPastState(){
  const p=pastPickerSession;if(!p)return;const host=$('dkPastCombinedChoices');
  const captions={htf:'65m HTF',regime:'5m Regime',leg:'1m Leg',lean:'Lean',pressure:'Pressure'},labels={TrendBull:'Trend ↑',TrendBear:'Trend ↓'};
@@ -952,7 +981,7 @@ function renderCombinedPastState(){
 function openPastTime(kind='entry'){
  if(pastTimeDialog.open||draft.editRecordId&&!editTarget()?.retrospective)return;
  if(kind==='exit'&&(!draft.retro?.enabled||$('dkPastExitTime').disabled||draft.editRecordId))return;
- const live=snapshot();if(!draftTextBuffer.flush())return;const seed=(kind==='entry'?draft.retro?.time:draft.retro?.exitTime)||C.etInput(live.at);
+ const live=snapshot();if(!draftTextBuffer.flush())return;const seed=(kind==='entry'?draft.retro?.time:draft.retro?.exitTime)||C.etInput(live.at).slice(0,16);
  const recalled=R.retrospectiveStateValue(draft.fields),state=structuredClone(recalled?.state||live.state||{});
  // No historical claim about the live trade filter is made for a new past entry.
  if(!recalled)delete state.noTrade;
@@ -964,6 +993,8 @@ function openPastTime(kind='entry'){
  pastModule.hidden=kind!=='entry';$('dkPastPickerClear').hidden=kind!=='exit';$('dkPastClearEntry').hidden=editing||!draft.retro?.enabled;
  $('dkPastCombinedExitRow').hidden=editing;$('dkPastCombinedExit').value=$('dkPastExitTime').value||draft.retro?.exitTime||'';$('dkPastCombinedExit').disabled=!!$('dkPastExitTime').disabled;
  $('dkPastCombinedExit').max=C.etInput();
+ (kind==='entry'?$('dkPastClearEntry'):$('dkPastPickerClear')).before(sameTime);
+ sameTime.hidden=editing||$('dkPastExitTime').disabled;
  renderCombinedPastState();pastTimeDialog.showModal();
 }
 function finishPastTime(clear=false){
@@ -972,8 +1003,7 @@ function finishPastTime(clear=false){
  if((draft.handoffId||null)!==handoffId){tell('dkPastPickerStatus','The active draft changed. Reopen this editor.');pastPickerSession=null;pastTimeDialog.close();return;}
  try{
   if(clear&&kind!=='exit')return;
-  const sec=$('dkPastPickerSeconds'),raw=sec.value.trim();if(!clear&&!p.timeLocked&&(sec.validity?.badInput||raw!==''&&(!/^\d{1,2}$/.test(raw)||Number(raw)>59)))throw Error('Seconds must be 0 to 59.');
-  const value=p.timeLocked?draft.retro.time:clear?'':$('dkPastPickerDate').value.trim()+'T'+$('dkPastPickerTime').value+':'+String(Number(raw)||0).padStart(2,'0');
+  const value=p.timeLocked?draft.retro.time:clear?'':pickerTimestamp();
   if(kind==='entry'){
    if(draft.editRecordId){
     if(p.changed){const previous=draft,at=C.fromET(draft.retro.time);draft={...draft,fields:{...readFields(),retrospectiveMarketState:R.makeRetrospectiveState(p.state,at,Date.now(),'custom_state_from_current')}};if(!saveDraft()){draft=previous;throw Error('Entry state was not saved.');}}
@@ -1227,7 +1257,7 @@ function planContext(value,live){return value?.retro?.enabled?null:value?.restor
 function releaseFrozenPlan(value,at){if(!value?.plan)return value;return {...value,plan:null,planHistory:[...(value.planHistory||[]),{...structuredClone(value.plan),unfrozenAt:at}]};}
 // Past entry state is now edited in the same time popup; the live market state
 // and original journal observations remain untouched.
-layout.textContent+=`#dkPastTimeDialog{width:min(610px,calc(100% - 20px));max-height:90dvh;overflow:auto}#dkPastCombinedState{margin:12px 0 8px;padding:10px;border:1px solid #514064;background:#1c1626;border-radius:11px}#dkPastCombinedState .dk-head{gap:7px;margin:0 0 4px}#dkPastCombinedState .dk-head strong{font-size:14px;color:#e9d5ff}#dkPastUseCurrent{min-height:36px;font-size:11px;white-space:nowrap}#dkPastCombinedState .dk-past-state-rows{display:grid;gap:5px;margin-top:9px}#dkPastCombinedState .dk-past-state-row{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:6px}#dkPastCombinedState .dk-past-state-row small{font-size:11px;font-weight:700;color:#c9bedb}#dkPastCombinedState .dk-past-state-options{display:flex;gap:4px;min-width:0}#dkPastCombinedState .dk-past-state-options button{flex:1 1 0;min-width:0;padding:5px 3px;min-height:38px;font-size:11px;white-space:normal;overflow-wrap:anywhere;border-radius:7px}#dkPastCombinedState button[aria-pressed=true][data-tone=good]{background:#163a29;border-color:#4ade80;color:#bbf7d0}#dkPastCombinedState button[aria-pressed=true][data-tone=bad]{background:#48202e;border-color:#fb7185;color:#fecdd3}#dkPastCombinedState button[aria-pressed=true][data-tone=amber]{background:#49351b;border-color:#fbbf24;color:#fde68a}#dkPastCombinedState button[aria-pressed=true][data-tone=neutral]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkPastCombinedExitRow{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12px;color:#c9bedb;flex-wrap:wrap}#dkPastCombinedExit{flex:1;min-width:145px;min-height:38px;color:#e9e2f2;background:#15111e;border:1px solid #65507b;border-radius:8px;padding:5px}#dkPastClearEntry{width:100%;margin-top:9px;min-height:38px;font-size:12px}#dkCaptureContext[hidden],#dkCaptureCard #dkRetroCancelTime,#dkCaptureCard #dkPastTradeTimes[hidden]{display:none!important}@media(max-width:420px){#dkPastCombinedState{padding:7px}#dkPastCombinedState .dk-past-state-row{grid-template-columns:62px minmax(0,1fr)}#dkPastCombinedState .dk-past-state-options button{font-size:10px;min-height:40px}#dkPastTimeDialog [data-ref-time-wheels] .dk-price-digit{height:96px}}`;
+layout.textContent+=`#dkCaptureCard #dkTradeNoteComposer[hidden]{display:none!important}#dkPastSameTime{min-height:42px;margin:6px 6px 0 0;font-size:13px}#dkPastTimeDialog{width:min(610px,calc(100% - 20px));max-height:90dvh;overflow:auto}#dkPastCombinedState{margin:12px 0 8px;padding:10px;border:1px solid #514064;background:#1c1626;border-radius:11px}#dkPastCombinedState .dk-head{gap:7px;margin:0 0 4px}#dkPastCombinedState .dk-head strong{font-size:14px;color:#e9d5ff}#dkPastUseCurrent{min-height:36px;font-size:11px;white-space:nowrap}#dkPastCombinedState .dk-past-state-rows{display:grid;gap:5px;margin-top:9px}#dkPastCombinedState .dk-past-state-row{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:6px}#dkPastCombinedState .dk-past-state-row small{font-size:11px;font-weight:700;color:#c9bedb}#dkPastCombinedState .dk-past-state-options{display:flex;gap:4px;min-width:0}#dkPastCombinedState .dk-past-state-options button{flex:1 1 0;min-width:0;padding:5px 3px;min-height:38px;font-size:11px;white-space:normal;overflow-wrap:anywhere;border-radius:7px}#dkPastCombinedState button[aria-pressed=true][data-tone=good]{background:#163a29;border-color:#4ade80;color:#bbf7d0}#dkPastCombinedState button[aria-pressed=true][data-tone=bad]{background:#48202e;border-color:#fb7185;color:#fecdd3}#dkPastCombinedState button[aria-pressed=true][data-tone=amber]{background:#49351b;border-color:#fbbf24;color:#fde68a}#dkPastCombinedState button[aria-pressed=true][data-tone=neutral]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkPastCombinedExitRow{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12px;color:#c9bedb;flex-wrap:wrap}#dkPastCombinedExit{flex:1;min-width:145px;min-height:38px;color:#e9e2f2;background:#15111e;border:1px solid #65507b;border-radius:8px;padding:5px}#dkPastClearEntry{width:100%;margin-top:9px;min-height:38px;font-size:12px}#dkCaptureContext[hidden],#dkCaptureCard #dkRetroCancelTime,#dkCaptureCard #dkPastTradeTimes[hidden]{display:none!important}@media(max-width:420px){#dkPastCombinedState{padding:7px}#dkPastCombinedState .dk-past-state-row{grid-template-columns:62px minmax(0,1fr)}#dkPastCombinedState .dk-past-state-options button{font-size:10px;min-height:40px}#dkPastTimeDialog [data-ref-time-wheels] .dk-price-digit{height:96px}}`;
 layout.textContent+='#dkCaptureContext[data-mode=retro]{position:static;box-shadow:none;border-color:#88633a}#dkCaptureContext[data-mode=retro] #dkContextMode{color:#fcd34d}#dkCaptureContext[data-mode=retro] #dkSnapshot{display:block}#dkCaptureContext[data-mode=retro] .dk-retro-state-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#dkCaptureContext .dk-retro-state-field{min-width:0;border:1px solid #443654;background:#1c1626;border-radius:9px;padding:6px}#dkCaptureContext .dk-retro-state-field small{display:block;color:#c9bedb;font-weight:700;font-size:12px;margin-bottom:5px}#dkCaptureContext .dk-retro-state-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#dkCaptureContext .dk-retro-state-choices button{min-height:39px;width:100%;min-width:0;font-size:12px;padding:5px 3px;white-space:normal;overflow-wrap:anywhere;border-radius:7px}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=good]{background:#163a29;border-color:#4ade80;color:#bbf7d0}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=bad]{background:#48202e;border-color:#fb7185;color:#fecdd3}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=amber]{background:#49351b;border-color:#fbbf24;color:#fde68a}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=neutral]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkCaptureContext .dk-retro-state-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px}#dkCaptureContext .dk-retro-state-footer button{font-size:11px;min-height:32px;padding:3px 6px}@media(max-width:600px){#dkCaptureContext[data-mode=retro] .dk-retro-state-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}';
 layout.textContent+='#dkCaptureContext .dk-retro-quick{display:flex;align-items:center;flex-wrap:wrap;gap:6px}#dkCaptureContext .dk-retro-quick button{font-size:12px;min-height:36px;padding:5px 10px}#dkCaptureContext .dk-retro-quick button[aria-pressed=true]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkCaptureContext .dk-retro-quick small{font-size:11px;flex:1 1 130px}#dkCaptureContext .dk-retro-saved{font-size:12px;line-height:1.5;margin:5px 0}#dkCaptureContext .dk-retro-editor{margin-top:6px;font-size:12px}#dkCaptureContext .dk-retro-editor summary{cursor:pointer;padding:5px 0;color:#c9bedb}';
 layout.textContent+='#dkCaptureContext .dk-restored-state-heading{padding:8px 9px;background:#292039;border:1px solid #735b97;border-radius:8px;margin:2px 0 6px}#dkCaptureContext .dk-restored-state-heading strong{display:block;color:#e9d5ff;font-size:13px;line-height:1.35}#dkCaptureContext .dk-restored-state-heading small{display:block;font-size:11px;margin-top:3px}';
@@ -1366,7 +1396,7 @@ $('dkClear').onclick=()=>{draft.fields=readFields();rememberDailyRange(draft.fie
 function capture(status,confirmedEntry=null){
   if(draft.riskDeskRecordId){const existing=store.records.find(r=>r.id===draft.riskDeskRecordId);if(existing)return finishSavedCapture(existing,receiptForRecord(existing,Date.now()));}
  const cloneSession=draft.cloneSession;if(cloneSession){const already=store.records.find(r=>r.id==='clone-'+cloneSession.id);if(already)return finishSavedCapture(already,receiptForRecord(already,Date.now()));}
- if(window.DKTradeLabDictation?.isBusy($('dkTradeNoteDraft'))||$('dkTradeNoteDraft').value.trim()){const message='Finish dictating and press Submit Note before saving the trade.';tell('dkTradeNoteStatus',message);$('dkTradeNoteComposer').scrollIntoView({block:'center'});if(status!=='live')showCaptureReceipt('Trade not saved',message,'warning');return;}
+ if(!draft.editRecordId&&(window.DKTradeLabDictation?.isBusy($('dkTradeNoteDraft'))||$('dkTradeNoteDraft').value.trim())){const message='Finish dictating and press Submit Note before saving the trade.';tell('dkTradeNoteStatus',message);$('dkTradeNoteComposer').scrollIntoView({block:'center'});if(status!=='live')showCaptureReceipt('Trade not saved',message,'warning');return;}
  if(!syncPastTradeTimes())return;
  const rawFields=readFields();if(!checkRangeForCapture(rawFields))return;const fields=capturedRangeFields(rawFields);if(!gexWallValid(fields))return tell('dkJStatus','SPX GEX wall: enter a positive price, or leave price blank.');if(!fields.direction||!fields.instrument){const message='Select direction and instrument. Other unknowns may remain blank.';tell('dkJStatus',message);if(status!=='live')showCaptureReceipt('Trade not saved',message,'warning');return;}
  if(draft.editRecordId)return saveJournalRevision(fields);

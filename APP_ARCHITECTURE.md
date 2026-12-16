@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.9.5 pending — Past trade times and journal edits
+
+The past trade dialog copies the selected entry including seconds into the exit field. New manual picker values start at zero seconds. Existing timestamps and explicit Now keep seconds. Core pastTradeTimes already accepts equality. Reset stale exit controls when leaving past entry. Journal edit mode hides the composer and makes its textarea read-only. Existing narration stays with the trade.
+
 ## V31.9.5 pending — Order Entry voice notes
 
 trade-lab-dictation.js signals recording start and successful insertion on dkTradeNoteDraft. The Order Entry composer owns one in-memory idle timer tied to the handoff ID and current text. It calls submitCaptureNote, preserving existing timestamps, storage and failure handling. Reload restores draft text without rearming.
