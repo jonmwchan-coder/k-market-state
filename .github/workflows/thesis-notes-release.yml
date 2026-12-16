@@ -1,0 +1,31 @@
+name: Thesis and notes release checks
+on:
+  push:
+    branches:
+      - v31-9-6-thesis-notes
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          node --test tests/*.test.cjs
+          node tests/past-entry-edit.cjs
+          node tests/voice-note.cjs
+          node tests/session-thoughts.cjs
+          node --check trade-lab.js
+          node --check trade-lab-dictation.js
+      - run: |
+          python -m pip install playwright
+          python -m playwright install chromium --with-deps
+          CHROME_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path);p.stop()')" python tests/thesis-notes.py
+          PATH="$RUNNER_TEMP/bin:$PATH"
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -sf "$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path);p.stop()')" "$RUNNER_TEMP/bin/chromium"
+          python tests/voice-note.py

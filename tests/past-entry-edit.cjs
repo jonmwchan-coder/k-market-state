@@ -27,7 +27,7 @@ vm.runInNewContext(banner+'}\nthis.refresh=refreshCaptureModeBanner;',ctx);
 $('dkTradeNoteDraft').value='retained';
 for(const id of ['journalId',null]){
  draft.editRecordId=id;ctx.refresh();
- assert.equal($('dkTradeNoteComposer').hidden,!!id);
+ assert.equal($('dkTradeNoteEditor').hidden,!!id);
  assert.equal($('dkTradeNoteDraft').readOnly,!!id);
  assert.equal($('dkTradeNoteDraft').value,'retained');
 }

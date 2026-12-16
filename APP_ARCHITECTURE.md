@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.9.6 — Trade Thesis and note UI
+The existing thesis form select remains canonical for serialization, legacy values, presets, gate and classification; button state mirrors it and direction changes only illustration orientation/color. Historical note feed uses existing narration timeline without altering records; hidden editor wrapper contains controls. The existing dictation attach routine groups the confirmation with Submit Note. No persistence, risk, schema, sync or auth changes.
+
+
 ## V31.9.5 — Daily Review Studio
 
 Only dailyNoteBuffer uses a 10-second interval from first dirty input. Preserve immediate saves on blur, navigation and page hide. Leave the shared five-second default unchanged.

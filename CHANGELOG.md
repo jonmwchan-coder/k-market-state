@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.9.6 — candidate (not yet released)
+Illustrated direction-sensitive thesis selectors; read-only original notes on submitted trade edits; compact note receipt and no autosubmit caution. 
+
+
 ## V31.9.5 — December 16, 2026
 
 Daily Review Studio saves edits every 10 seconds and immediately on blur. Order Entry submits dictated notes after five idle seconds. Past trades can copy entry time to exit. Journal edits direct notes to Review Notes.

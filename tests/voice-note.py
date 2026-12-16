@@ -47,7 +47,7 @@ with sync_playwright() as pw:
             p.clock.fast_forward(6000)
             assert feed.count()==0
             press(mic)
-            p.wait_for_function("document.querySelector('#dkTradeNoteStatus').textContent.includes('Auto-submit')")
+            p.wait_for_function("document.querySelector('#dkTradeNoteDraft').value.includes('Voice test') && !document.querySelector('#dkTradeNoteStatus').textContent.includes('Auto-submit')")
         note.fill('typed')
         p.clock.fast_forward(6000)
         assert note.input_value()=='typed'

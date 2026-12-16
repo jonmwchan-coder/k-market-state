@@ -1,5 +1,9 @@
 # Market State — pending changes and permanent handoff
 
+## V31.9.6 — December 16, 2026 — candidate (production authorized)
+Branch v31-9-6-thesis-notes, base ac0f0b9 (V31.9.5). Seven existing thesis options presented as direct illustrated choices below direction, mirrored and colored for Long/Call vs Short/Put. Preserve blank and legacy choices, canonical hidden select, presets and existing decision logic. In submitted-trade edits preserve read-only timestamped narration history, hide editable note controls. Inline Note submitted receipt directly left of Submit Note; remove idle hint, keep five-second timer. No data or risk changes. Local 67 regression tests and focused voice/past/session tests passed; browser executable missing locally, isolated Chromium CI required before release. User requested production only after verification. 
+
+
 ## V31.9.5 — December 16, 2026
 
 Daily Review Studio saves edits every 10 seconds and immediately on blur. Order Entry submits dictated notes after five idle seconds. Past trades can copy entry time to exit. Journal edits direct notes to Review Notes.
