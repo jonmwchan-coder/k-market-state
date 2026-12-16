@@ -50,7 +50,7 @@ function initOrderBookmarks(){
  const row={selector,title,short,path,button};
  button.onclick=()=>{
  if(mode==='phone'||mode==='fold')layout(false);
- const top=Math.max(0,Math.min(document.documentElement.scrollHeight-innerHeight,scrollY+row.el.getBoundingClientRect().top-offset()));
+ const top=Math.max(0,Math.min(document.documentElement.scrollHeight-innerHeight,scrollY+targetTop(row)-offset(row)));
  bottomChoice=top>=document.documentElement.scrollHeight-innerHeight-1?row:null;
  schedule();
  window.scrollTo({top,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
@@ -58,13 +58,21 @@ function initOrderBookmarks(){
  return row;
  });
  let bottomChoice,mode,expanded,active,visible=[],frame;
- const offset=()=>mode==='phone'?nav.getBoundingClientRect().top+56:14;
+ const banner=panel.querySelector('#dkCaptureContext');
+ const targetTop=row=>row.el===banner?panel.querySelector('#dkCaptureCard').getBoundingClientRect().top:row.el.getBoundingClientRect().top;
+ const offset=row=>{
+ const phoneBottom=mode==='phone'?nav.getBoundingClientRect().top+56:0;
+ if(!banner?.getClientRects().length||row?.el===banner)return Math.max(14,phoneBottom);
+ const rect=banner.getBoundingClientRect();
+ const stickyTop=parseFloat(getComputedStyle(banner).top)||0;
+ return Math.max(phoneBottom,stickyTop+rect.height+12);
+ };
  const key=()=> 'ms-order-bookmarks-v1-'+mode;
  function update(){
  frame=0;
  if(panel.hidden||nav.hidden)return;
  const last=scrollY+innerHeight>=document.documentElement.scrollHeight-2;
- const current=last?(visible.includes(bottomChoice)?bottomChoice:visible.at(-1)):visible.filter(r=>r.el.getBoundingClientRect().top<=offset()+6).at(-1)||visible[0];
+ const current=last?(visible.includes(bottomChoice)?bottomChoice:visible.at(-1)):visible.filter(r=>targetTop(r)<=offset(r)+6).at(-1)||visible[0];
  if(!current)return;
  if(active!==current){
  active?.button.removeAttribute('aria-current');active=current;
@@ -132,6 +140,7 @@ function initOrderBookmarks(){
  watch.observe(panel,{attributes:true,attributeFilter:['hidden']});
  watch.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
  new ResizeObserver(()=>layout()).observe(panel);
+ if(banner)new ResizeObserver(schedule).observe(banner);
  layout();
 }
 if(window.__marketStateLayoutReady)initOrderBookmarks();else window.addEventListener("marketstate:layout-ready",initOrderBookmarks,{once:true});
