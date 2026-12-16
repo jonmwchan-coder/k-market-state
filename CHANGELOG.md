@@ -1,7 +1,7 @@
 # Market State — production release history
 
 ## V31.9.6 — December 16, 2026
-Illustrated direction-sensitive thesis selectors; read-only original notes on submitted trade edits; compact note receipt and no autosubmit caution. Exact UI candidate ee54290 passed CI 49879752093; production verification follows main release. 
+Illustrated direction-sensitive thesis selectors; read-only original notes on submitted trade edits; compact note receipt and no autosubmit caution. Exact UI candidate ee54290 passed CI 49879752093; verified production 274827c READY dpl_DFMCdHNyv9kEysYyH2VUJMkZ6EwQ on k-market-state.vercel.app. HTML, SW and changed JS HTTP 200; no runtime errors in initial check. 
 
 
 ## V31.9.5 — December 16, 2026
