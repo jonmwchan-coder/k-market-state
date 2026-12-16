@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.9.5 pending — Order Entry voice notes
+
+trade-lab-dictation.js signals recording start and successful insertion on dkTradeNoteDraft. The Order Entry composer owns one in-memory idle timer tied to the handoff ID and current text. It calls submitCaptureNote, preserving existing timestamps, storage and failure handling. Reload restores draft text without rearming.
+
 ## V31.9.4 released — Journal thoughts list
 
 Daily Journal uses sessionThoughts for its collapsible list and refreshes from the actual packet during export. Clear Form records cleared_form in the existing checkpoint reason when notes exist. Older ambiguous backups use Saved draft.

@@ -72,7 +72,10 @@ async function send(job){
   let res;try{res=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({audio,mime:blob.type,model:job.model}),signal:controller.signal});}finally{clearTimeout(timeout);}
   const json=await res.json().catch(()=>({}));if(!res.ok)throw Error(json.error||'Transcription failed. Try again.');
   const text=String(json.text||'').trim();if(!text)throw Error('No speech detected.');
-  finish(job,'');if(append(job,text))job.status.textContent='Added to note';
+  finish(job,'');if(append(job,text)){
+   job.status.textContent='Added to note';
+   if(job.field.id==='dkTradeNoteDraft')job.field.dispatchEvent(new Event('dk-voice-added'));
+  }
  }catch(e){finish(job,e.message||'Transcription failed.');}
 }
 function stop(job){if(job.recorder?.state==='recording'){clearTimeout(job.timer);clearInterval(job.clock);state(job,'sending','Transcribing…');job.status.textContent='Finishing recording…';job.recorder.stop();}}
@@ -80,6 +83,7 @@ async function start(job,bookmark){
  if(active){if(active===job&&job.recorder?.state==='recording')stop(job);else job.status.textContent='Finish the other voice note first.';return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){job.status.textContent='This browser does not support microphone recording.';return;}
  if(!window.DKTradeLabCloud?.dictationToken){job.status.textContent='Cloud sync unavailable. Reload the app.';return;}
+ if(job.field.id==='dkTradeNoteDraft')job.field.dispatchEvent(new Event('dk-voice-start'));
  active=job;job.recoveryKey=recoveryKey(job.field);job.original=job.field.value;job.context=context(job.field);job.selection=bookmark?.value===job.original&&bookmark.context===job.context?bookmark:selectionBookmark(job.field);job.model=job.select.value;job.chunks=[];if(!recoveryKey(job.field)){job.recovery.hidden=true;job.copy.hidden=true;}state(job,'starting','Starting…');job.status.textContent='Opening microphone…';
  try{
   await window.DKTradeLabCloud.dictationToken();

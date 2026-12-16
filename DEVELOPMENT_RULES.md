@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.9.5 pending — Order Entry voice notes
+
+Trial only on Order Entry trade notes. Wait five idle seconds after AI voice insertion or further text edits. Pause for composition and Clear confirmation. Cancel on recording restart, manual submit, blank input, draft reload and page exit. Keep keyboard-only notes manual. Never submit a trade on a timer. Other fields require approval after user testing.
+
 ## V31.9.4 released — Journal thoughts list
 
 Keep Session thoughts between the Journal panels and Broker executions. Show ET, text and source. The green indicator means inclusion in daily JSON only. Distinguish unfinished text by backup time.

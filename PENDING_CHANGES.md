@@ -1,5 +1,9 @@
 # Market State — pending changes and permanent handoff
 
+## V31.9.5 pending — Order Entry voice notes
+
+Branch v31-9-5-voice-note from a13cf69 (production 276802a). Hold for explicit deployment. Order Entry only. After successful AI dictation, submit the note after five idle seconds. Keyboard edits restart the wait. Voice restart cancels until successful insertion. No automatic trade action. Node syntax, tests/voice-note.cjs and tests/session-thoughts.cjs passed. Local Chromium executable missing. Verify actual microphone, touch and installed PWA on devices. Wait for Jon's trial before extending to other fields.
+
 ## V31.9.4 — December 16, 2026
 
 Verified 276802a READY on k-market-state.vercel.app (dpl_4fSv6trSsPLLwGREdcrbvQFs4iW7). Journal shows Session thoughts above broker imports. Daily JSON v26 includes timestamped notes and marks unfinished text by backup time. Saving and loading ideas keeps market context live. Explicit manual freezes remain available.
