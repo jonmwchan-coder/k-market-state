@@ -1,14 +1,14 @@
 # Market State — architecture and data-safety map
 
-## V31.9.4 pending — Journal thoughts list
+## V31.9.4 released — Journal thoughts list
 
 Daily Journal uses sessionThoughts for its collapsible list and refreshes from the actual packet during export. Clear Form records cleared_form in the existing checkpoint reason when notes exist. Older ambiguous backups use Saved draft.
 
-## V31.9.4 pending — Session thoughts
+## V31.9.4 released — Session thoughts
 
 Daily JSON export v26 projects sessionThoughts from capture backups by ET date, deduplicates note IDs across checkpoints and filters narration already in records. Unfinished text uses the last checkpoint per draft that day. No storage or sync changes.
 
-## V31.9.4 pending — Live Market State for saved ideas
+## V31.9.4 released — Live Market State for saved ideas
 
 Saved Ideas keep the existing storage keys and capture shape. Store null plan and empty planHistory. Ignore legacy plan and history when loading an idea without migrating stored rows. Active draft freeze evidence remains separate. Compare form fields except the auto label for unsaved changes.
 

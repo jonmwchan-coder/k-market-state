@@ -1,16 +1,9 @@
 # Market State — pending changes and permanent handoff
 
-## V31.9.4 pending — Journal thoughts list
+## V31.9.4 — December 16, 2026
 
-Branch v31-9-4-live-ideas after a337e09 includes Journal Session thoughts and the earlier live ideas work. Isolated Chromium now available. Verified reload, clear, active draft, export parity, no trades, empty date and responsive layout at 1440, 834 and 360 px. Node checks passed. No Vercel branch previews. Physical devices and installed PWA upgrade untested. Hold for release.
-
-## V31.9.4 pending — Session thoughts
-
-Integrated on v31-9-4-live-ideas after 6238383. Daily export includes timestamped thoughts and separately labeled unfinished text. Node syntax and tests/session-thoughts.cjs passed. Branch previews disabled. Chromium executable missing, physical and PWA checks pending. Hold for explicit release.
-
-## V31.9.4 pending — Live Market State for saved ideas
-
-Branch v31-9-4-live-ideas from release checkpoint 1356ffb, live main b01452e V31.9.3. Hold for explicit deployment. Save and overwrite now keep live context, manual freezes stay on the active draft only, and Load ignores legacy snapshots. Node syntax and isolated save, overwrite, manual freeze, notes, serialized draft reload, legacy load and asset checks passed. Browser executable unavailable. Check browser, touch and installed PWA on release.
+Verified 276802a READY on k-market-state.vercel.app (dpl_4fSv6trSsPLLwGREdcrbvQFs4iW7). Journal shows Session thoughts above broker imports. Daily JSON v26 includes timestamped notes and marks unfinished text by backup time. Saving and loading ideas keeps market context live. Explicit manual freezes remain available.
+Released from v31-9-4-live-ideas. Node and isolated Chromium checks passed at 1440, 834 and 360 px. Production HTML, SW and JS returned HTTP 200. No error/fatal runtime logs found at verification. Physical devices and installed PWA upgrade untested.
 
 ## V31.9.3 released — Invalidation basis
 

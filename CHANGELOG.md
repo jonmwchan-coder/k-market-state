@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.9.4 — December 16, 2026
+
+Verified 276802a READY on k-market-state.vercel.app (dpl_4fSv6trSsPLLwGREdcrbvQFs4iW7). Journal shows Session thoughts above broker imports. Daily JSON v26 includes timestamped notes and marks unfinished text by backup time. Saving and loading ideas keeps market context live. Explicit manual freezes remain available.
+
 ## V31.9.3 — Invalidation basis — December 16, 2026
 
 Clarify five Order Entry labels and keep original historical selections. Verified production b01452e READY dpl_FxgDgKiyp3f2FTgu1i2Y5Ujgvinf on k-market-state.vercel.app. Live HTML, service worker and plan script verified. Deployed plan module passed Chromium checks at five widths. No error or fatal runtime logs found at verification.
