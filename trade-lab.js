@@ -57,7 +57,7 @@ function appendHistoryEvent(field,event){
  try{window.DKTradeLabCloud?.schedule();queueHistoryCompaction();}catch(e){console.warn('Incremental event saved; follow-up scheduling failed',e);}
  return true;
 }
-function scheduleArchiveRender(){clearTimeout(archiveRenderTimer);archiveRenderTimer=setTimeout(()=>renderCaptureArchive(),300);}
+function scheduleArchiveRender(){clearTimeout(archiveRenderTimer);archiveRenderTimer=setTimeout(()=>{renderCaptureArchive();if(!panels.dailyJournal.hidden&&!thoughtsBox.hidden)renderSessionThoughts($('dkJournalDay').value);},300);}
 function saveDraft(){
  if(restoreInProgress)return false;
  const textPending=draftTextBuffer.pending();
@@ -149,7 +149,49 @@ journalPrev.onclick=()=>moveJournalDay(-1);journalNext.onclick=()=>moveJournalDa
 const journalTrades=el('section',undefined,'dk-card');journalTrades.innerHTML='<h2>Trades for this day</h2><p id="dkJournalTradeSummary" class="dk-muted" role="status"></p><div id="dkJournalTradeRows" class="dk-journal-trade-rows"></div><p class="dk-muted">Saved records and imported executions only. Unmatched entries may refer to the same trade; missing records are not evidence of no trades.</p>';
 panels.dailyJournal.append(journalTrades);
 const dailyImportBox=el('details',undefined,'dk-card');dailyImportBox.id='dkDailyImports';dailyImportBox.innerHTML='<summary>Broker executions, market data &amp; reconciliation</summary><h2>Broker executions</h2><p id="dkDailyImportDate" class="dk-muted"></p><div id="dkDailyAccounts" class="dk-list"></div><h2>Market data required for replay</h2><p id="dkDailyCoverageStatus" class="dk-muted" role="status"></p><div id="dkDailyCoverage" class="dk-list"></div><details><summary>All saved market data for this date</summary><div id="dkDailySavedData" class="dk-list"></div></details><div id="dkDailyDrop" class="dk-batch-drop"><strong>Drop all your CSV files here</strong><small class="dk-muted">Topstep · IBKR · NQ · SPX cash / CFD · stocks · exact option premiums</small><button type="button" id="dkDailyChooseFiles" class="dk-primary">Choose files</button><input type="file" id="dkDailyFiles" accept=".csv,text/csv" multiple hidden></div><p id="dkDailyBatchStatus" class="dk-status" role="status"></p><div id="dkDailyBatch" class="dk-list"></div><div class="dk-actions"><button type="button" id="dkDailyImportReady" class="dk-primary" disabled>Import confirmed files</button><button type="button" id="dkDailyClearBatch">Clear file list</button></div><details id="dkDailyBrokerDetails"><summary>Reconcile trades / individual import</summary></details><button type="button" id="dkDailyReplay" style="margin-top:10px">Open replay for this date</button>';
-panels.dailyJournal.append(dailyImportBox);
+const thoughtsBox=el('details',undefined,'dk-card');thoughtsBox.id='dkSessionThoughts';
+thoughtsBox.innerHTML='<summary><span>Session thoughts</span><span class="dk-thought-count"></span><span class="dk-thought-check">✓ Included in GPT export</span></summary><div class="dk-thought-list"></div>';
+panels.dailyJournal.append(thoughtsBox,dailyImportBox);
+layout.textContent+=`
+#dkSessionThoughts{min-width:0;container-type:inline-size}
+#dkSessionThoughts summary{cursor:pointer;font-weight:750;line-height:24px}
+.dk-thought-count{display:inline-block;margin-left:8px;background:#382952;color:#ddc7ff;font-size:12px;padding:0 8px;border-radius:20px;line-height:21px}
+.dk-thought-check{float:right;color:#71dfb2;font-size:12px;font-weight:600}
+.dk-thought-list{clear:both;margin-top:8px;max-height:320px;overflow:auto}
+.dk-thought-line{display:grid;grid-template-columns:82px minmax(0,1fr) 135px;gap:4px 12px;align-items:baseline;padding:10px 2px;border-top:1px solid var(--studio-border);font-size:14px;line-height:1.4}
+.dk-thought-line time{font-variant-numeric:tabular-nums;color:#ceb3ff;font-weight:650}
+.dk-thought-line span{white-space:pre-wrap;overflow-wrap:anywhere}
+.dk-thought-line small{color:var(--studio-muted);text-align:right;font-size:12px}
+.dk-thought-head{font-size:12px;font-weight:600;color:var(--studio-muted);padding-bottom:6px}
+@container (max-width:540px){
+ .dk-thought-line{grid-template-columns:1fr auto}
+ .dk-thought-line span{grid-row:2;grid-column:1/-1}
+ .dk-thought-head{display:none}
+ .dk-thought-line time:after{content:" ET"}
+}
+@container (max-width:370px){.dk-thought-check{float:none;display:block;margin-left:18px}}
+`;
+function renderSessionThoughts(day,items){
+ if(!items){
+  const start=C.fromET(day+'T00:00:00'),next=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+  items=sessionThoughts(captureDraftArchive(),store.records,start,C.fromET(next+'T00:00:00'));
+ }
+ thoughtsBox.querySelector('.dk-thought-count').textContent=items.length;
+ thoughtsBox.querySelector('.dk-thought-check').hidden=!items.length;
+ const list=thoughtsBox.querySelector('.dk-thought-list');
+ list.replaceChildren();
+ if(!items.length){list.append(el('p','No session thoughts for this date.','dk-muted'));return;}
+ const head=el('div',undefined,'dk-thought-line dk-thought-head');
+ head.append(el('div','Time (ET)'),el('div','Thought'),el('small','Source'));list.append(head);
+ for(const n of items){
+  const line=el('div',undefined,'dk-thought-line'),time=el('time',(n.atET||n.checkpointAtET).slice(11));
+  time.dateTime=n.atUtc||n.checkpointAtUtc;
+  const source=n.captureId===draft.handoffId?'Active draft':n.clearedForm?'Cleared form':'Saved draft';
+  line.append(time,el('span',n.text),el('small',source+(n.checkpointAt!=null?' · Backup time':'')));
+  list.append(line);
+ }
+}
+
 const journalExportBox=el('section',undefined,'dk-card');journalExportBox.id='dkJournalExportBox';journalExportBox.innerHTML='<h2>Daily review export</h2><p id="dkJournalExportDate" class="dk-muted"></p><button type="button" id="dkJournalExport" class="dk-primary">Share / export this day to GPT</button><p id="dkJournalExportStatus" class="dk-status" role="status"></p>';
 panels.dailyJournal.append(journalExportBox);
  const aiImportBox=el('section',undefined,'dk-card');aiImportBox.id='dkAIReviewImport';
@@ -941,7 +983,7 @@ function checkpointDraft(value=draft,reason='autosave'){
  if(!copy.handoffId)copy.handoffId=value===draft?(draft.handoffId=uid()):'legacy-'+(copy.plan?.at||copy.retro?.time||uid());
  const prior=(store.captureDrafts||[]).filter(x=>x.deviceId===captureDeviceId&&x.draftId===copy.handoffId).sort((a,b)=>a.savedAt-b.savedAt||a.id.localeCompare(b.id)).at(-1);
  const content=v=>{const {lastSavedMarket,...rest}=v||{};return JSON.stringify(rest);};
- if(prior?.savedMarket&&content(prior.draft)===content(copy)&&C.savedMarketSignature(prior.savedMarket)===C.savedMarketSignature(savedMarket))return true;
+ if(reason!=='cleared_form'&&prior?.savedMarket&&content(prior.draft)===content(copy)&&C.savedMarketSignature(prior.savedMarket)===C.savedMarketSignature(savedMarket))return true;
  const now=Date.now(),entry={id:uid(),draftId:copy.handoffId,deviceId:captureDeviceId,savedAt:now,recordedAt:now,reason,draft:copy,savedMarket};
  const ok=appendHistoryEvent('captureDrafts',entry)||persist({...store,captureDrafts:[...(store.captureDrafts||[]),entry]});
  if(ok&&value===draft)try{draft.lastSavedMarket=savedMarket;localStorage.setItem(DRAFT,JSON.stringify(draft));}catch(e){}
@@ -1287,7 +1329,7 @@ $('dkFreeze').onclick=()=>{
  if(checkpointDraft(draft,'frozen_plan'))tell('dkJStatus','Plan and market state frozen. '+(draft.plan.gate.warnings.length?'Recorded with gate warnings. ':'')+'Save the draft or record the outcome when known.'+(rangeSaveNote(frozenFields)?' '+rangeSaveNote(frozenFields)+'.':''));
 };
 $('dkSaveDraft').onclick=()=>{draft.fields=readFields();rememberDailyRange(draft.fields,!!draft.rangeExplicit);if(!meaningfulCapture(draft))return tell('dkJStatus','Nothing to save yet.');if(saveDraft()&&checkpointDraft(draft,'manual_save'))tell('dkJStatus','Draft saved on this device; cloud sync when signed in. Restore from Saved capture drafts.');};
-$('dkClear').onclick=()=>{draft.fields=readFields();rememberDailyRange(draft.fields,!!draft.rangeExplicit);if(!saveDraft()||!archiveCaptureDraft())return;draft={};if(!saveDraft())return;loadDraft();syncPastTimeControls();refreshSnapshot();tell('dkJStatus','Draft cleared. Today’s relevant range retained; clear the range separately with ×.');};
+$('dkClear').onclick=()=>{draft.fields=readFields();rememberDailyRange(draft.fields,!!draft.rangeExplicit);if(!saveDraft()||!checkpointDraft(draft,(draft.fields.tradeNotes?.length||draft.fields.tradeNoteDraft)?'cleared_form':'archived'))return;draft={};if(!saveDraft())return;loadDraft();syncPastTimeControls();refreshSnapshot();tell('dkJStatus','Draft cleared. Today’s relevant range retained; clear the range separately with ×.');};
 function capture(status,confirmedEntry=null){
   if(draft.riskDeskRecordId){const existing=store.records.find(r=>r.id===draft.riskDeskRecordId);if(existing)return finishSavedCapture(existing,receiptForRecord(existing,Date.now()));}
  const cloneSession=draft.cloneSession;if(cloneSession){const already=store.records.find(r=>r.id==='clone-'+cloneSession.id);if(already)return finishSavedCapture(already,receiptForRecord(already,Date.now()));}
@@ -1961,11 +2003,11 @@ function renderJournalTrades(){
  if(panels.dailyJournal.hidden)return;
  panels.dailyJournal.dataset.view=journalView;positionJournalClassification();
  for(const b of journalSubnav.children)b.setAttribute('aria-selected',String(b.dataset.journalView===journalView));
- studio.visible(journalView==='daily');dailyImportBox.hidden=journalExportBox.hidden=aiImportBox.hidden=journalView!=='daily';if(aiPreviewDay&&aiPreviewDay!==$('dkJournalDay').value){aiPreview=null;aiPreviewDay=null;clearAIReviewReturn();$('dkAIReviewPreview').replaceChildren();tell('dkAIReviewStatus','Journal date changed; select a matching corrections file.');}
+ studio.visible(journalView==='daily');thoughtsBox.hidden=dailyImportBox.hidden=journalExportBox.hidden=aiImportBox.hidden=journalView!=='daily';if(aiPreviewDay&&aiPreviewDay!==$('dkJournalDay').value){aiPreview=null;aiPreviewDay=null;clearAIReviewReturn();$('dkAIReviewPreview').replaceChildren();tell('dkAIReviewStatus','Journal date changed; select a matching corrections file.');}
  if(journalView!=='daily')dailyColumns.close();if(journalView!=='history')historyColumns.close();
  journalFilters.hidden=journalView==='daily';journalHistoryPanel.hidden=journalView!=='history';journalPerformancePanel.hidden=journalView!=='performance';
  if(journalView==='daily'){
-  const day=$('dkJournalDay').value; tell('dkJournalExportDate',day+' ET · journal, broker executions and available market data in one JSON.'); const {rows,excluded}=journalTradeRows(day),trades=window.DKDailyReview.executedRows(rows).map(x=>journalRowInfo({...x,day})),linked=trades.filter(x=>x.status.label==='Reconciled').length,manual=trades.filter(x=>x.status.label==='Manual · unmatched').length,review=trades.filter(x=>!x.r.rawBroker&&x.status.label==='Needs review').length,raw=trades.filter(x=>x.r.rawBroker).length,verified=journalClosedRows(trades);
+  const day=$('dkJournalDay').value; renderSessionThoughts(day);tell('dkJournalExportDate',day+' ET · journal, broker executions and available market data in one JSON.'); const {rows,excluded}=journalTradeRows(day),trades=window.DKDailyReview.executedRows(rows).map(x=>journalRowInfo({...x,day})),linked=trades.filter(x=>x.status.label==='Reconciled').length,manual=trades.filter(x=>x.status.label==='Manual · unmatched').length,review=trades.filter(x=>!x.r.rawBroker&&x.status.label==='Needs review').length,raw=trades.filter(x=>x.r.rawBroker).length,verified=journalClosedRows(trades);
   trades.reverse();
   const first=trades[0];
   studio.update(trades.length,first?()=>show('replay',{day:replayDateOf(first.r),id:first.r.id}):null);
@@ -2425,6 +2467,7 @@ function bindDailyImports(){
 
 // Read-only projection. A checkpoint time is never a submitted note time.
 function sessionThoughts(archive,records,start,end){
+ const cleared=new Set();
  const linked=new Set(),submitted=new Set(),seen=new Map(),latest=new Map();
  for(const r of records){
   if(r.sourceDraftId)submitted.add(r.sourceDraftId);
@@ -2433,6 +2476,7 @@ function sessionThoughts(archive,records,start,end){
  for(const x of archive){
   const d=x.draft,id=x.draftId||d?.handoffId;
   if(!d||d.editRecordId||d.retro?.enabled)continue;
+  if(x.reason==='cleared_form'&&id)cleared.add(id);
   for(const n of C.tradeNarrationNotes(d.fields)){
    if(n.at<start||n.at>=end||n.retrospective||n.origin!=='capture'||linked.has(n.id)||seen.has(n.id))continue;
    seen.set(n.id,{id:n.id,captureId:n.captureId,kind:'timestamped_note',text:n.text,at:n.at,atET:C.etInput(n.at),atUtc:new Date(n.at).toISOString()});
@@ -2448,6 +2492,7 @@ function sessionThoughts(archive,records,start,end){
   const at=x.savedAt;
   thoughts.push({captureId,kind:'unfinished_text',text,checkpointAt:at,checkpointAtET:C.etInput(at),checkpointAtUtc:new Date(at).toISOString()});
  }
+ for(const n of thoughts)if(cleared.has(n.captureId))n.clearedForm=true;
  return thoughts.sort((a,b)=>(a.at??a.checkpointAt)-(b.at??b.checkpointAt));
 }
 async function sessionPacket(day=$('dkDay').value){
@@ -2471,6 +2516,7 @@ async function openDailyExport(day,statusId){
   exportBusy=true;status('Preparing the saved review package for '+day+' ET…');
   const packet=await sessionPacket(day),summary=R.exportCoverage(packet);
   packet.exportCoverage=summary;
+  if(day===$('dkJournalDay').value)renderSessionThoughts(day,packet.sessionThoughts);
   const file=fileFor(packet,'DK-daily-'+packet.calendarDateET+'.json'),header=el('div',undefined,'dk-head'),close=el('button','✕');
   close.type='button';close.setAttribute('aria-label','Close export summary');close.onclick=()=>dailyExportDialog.close();header.append(el('h3','Export '+packet.calendarDateET+' ET'),close);
   const size=file.size>=1048576?(file.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(file.size/1024))+' KB';

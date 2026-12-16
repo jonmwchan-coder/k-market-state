@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.9.4 pending — Journal thoughts list
+
+Keep Session thoughts between the Journal panels and Broker executions. Show ET, text and source. The green indicator means inclusion in daily JSON only. Distinguish unfinished text by backup time.
+
 ## V31.9.4 pending — Session thoughts
 
 Clear Form must leave a clean form without creating trades. Preserve timestamped thinking from unsubmitted setups for daily AI review even with no trades. Never treat backup time as a note submission or infer trades from thoughts.

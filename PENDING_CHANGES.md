@@ -1,5 +1,9 @@
 # Market State — pending changes and permanent handoff
 
+## V31.9.4 pending — Journal thoughts list
+
+Branch v31-9-4-live-ideas after a337e09 includes Journal Session thoughts and the earlier live ideas work. Isolated Chromium now available. Verified reload, clear, active draft, export parity, no trades, empty date and responsive layout at 1440, 834 and 360 px. Node checks passed. No Vercel branch previews. Physical devices and installed PWA upgrade untested. Hold for release.
+
 ## V31.9.4 pending — Session thoughts
 
 Integrated on v31-9-4-live-ideas after 6238383. Daily export includes timestamped thoughts and separately labeled unfinished text. Node syntax and tests/session-thoughts.cjs passed. Branch previews disabled. Chromium executable missing, physical and PWA checks pending. Hold for explicit release.

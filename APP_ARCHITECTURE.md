@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.9.4 pending — Journal thoughts list
+
+Daily Journal uses sessionThoughts for its collapsible list and refreshes from the actual packet during export. Clear Form records cleared_form in the existing checkpoint reason when notes exist. Older ambiguous backups use Saved draft.
+
 ## V31.9.4 pending — Session thoughts
 
 Daily JSON export v26 projects sessionThoughts from capture backups by ET date, deduplicates note IDs across checkpoints and filters narration already in records. Unfinished text uses the last checkpoint per draft that day. No storage or sync changes.
