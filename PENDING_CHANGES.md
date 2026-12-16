@@ -1,9 +1,8 @@
 # Market State — pending changes and permanent handoff
 
-## V31.9.2 pending — Order Entry option prices
+## V31.9.2 — Option prices on one row — December 16, 2026
 
-Branch v31-9-2-option-price-row from production 0935e83. Hold for explicit deployment. Keep Strike, Planned entry (underlying) and Premium on one line on all screens. Preserve two-column futures and downstream plan fields. Presentation only, no storage, risk or broker changes. Updated title, service worker cache and plan asset URL.
-Local Chromium touch simulation passed at 320, 344, 360, 390, 768, 834 and 1440px including five-digit prices and switching to futures. Node syntax checks passed. Physical devices and PWA upgrade unverified.
+Released from v31-9-2-option-price-row. Production main 2ce022d verified READY dpl_D5RL7icJJL75PT2GunZ5hJCmkQKh on k-market-state.vercel.app. Strike, Planned entry (underlying) and Premium share a row. No storage or calculation changes. Chromium simulation passed at seven widths (320–1440px) and switching to futures. Production HTML, plan JS and service worker returned HTTP 200 with updated markers. No runtime errors in the five-minute check. No preview was available. Physical devices and installed PWA upgrades untested.
 
 ## V31.9.1 released — intraday options
 

@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.9.2 — Option prices on one row — December 16, 2026
+
+Released from v31-9-2-option-price-row. Production main 2ce022d verified READY dpl_D5RL7icJJL75PT2GunZ5hJCmkQKh on k-market-state.vercel.app. Strike, Planned entry (underlying) and Premium share a row. No storage or calculation changes. Chromium simulation passed at seven widths (320–1440px) and switching to futures. Production HTML, plan JS and service worker returned HTTP 200 with updated markers. No runtime errors in the five-minute check. No preview was available. Physical devices and installed PWA upgrades untested.
+
 ## V31.9.1 — Intraday options — December 15, 2026
 
 Production 0935e83 READY dpl_76GmRZEXfqAHMsD7yHh16GFSSVYP on k-market-state.vercel.app. Order Entry now separates strike and underlying entry and displays 0DTE/1DTE. Supports same-session next-day IBKR reconciliation and underlying-only replay context.
