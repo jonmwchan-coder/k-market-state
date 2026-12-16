@@ -1,5 +1,8 @@
 # Market State — permanent development rules
 
+## V31.10 — December 16, 2026
+Order Entry bookmarks scroll only. Preserve form nodes, drafts, timers and visible position on collapse. Use pulse, guitar, bulb and shield-X. Fold overlays dismiss on selection.
+
 ## V31.9.6 — Trade Thesis and historical notes
 Trade Thesis is a full-width illustrated selector directly below direction; retain all seven existing values, unselected and legacy values. Mirror illustrations on Short/Put and recolor the intended movement. Submitted-trade edits show historical notes and timestamps read-only; only the composer controls are hidden. Hindsight stays in Review Notes or Replay. Note submitted sits directly left of Submit Note; remove the idle caution but retain five-second voice idle submit.
 

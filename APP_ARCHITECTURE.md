@@ -1,5 +1,8 @@
 # Market State — architecture and data-safety map
 
+## V31.10 — December 16, 2026
+order-nav.js starts on marketstate:layout-ready, observes #dk-journal visibility and size, uses existing form targets and local ms-order-bookmarks-v1-wide/compact preferences. No cloud schema changes.
+
 ## V31.9.6 — Trade Thesis and note UI
 The existing thesis form select remains canonical for serialization, legacy values, presets, gate and classification; button state mirrors it and direction changes only illustration orientation/color. Historical note feed uses existing narration timeline without altering records; hidden editor wrapper contains controls. The existing dictation attach routine groups the confirmation with Submit Note. No persistence, risk, schema, sync or auth changes.
 
