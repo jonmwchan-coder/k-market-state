@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.9.2 — Order Entry option prices — December 16, 2026
+
+Verified 2ce022d READY on k-market-state.vercel.app (dpl_D5RL7icJJL75PT2GunZ5hJCmkQKh). Strike, Planned entry and Premium share one row across widths.
+
 ## V31.9.1 — Intraday options — December 15, 2026
 
 Production 0935e83 READY dpl_76GmRZEXfqAHMsD7yHh16GFSSVYP on k-market-state.vercel.app. Order Entry now separates strike and underlying entry and displays 0DTE/1DTE. Supports same-session next-day IBKR reconciliation and underlying-only replay context.

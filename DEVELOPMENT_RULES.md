@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.9.3 pending — Invalidation basis
+
+Use Trigger candle wick high/low, Structural swing high/low, 2B sweep high/low, AOI / level breaks, Range breaks, Other and Undefined. Keep Not recorded as the blank default. Retain historical values when reopened or edited unless the user changes the selection. Do not infer a 2B from a historical Sweep extreme.
+
 ## V31.9.1 released — intraday options
 
 Display Futures and 0DTE/1DTE on Order Entry. Store the existing 0DTE value. Intraday next-day options belong in the 0DTE journal. Require existing flat-start checks. No premium chart required to reconcile. From V31.9.2 keep Strike, Planned entry (underlying) and Premium in one row at all widths. Never use underlying price as the strike in confirmation.

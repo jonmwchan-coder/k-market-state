@@ -1,8 +1,13 @@
 # Market State — pending changes and permanent handoff
 
-## V31.9.2 pending — Order Entry option prices
+## V31.9.3 pending — Invalidation basis
 
-Branch v31-9-2-option-price-row from production 0935e83. Hold for explicit deployment. Keep Strike, Planned entry (underlying) and Premium on one line on all screens. Preserve two-column futures and downstream plan fields. Presentation only, no storage, risk or broker changes. Updated title, service worker cache and plan asset URL.
+Implemented on v31-9-3-invalidation-basis from 2ce022d. Hold for explicit deployment. New plans use the five clarified labels in DEVELOPMENT_RULES.md. Preserve historical strings on load and save. Narrow grids stack the two fields to fit. No change to risk logic, warnings, records or schema. Title, plan script URL and service worker cache synchronized.
+Node syntax and isolated Chromium plan checks passed at 320, 360, 768, 834 and 1440 px, including touch emulation, option capture, legacy reload, blank reset, stop calculation and option strike. Branch previews disabled. Physical devices and installed PWA upgrade unverified.
+
+## V31.9.2 released — Order Entry option prices
+
+Branch v31-9-2-option-price-row from production 0935e83. Verified production 2ce022d READY dpl_D5RL7icJJL75PT2GunZ5hJCmkQKh on k-market-state.vercel.app. Keep Strike, Planned entry (underlying) and Premium on one line on all screens. Preserve two-column futures and downstream plan fields. Presentation only, no storage, risk or broker changes. Updated title, service worker cache and plan asset URL.
 Local Chromium touch simulation passed at 320, 344, 360, 390, 768, 834 and 1440px including five-digit prices and switching to futures. Node syntax checks passed. Physical devices and PWA upgrade unverified.
 
 ## V31.9.1 released — intraday options
