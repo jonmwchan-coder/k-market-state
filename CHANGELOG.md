@@ -1,5 +1,8 @@
 # Market State — production release history
 
+## V31.10.1 — December 16, 2026
+Production READY c10e50d, dpl_HEzYT5NBdn15bhBUN2aos4QRhu1N. Order Entry bookmarks account for the sticky banner height and 12px clearance. Market State returns to the capture card.
+
 ## V31.10 — December 16, 2026
 Production READY 8f1c5f8, dpl_34K6BioWtQ1yJpzs1cDZYgtaGo7N. Order Entry connected bookmarks, collapsible icon rail and phone selector. Updated title and offline cache.
 
