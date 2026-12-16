@@ -1,10 +1,13 @@
 # Market State — pending changes and permanent handoff
 
-## V31.9.1 pending — intraday options
+## V31.9.2 pending — Order Entry option prices
 
-Follow-up to 8e1ff23 (67/67, paired 5/5, Chromium passed). Order Entry now displays 0DTE/1DTE, preserving internal 0DTE and separate strike, underlying and premium inputs. Browser assertion added.
+Branch v31-9-2-option-price-row from production 0935e83. Hold for explicit deployment. Keep Strike, Planned entry (underlying) and Premium on one line on all screens. Preserve two-column futures and downstream plan fields. Presentation only, no storage, risk or broker changes. Updated title, service worker cache and plan asset URL.
+Local Chromium touch simulation passed at 320, 344, 360, 390, 768, 834 and 1440px including five-digit prices and switching to futures. Node syntax checks passed. Physical devices and PWA upgrade unverified.
 
-Branch v31-9-1-intraday-1dte based on V31.9 docs f6bf83f over live 79c0f99. Deployment authorized Dec 15. Candidate e4c15c7 passed 67/67, 5/5 paired and Chromium. Verify final title build and production alias. Intraday next-day IBKR matching, manual strike discrepancy review, separate Strike and underlying price, ticker-only Replay context. Node checks and tests/intraday-one-day.test.cjs passed. Verify CI and devices. No record rewrites. Desk submission remains same-day expiry only.
+## V31.9.1 released — intraday options
+
+Verified production 0935e83 READY dpl_76GmRZEXfqAHMsD7yHh16GFSSVYP. Intraday next-day IBKR matching, manual strike discrepancy review, separate Strike and underlying price, ticker-only Replay context. Desk submission remains same-day expiry only.
 
 ## V31.9 — Device-specific Market State recording — December 15, 2026
 

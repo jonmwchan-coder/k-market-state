@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.9.1 — Intraday options — December 15, 2026
+
+Production 0935e83 READY dpl_76GmRZEXfqAHMsD7yHh16GFSSVYP on k-market-state.vercel.app. Order Entry now separates strike and underlying entry and displays 0DTE/1DTE. Supports same-session next-day IBKR reconciliation and underlying-only replay context.
+
 ## V31.9 — Device-specific Market State recording — December 15, 2026
 
 Red REC ON / grey REC OFF, permanent origin-only locked market observations and pause gaps, local device preference, offline recovery, daily AI export including sessions without trades, existing cloud/backup protocol. AI grading not yet added.
