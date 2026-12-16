@@ -1,5 +1,8 @@
 # Market State — pending changes and permanent handoff
 
+## Pending — bookmark sticky-banner offset
+Implemented in 52a51d4 on v31-10-1-bookmark-offset. Bookmark destination and scrollspy use measured sticky context height, CSS sticky top and 12px clearance; phone selector clearance retained. Market State bookmark uses capture card top rather than sticky element position. Banner resize schedules scrollspy. No form/data changes. Browser regression and release asset/cache version updates pending; hold production.
+
 ## V31.10 — December 16, 2026
 DEPLOYED AND VERIFIED 8f1c5f8. No pending navigation changes. Source branch v31-10-order-bookmarks based on 2a8a30a including previous release verification. Production READY, domain and asset responses verified. No preview available. Chromium simulated responsive navigation tested. Physical devices pending.
 
