@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.9.4 pending — Live Market State for saved ideas
+
+Save Idea and overwrite must never freeze Market State. Preserve any explicit freeze on the current draft only. Loading any idea uses live state and restores form inputs and notes. Freeze changes alone do not mark an idea edited.
+
 ## V31.9.3 released — Invalidation basis
 
 Use Trigger candle wick high/low, Structural swing high/low, 2B sweep high/low, AOI / level breaks, Range breaks, Other and Undefined. Keep Not recorded as the blank default. Retain historical values when reopened or edited unless the user changes the selection. Do not infer a 2B from a historical Sweep extreme.
@@ -318,7 +322,7 @@ Preserve all trades/journal/history/revisions, unfilled/cancelled/missed trades,
 - Efficient limit-order-oriented capture, explicit Submit, Missed, Cancelled and Unfilled outcomes; remove entry trigger/pre-trade P/L/mental-state fields per prior decisions, keep freeform voice notes. Preserve existing choices/fields unless user requests change.
 - Sticky market-state strip and reversible Freeze Market State/plan; frozen snapshot retained on unfreeze/refreeze, changes not written over historical context. Restore drafts into fresh isolated form, preserve prior frozen context and identity, scroll top/sticky restore or edit confirmation. Clear Form archives recoverable Saved Capture Drafts, never creates a trade record.
 - Individual trade-specific note entries are attached to capture idea and follow corresponding trade through submit/unfilled/cancelled/missed; retain original timestamps, IDs, origin/provenance, revisions and legacy notes. Clear preserves draft notes without making a trade. Distinct post-trade/hindsight review notes; never convert retrospective evidence into contemporaneous evidence. Dictation uses selected context/cursor and recovers delayed transcription if record/dialog changes; no overwritten or misattached notes. Keep compact purple Submit action aligned with mic; simple mic icon, not redundant AI Dictate label.
-- Saved Ideas: named multiple ET-stamped reusable settings/frozen state, persist through refresh/submit/cancel, clear end-of-day per existing behavior. Modified loaded idea prompts overwrite vs save as new; rename/delete supported, isolation from original trade/history. Clone action creates editable preview, collision-safe new identity/label, sticky confirmation; cancel recovers original capture. Past trade: optional entry/exit time with AM/PM seconds and safe outside save; default current snapshot labelled honestly, custom state isolated, confirmed historical state distinct. Never imply historical facts from current state.
+- Saved Ideas: named multiple ET-stamped reusable settings with live Market State, persist through refresh/submit/cancel, clear end-of-day per existing behavior. Modified loaded idea prompts overwrite vs save as new; rename/delete supported, isolation from original trade/history. Clone action creates editable preview, collision-safe new identity/label, sticky confirmation; cancel recovers original capture. Past trade: optional entry/exit time with AM/PM seconds and safe outside save; default current snapshot labelled honestly, custom state isolated, confirmed historical state distinct. Never imply historical facts from current state.
 - Relevant Range UB/LB corrected and persisted daily/symbol, independent wheel references; mobile digits, keyboard fallback, tap ✓/outside saves draft field not trade; inline IH/IL/swing significance, Eastern candle times displayed 12-hour, outside dismiss and autosave popup draft without submit. Preserve timestamp semantics and previous user data.
 
 ### Journal / broker / replay

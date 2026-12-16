@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.9.4 pending — Live Market State for saved ideas
+
+Saved Ideas keep the existing storage keys and capture shape. Store null plan and empty planHistory. Ignore legacy plan and history when loading an idea without migrating stored rows. Active draft freeze evidence remains separate. Compare form fields except the auto label for unsaved changes.
+
 ## V31.9.1 released — intraday options
 
 Broker eligibility permits resolved same-session IBKR next-day options with matching root and side. Preserve Options and expiry. Strike discrepancy requires manual selection. Replay may use journal ticker independently of premium candles. plannedStrike is optional and separate from plannedEntry and sizing.

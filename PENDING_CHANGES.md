@@ -1,5 +1,9 @@
 # Market State — pending changes and permanent handoff
 
+## V31.9.4 pending — Live Market State for saved ideas
+
+Branch v31-9-4-live-ideas from release checkpoint 1356ffb, live main b01452e V31.9.3. Hold for explicit deployment. Save and overwrite now keep live context, manual freezes stay on the active draft only, and Load ignores legacy snapshots. Node syntax and isolated save, overwrite, manual freeze, notes, serialized draft reload, legacy load and asset checks passed. Browser executable unavailable. Check browser, touch and installed PWA on release.
+
 ## V31.9.3 released — Invalidation basis
 
 Implemented on v31-9-3-invalidation-basis from 2ce022d. Verified production b01452e READY dpl_FxgDgKiyp3f2FTgu1i2Y5Ujgvinf on k-market-state.vercel.app. Live HTML, service worker and plan script verified. Deployed plan module passed Chromium checks at five widths. No error or fatal runtime logs found at verification. New plans use the five clarified labels in DEVELOPMENT_RULES.md. Preserve historical strings on load and save. Narrow grids stack the two fields to fit. No change to risk logic, warnings, records or schema. Title, plan script URL and service worker cache synchronized.

@@ -4134,7 +4134,7 @@ function initV258SavedIdeas(){
  function active(){try{return read().find(x=>x.id===draft.savedIdeaId)||null;}catch{return null;}}
  function current(){return {...draft,fields:readFields()};}
  function normalizedFields(fields){const f=structuredClone(fields||{});delete f.label;return f;}
- function signature(value){const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;return JSON.stringify(canonical({fields:normalizedFields(value.fields),plan:value.plan||null,planHistory:value.planHistory||[]}));}
+ function signature(value){const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;return JSON.stringify(canonical({fields:normalizedFields(value.fields)}));}
  function dirty(idea){return signature(current())!==signature(idea.capture);}
  function refresh(){
   const a=active(),blocked=!!(draft.cloneSession||draft.retro?.enabled||draft.editRecordId||draft.restoreSession),changed=!!a&&!blocked&&dirty(a);indicator.hidden=!a||blocked;indicator.replaceChildren();
@@ -4160,12 +4160,12 @@ function initV258SavedIdeas(){
   if(metadataOnly){const updated={...old,trigger:trigger.trim(),condition:condition.trim(),modifiedAt:now};write(rows.map(x=>x.id===old.id?updated:x));}
   else{
    if(draft.retro?.enabled||draft.editRecordId||draft.restoreSession)throw Error('Finish the current edit or draft restore before saving an idea.');
-   const previous=structuredClone(draft),value=current(),market=structuredClone(snapshot());
-   if(!value.plan){const evidenceFields=structuredClone(value.fields);delete evidenceFields.tradeNoteDraft;value.plan={at:market.at,market,fields:evidenceFields,gate:gate(evidenceFields,market)};}
-   const id=old?.id||uid(),capture={fields:structuredClone(value.fields),plan:structuredClone(value.plan),planHistory:structuredClone(value.planHistory||[]),rangeExplicit:true,rangeInherited:false,rangeDay:C.etDate(),labelManual:false};
+   // Ideas reuse form inputs only. A manual freeze belongs to the active draft.
+   const previous=structuredClone(draft),value=current();
+   const id=old?.id||uid(),capture={fields:structuredClone(value.fields),plan:null,planHistory:[],rangeExplicit:true,rangeInherited:false,rangeDay:C.etDate(),labelManual:false};
    const saved={id,day:C.etDate(),trigger:trigger.trim(),condition:condition.trim(),createdAt:old?.createdAt||now,modifiedAt:now,submittedCount:old?.submittedCount||0,lastSubmittedAt:old?.lastSubmittedAt||null,capture};
    write([...rows.filter(x=>x.id!==id),saved]);
-   draft={...value,savedIdeaId:id,plan:capture.plan,planHistory:capture.planHistory,rangeExplicit:true,rangeInherited:false,rangeDay:capture.rangeDay};
+   draft={...value,savedIdeaId:id,rangeExplicit:true,rangeInherited:false,rangeDay:capture.rangeDay};
    if(!saveDraft()){draft=previous;loadDraft();refreshSnapshot();throw Error('Idea saved, but active draft could not be updated. Reload from Saved Ideas.');}
    loadDraft();refreshSnapshot();
   }
@@ -4179,7 +4179,7 @@ function initV258SavedIdeas(){
   const pending=popupDraftRead(scope);if(typeof pending?.trigger==='string')trigger.value=pending.trigger;if(typeof pending?.condition==='string')condition.value=pending.condition;
   ideaPopupDraft={scope,trigger,condition,initialTrigger,initialCondition};
   const a=el('label','Trade trigger'),b=el('label','Activation condition (optional)');a.append(trigger);b.append(condition);savedIdeasDialog.append(a,b);
-  if(!metadataOnly)savedIdeasDialog.append(el('p',draft.plan?'Existing frozen Market State will be retained. Unfreeze in Order Entry to capture a new live snapshot.':'Current form and a frozen Market State snapshot will be saved.','dk-muted'));
+  if(!metadataOnly)savedIdeasDialog.append(el('p',draft.plan?'Your current plan stays frozen. Loading this idea will use live Market State.':'Saves the form and notes. Market State stays live.','dk-muted'));
   const actions=el('div',undefined,'dk-actions');actions.append(button('Cancel',closeIdeaDialog),button(metadataOnly?'Save Changes':'Save Idea',()=>{try{if(ideaVoiceBusy())throw Error('Finish recording/transcription before saving.');save(existing,trigger.value,condition.value,metadataOnly,after);}catch(e){error(e);}},'dk-primary'));savedIdeasDialog.append(actions,status);trigger.focus();
  }
  function saveClick(after=null){
@@ -4201,7 +4201,7 @@ function initV258SavedIdeas(){
     const actions=el('div',undefined,'dk-actions');actions.append(button('Save First',()=>saveClick(()=>load(latest,true)),'dk-primary'),button('Discard and Load',()=>{savedIdeasDialog.close();load(latest,true);}),button('Cancel',()=>savedIdeasDialog.close()));savedIdeasDialog.append(actions);return;
    }
    const previous=structuredClone(draft);draft.fields=readFields();if(!saveDraft()||!archiveCaptureDraft())return;
-   draft={...structuredClone(latest.capture),savedIdeaId:latest.id,handoffId:uid(),labelManual:false};draft.fields.label=suggestLabel();
+   draft={...structuredClone(latest.capture),plan:null,planHistory:[],savedIdeaId:latest.id,handoffId:uid(),labelManual:false};draft.fields.label=suggestLabel();
    if(!saveDraft()){draft=previous;loadDraft();refreshSnapshot();return;}
    loadDraft();refreshSnapshot();closeList();showCaptureReceipt('Idea loaded',latest.trigger+' · Form only');
   }catch(e){error(e);}
@@ -4214,7 +4214,6 @@ function initV258SavedIdeas(){
     const card=el('div',undefined,'dk-record'),f=idea.capture.fields||{},loaded=idea.id===draft.savedIdeaId;if(loaded)card.dataset.ideaLoaded='true';
     card.append(el('strong',idea.trigger+(loaded?' · Loaded':''),loaded?'dk-loaded-idea-name':''),el('p',[f.direction,f.instrument,f.thesis].filter(Boolean).join(' · '),'dk-muted'),el('small','Modified '+C.etInput(idea.modifiedAt).replace('T',' ')+' ET · Created '+C.etInput(idea.createdAt).slice(11,19)+' ET','dk-muted'));
     if(idea.condition)card.append(el('p','Activation: '+idea.condition));
-    if(idea.capture.plan)card.append(el('small','Frozen '+C.etInput(idea.capture.plan.at).replace('T',' ')+' ET','dk-muted'));
     card.append(el('small',idea.submittedCount?'Submitted '+idea.submittedCount+'× · Last '+C.etInput(idea.lastSubmittedAt).slice(11,19)+' ET':'Not submitted','dk-muted'));
     const actions=el('div',undefined,'dk-actions');actions.append(button('Load',()=>load(idea),'dk-primary'),button('Edit Idea',()=>editDialog(idea,true)),button('Delete',()=>{try{if(!confirm('Remove '+idea.trigger+' from Saved Ideas? This removes the idea template only, not submitted journal records.'))return;write(read().filter(x=>x.id!==idea.id));if(draft.savedIdeaId===idea.id){delete draft.savedIdeaId;saveDraft();}renderList();refresh();showCaptureReceipt('Idea removed',idea.trigger);}catch(e){error(e);}}));card.append(actions);popover.append(card);
    }
