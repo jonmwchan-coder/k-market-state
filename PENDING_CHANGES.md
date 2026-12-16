@@ -1,7 +1,7 @@
 # Market State — pending changes and permanent handoff
 
-## V31.9.6 — December 16, 2026 — candidate (production authorized)
-Branch v31-9-6-thesis-notes, base ac0f0b9 (V31.9.5). Seven existing thesis options presented as direct illustrated choices below direction, mirrored and colored for Long/Call vs Short/Put. Preserve blank and legacy choices, canonical hidden select, presets and existing decision logic. In submitted-trade edits preserve read-only timestamped narration history, hide editable note controls. Inline Note submitted receipt directly left of Submit Note; remove idle hint, keep five-second timer. No data or risk changes. Local 67 regression tests and focused voice/past/session tests passed; browser executable missing locally, isolated Chromium CI required before release. User requested production only after verification. 
+## V31.9.6 — December 16, 2026 — release candidate verified (production authorized)
+Branch v31-9-6-thesis-notes, base ac0f0b9 (V31.9.5). Seven existing thesis options presented as direct illustrated choices below direction, mirrored and colored for Long/Call vs Short/Put. Preserve blank and legacy choices, canonical hidden select, presets and existing decision logic. In submitted-trade edits preserve read-only timestamped narration history, hide editable note controls. Inline Note submitted receipt directly left of Submit Note; remove idle hint, keep five-second timer. No data or risk changes. CI 49879752093 passed 67/67 regressions, focused voice/past/session checks, Chromium at 320/360/390/768/834/1024/1440 px, and mock voice at 360/834/1440. Exact candidate ee54290. Initial CI 49879436178 passed seven layout widths but startup splash intercepted voice test; corrected test setup, no app behavior change. Main-only deployment configuration, no preview. Physical devices and installed PWA upgrade untested. Production release verification pending. 
 
 
 ## V31.9.5 — December 16, 2026

@@ -1,7 +1,7 @@
 # Market State — production release history
 
-## V31.9.6 — candidate (not yet released)
-Illustrated direction-sensitive thesis selectors; read-only original notes on submitted trade edits; compact note receipt and no autosubmit caution. 
+## V31.9.6 — December 16, 2026
+Illustrated direction-sensitive thesis selectors; read-only original notes on submitted trade edits; compact note receipt and no autosubmit caution. Exact UI candidate ee54290 passed CI 49879752093; production verification follows main release. 
 
 
 ## V31.9.5 — December 16, 2026
