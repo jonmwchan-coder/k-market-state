@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.10.3 — Folded-phone bottom navigation (candidate)
+
+Move the existing six app destinations to an icon-only bottom dock at widths of 400 CSS pixels or less. Wider viewports, Order Entry bookmarks and the Replay chart menu retain their existing layout. Routes, draft guards and trading behavior are unchanged.
+
 ## V31.10.1 — December 16, 2026
 Production READY c10e50d, dpl_HEzYT5NBdn15bhBUN2aos4QRhu1N. Order Entry bookmarks account for the sticky banner height and 12px clearance. Market State returns to the capture card.
 

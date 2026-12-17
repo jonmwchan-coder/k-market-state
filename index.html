@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="mountain-v30-5-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v30-5.svg" />
   <link rel="stylesheet" href="./daily-review.css?v=30-6" />
-  <title>Market State — V31.10.2</title>
+  <title>Market State — V31.10.3</title>
   <style>
     :root {
       color-scheme: dark;
@@ -959,6 +959,24 @@ main.app .topline{align-items:stretch}
 main.app .state-line{margin-top:12px}
 main.app .summary-chip{min-height:58px}
 }
+/* Folded-phone navigation. Replay keeps its own chart controls and menu. */
+@media(max-width:400px){
+html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation{
+ display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;
+ inset:auto 0 0;width:auto;height:auto;max-height:none;overflow:visible;
+ padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
+ background:#1a1426;border:1px solid #49385d;border-bottom:0;border-radius:14px 14px 0 0;
+}
+html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation::before,
+html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[data-dk-tab]::after,
+html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>#msRailToggle,
+html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>#msRailBackdrop{display:none}
+html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[data-dk-tab]{
+ display:flex;align-items:center;justify-content:center;min-height:46px;margin:0;padding:4px;border-color:transparent;font-size:0
+}
+html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[aria-selected=true]{border-color:#5a3e83;box-shadow:none}
+html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation>button:focus-visible{outline-offset:-2px}
+}
 @media(max-width:620px){main.app .summary-chip:nth-child(3)::after{display:none}main.app .summary-chip:nth-child(n+4){border-top:1px solid #393044}}
 @media(max-width:380px){main.app .summary-label{font-size:10px}main.app .summary-value{font-size:14px}main.app .segment{font-size:12px}main.app .status-row{gap:4px}}
 @media(orientation:landscape) and (max-height:700px){main.app{gap:10px}main.app .state-card{padding-top:8px;padding-bottom:8px}main.app .segment{min-height:48px}main.app .summary-chip{min-height:54px}main.app .pressure-card{padding-top:9px;padding-bottom:9px}}
@@ -1865,16 +1883,16 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
           if(at<0||(!e.shiftKey&&at===items.length-1)||(e.shiftKey&&at===0)){e.preventDefault();items[e.shiftKey?items.length-1:0]?.focus();}
         }
       });
-      const dockQuery=matchMedia('(min-width:1050px)'),railQuery=matchMedia('(min-width:700px)');
+      const dockQuery=matchMedia('(min-width:1050px)'),railQuery=matchMedia('(min-width:700px)'),phoneDockQuery=matchMedia('(max-width:400px)');
       const resized=()=>setOpen(overlay()?false:dockExpanded,false,false);
-      for(const query of [dockQuery,railQuery]){if(query.addEventListener)query.addEventListener('change',resized);else query.addListener(resized);}
+      for(const query of [dockQuery,railQuery,phoneDockQuery]){if(query.addEventListener)query.addEventListener('change',resized);else query.addListener(resized);}
       const observer=new MutationObserver(()=>{bindNav();if(nav)observer.disconnect();});observer.observe(document.body,{childList:true});
       bindNav();window.addEventListener('marketstate:layout-ready',bindNav,{once:true});
     })();
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-10-2-bookmarks').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-10-3-narrow-dock').catch(() => {});
       });
     }
   </script>
@@ -1888,9 +1906,9 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
   <script defer src="./trade-lab-risk-ui.js?v=29-2-7-risk-sync"></script>
   <script defer src="./trade-lab-risk-view.js?v=29-2-9-entry-polish"></script>
   <script defer src="./trade-lab-daily.js?v=30-7"></script>
-  <script defer src="./trade-lab.js?v=31-10-2-bookmarks"></script>
-  <script defer src="./trade-lab-dictation.js?v=31-10-2-bookmarks"></script>
-  <script defer src="./order-nav.js?v=31-10-2-bookmarks"></script>
+  <script defer src="./trade-lab.js?v=31-10-3-narrow-dock"></script>
+  <script defer src="./trade-lab-dictation.js?v=31-10-3-narrow-dock"></script>
+  <script defer src="./order-nav.js?v=31-10-3-narrow-dock"></script>
 
   <button type="button" id="dkScrollToTop" aria-label="Scroll to top" title="Scroll to top" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
