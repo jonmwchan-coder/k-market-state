@@ -2,6 +2,9 @@
   "functions": {
     "api/drive/[action].js": {
       "maxDuration": 300
+    },
+    "api/discord-chart-alert.js": {
+      "maxDuration": 45
     }
   },
   "crons": [
