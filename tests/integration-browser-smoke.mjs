@@ -30,7 +30,9 @@ try{
  await until("!document.getElementById('marketStateStartup')");
  assert.equal(await evaluate('!document.querySelector(".dk-order")&&!!document.querySelector(\'[data-dk-tab="journal"]\')'),true);
  assert.equal(await evaluate('document.body.innerText.includes("Trade Lab could not initialize")'),false);
- assert.equal(await evaluate('document.title.includes("V31.9.1")'),true);
+ const releaseTitle=(await readFile('index.html','utf8')).match(/<title>([^<]+)<\/title>/)?.[1];
+ assert.match(releaseTitle,/Market State.*V\d+\.\d+/);
+ assert.equal(await evaluate('document.title'),releaseTitle);
  assert.equal(await evaluate(`(()=>{const b=document.getElementById('marketStateRec'),s=document.getElementById('lockStatus');if(!b||b.previousElementSibling!==s||b.disabled||b.getAttribute('aria-pressed')!=='true')throw Error('REC initial layout');const before=JSON.stringify(window.dkMarketStateSnapshot());b.click();if(b.getAttribute('aria-pressed')!=='false'||!b.textContent.includes('REC OFF'))throw Error('REC OFF');b.click();if(b.getAttribute('aria-pressed')!=='true'||!b.textContent.includes('REC ON')||before!==JSON.stringify(window.dkMarketStateSnapshot()))throw Error('REC ON changed timers or live state');return true;})()`),true);
  assert.equal(await evaluate("fetch('./market-state-opening-v30-8.mp4',{method:'HEAD'}).then(r=>r.ok&&Number(r.headers.get('content-length'))===9479441)"),true,'approved splash asset served');
  assert.equal(await evaluate('!!document.getElementById("dkNewAccountType")'),true);
@@ -135,12 +137,12 @@ try{
   })()`);
   assert.deepEqual(fit,{single:width>620,rows:width>620?1:2,full:true,fit:true,controls:true,controlText:true},'Market State summary viewport '+width+'x'+height);
   const layout=await evaluate(`(()=>{const n=document.querySelector('nav.dk-nav'),r=document.querySelector('#stateGrid .state-card'),b=r.querySelector('.segment'),head=r.querySelector('.card-head'),v=document.querySelector('.summary-value'),t=document.getElementById('msRailToggle'),nr=n.getBoundingClientRect(),br=b.getBoundingClientRect(),hr=head.getBoundingClientRect();return {nav:getComputedStyle(n).display,position:getComputedStyle(n).position,width:nr.width,row:br.left>=hr.right-1,button:br.height>=44,summaryCase:getComputedStyle(v).textTransform,fit:document.documentElement.scrollWidth<=innerWidth+1,toggle:t.getBoundingClientRect().height>=44};})()`);
-  assert.equal(layout.nav,width>=700?'flex':'none');assert.equal(layout.position,'fixed');if(width>=700)assert.ok(layout.width<=70&&layout.row,'compact rail and decision rows');assert.ok(layout.button&&layout.fit&&layout.toggle);assert.equal(layout.summaryCase,'none');
+  assert.equal(layout.nav,width<=400?'grid':width>=700?'flex':'none');assert.equal(layout.position,'fixed');if(width>=700)assert.ok(layout.width<=70&&layout.row,'compact rail and decision rows');assert.ok(layout.button&&layout.fit&&layout.toggle===(width>400));assert.equal(layout.summaryCase,'none');
  }
 
  // All normal pages share one navigation rail. Verify the actual router, narrow drawer,
  // fixed scroll access, outside dismissal, wide expanded persistence and full-width Replay.
- for(const [width,height] of [[1280,900],[1194,834],[820,844],[700,844],[390,844],[320,844]]){
+ for(const [width,height] of [[1280,900],[1194,834],[820,844],[700,844],[430,844],[401,844],[400,844],[390,844],[320,844]]){
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});await wait(100);
   const navChecks=await evaluate(String.raw`(()=>{
     const nav=document.querySelector('nav.dk-nav'),toggle=document.getElementById('msRailToggle'),back=document.getElementById('msRailBackdrop');
@@ -148,11 +150,19 @@ try{
     const click=id=>nav.querySelector('[data-dk-tab='+id+']').click(),ensure=(condition,msg)=>{if(!condition)throw Error(msg+' at '+innerWidth+' tab '+active());};
     const panel=()=>active()==='market'?document.querySelector('main.app'):document.getElementById('dk-'+active());
     if(active()!=='market')click('market');if(open())toggle.click();
+    const bottom=innerWidth<=400;
+    const bottomFits=()=>{const box=r(nav),items=[...nav.querySelectorAll('[data-dk-tab]')];return css(nav).display==='grid'&&box.left>=0&&box.right<=innerWidth+1&&Math.abs(box.bottom-innerHeight)<=1&&box.height<78&&items.length===6&&items.every(btn=>btn.getAttribute('aria-label')&&r(btn).height>=44&&r(btn).width>=44&&r(btn).left>=box.left&&r(btn).right<=box.right)&&document.documentElement.scrollWidth<=innerWidth+1};
     for(const id of ['journal','dailyJournal','levels','settings','market']){
       const narrow=innerWidth<700,oldWidth=r(panel()).width;
-      if(narrow){toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','mobile drawer open');ensure(r(panel()).width===oldWidth,'drawer changed content width');}
+      if(narrow&&!bottom){toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','mobile drawer open');ensure(r(panel()).width===oldWidth,'drawer changed content width');}
       click(id);
       ensure(active()===id&&!panel().hidden,'navigation failed');
+      if(bottom){
+        ensure(bottomFits()&&css(toggle).display==='none'&&!open(),'bottom dock does not fit or duplicate toggle visible');
+        window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+        ensure(bottomFits(),'bottom dock unavailable when scrolled');
+        continue;
+      }
       ensure(css(toggle).display==='grid'&&r(toggle).height>=44,'persistent toggle missing');
       ensure(css(nav).display===(narrow?'none':'flex')&&css(nav).position==='fixed','rail visibility');
       ensure(!open(),'overlay failed to dismiss');
@@ -161,12 +171,14 @@ try{
       ensure(r(toggle).top>=0&&r(toggle).bottom<=innerHeight+1,'menu unavailable when scrolled');
       if(!narrow)ensure(Math.abs(r(nav).top)<=1&&Math.abs(r(nav).bottom-innerHeight)<=1,'rail must span full viewport on scroll');
     }
+    if(!bottom){
     toggle.click();ensure(open()&&css(nav).display==='flex','expand');
     if(innerWidth<1050){ensure(css(back).display==='block','overlay backdrop missing');back.click();ensure(!open(),'outside dismissal');toggle.click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));ensure(!open(),'escape dismissal');}
     else {click('journal');ensure(open()&&active()==='journal'&&r(nav).width>=180&&r(panel()).left>=r(nav).right-1,'expanded dock not persistent');click('dailyJournal');ensure(open()&&active()==='dailyJournal','expanded dock lost');}
+    }
     const normalToggle=r(toggle);click('replay');ensure(active()==='replay'&&!open()&&css(nav).display==='none','Replay did not hide rail');
     const replayToggle=r(toggle),bar=r(document.getElementById('dkReplayBottom')),toolbar=r(document.getElementById('dkReplayToolbar'));
-    ensure(Math.abs(normalToggle.left-replayToggle.left)<=1&&Math.abs(normalToggle.bottom-replayToggle.bottom)<=1&&Math.abs(normalToggle.width-replayToggle.width)<=1&&Math.abs(normalToggle.height-replayToggle.height)<=1,'menu moved between tabs '+JSON.stringify({normal:{x:normalToggle.left,bottom:normalToggle.bottom,w:normalToggle.width,h:normalToggle.height},replay:{x:replayToggle.left,bottom:replayToggle.bottom,w:replayToggle.width,h:replayToggle.height},vw:innerWidth,vh:innerHeight,scrollWidth:document.documentElement.scrollWidth}));
+    ensure(bottom||Math.abs(normalToggle.left-replayToggle.left)<=1&&Math.abs(normalToggle.bottom-replayToggle.bottom)<=1&&Math.abs(normalToggle.width-replayToggle.width)<=1&&Math.abs(normalToggle.height-replayToggle.height)<=1,'menu moved between tabs '+JSON.stringify({normal:{x:normalToggle.left,bottom:normalToggle.bottom,w:normalToggle.width,h:normalToggle.height},replay:{x:replayToggle.left,bottom:replayToggle.bottom,w:replayToggle.width,h:replayToggle.height},vw:innerWidth,vh:innerHeight,scrollWidth:document.documentElement.scrollWidth}));
     ensure(bar.left>=replayToggle.right+3&&Math.abs((bar.left+bar.right)/2-innerWidth/2)<=1,'Replay bar overlaps shelf or not screen-centered');
     ensure(Math.abs((toolbar.left+toolbar.right)/2-innerWidth/2)<=1&&document.documentElement.scrollWidth<=innerWidth+1,'Replay controls not centered or overflow');
     for(const b of document.querySelectorAll('#dkReplayToolbar button'))ensure(r(b).left>=bar.left-1&&r(b).right<=bar.right+1,'playback button spills outside bar '+b.id);
@@ -185,7 +197,7 @@ try{
     ensure(before>innerWidth-30,'Replay lost horizontal chart space');
     toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','Replay drawer inaccessible');ensure(r(nav).width<=70&&Math.abs(r(nav).bottom-innerHeight)<=1&&css(nav.querySelector('[data-dk-tab=market]')).flexDirection==='column','Replay drawer must use compact full-height rail');ensure(Math.abs(r(chart).width-before)<=1,'Replay drawer shrank chart');ensure(Math.abs(r(document.getElementById('dkReplayBottom')).left-bar.left)<=1,'Replay bar moved with drawer');click('market');ensure(active()==='market','Replay drawer navigation failed');
     if(innerWidth>=1050)ensure(open(),'normal dock preference not restored after Replay');else ensure(!open(),'overlay retained after leaving Replay');
-    if(open())toggle.click();return true;
+    if(open())toggle.click();if(bottom)ensure(bottomFits(),'bottom dock not restored after Replay');return true;
   })()`);assert.equal(navChecks,true);
  }
  
