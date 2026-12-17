@@ -1,6 +1,9 @@
 # Market State — production release history
 
-## V31.10.5 — Review notes and past trade clocks (release candidate)
+## V31.10.5 — Review notes and past trade clocks
+
+**DEPLOYED AND VERIFIED — December 17, 2026.** Production 42c2b2c9b4f769fb0b95ca71ec6f74b91a4d21d7 READY dpl_4Bjsk13P9Jzcs8CJ1YkXdPcHmt7A on k-market-state.vercel.app; PR #62, exact candidate tree verified. CI 50096174494 successful; production HTML title V31.10.5 and initial error/fatal scan empty. Physical microphone, physical devices, authenticated production flows and installed PWA upgrade untested. Rollback V31.10.4 d448a0e, code only; retain all records.
+
 
 Order Entry Review Notes submit after five seconds of fresh typing or dictated input inactivity; success text beside Submit Note. Past trade calendar uses independent adjacent entry/exit clocks with AM/PM, seconds and default Still in trade. Existing timestamps and market-state override retained.
 
