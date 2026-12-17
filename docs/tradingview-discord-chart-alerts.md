@@ -53,10 +53,10 @@ The relay lives at [api/discord-chart-alert.js](../api/discord-chart-alert.js) a
 | --- | --- |
 | `preset` | `aoi` (purple), `breakout` (green), `breakdown` (red), or `tp` (gold). |
 | `chart_profile` | `swing` or `day`. Defaults to `day` when omitted. |
-| `chart_minutes` | Optional override. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `45`, `60`, `120`, `180`, `240`, `360`, `480`, and `720`. Symbol and data coverage depend on Chart-IMG. |
+| `chart_minutes` | Optional override. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `45`, `60`, `120`, `180`, `240`, `360`, `480`, `720`, and `1440` (1D). Symbol and data coverage depend on Chart-IMG. |
 | `chart_candles` | Optional override. Use a whole number from `1` to `200`. |
 
-Enter numeric overrides without quotes. You can change either override independently without a deployment. The relay calculates the lookback as timeframe × candle count, ending at the alert time. At 5m, 30 candles means 150 minutes and 200 means 16 hours 40 minutes. Session breaks can reduce the number of actual candles shown.
+Enter numeric overrides without quotes. You can change either override independently without a deployment. The relay calculates the lookback as timeframe × candle count, ending at the alert time. At 5m, 30 candles means 150 minutes and 200 means 16 hours 40 minutes. Session breaks can reduce the number of actual candles shown. For example, `chart_minutes: 1440` with `chart_candles: 30` requests daily candles over 30 calendar days, which includes weekends and holidays.
 
 ## Troubleshooting
 
