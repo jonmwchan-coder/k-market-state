@@ -14,7 +14,7 @@ const chartProfiles = {
   day: { minutes: 1, bars: 50 },
 };
 
-const supportedMinutes = new Set([1, 3, 5, 10, 15, 30, 45, 60, 120, 180, 240, 360, 480, 720]);
+const supportedMinutes = new Set([1, 3, 5, 10, 15, 30, 45, 60, 120, 180, 240, 360, 480, 720, 1440]);
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -63,9 +63,13 @@ async function deliver(alert, preset, firedAt, discordUrl, chartKey) {
   let stage = 'Discord post';
   try {
     const ticker = alert.symbol.split(':')[1];
+    const interval = preset.minutes === 1440
+      ? '1D'
+      : preset.minutes < 60 ? `${preset.minutes}m` : `${preset.minutes / 60}h`;
+    const label = preset.minutes === 1440 ? '1D' : `${preset.minutes}m`;
     const embed = {
       title: `${preset.icon} ${ticker} — ${preset.title}`,
-      description: `**${alert.price}** • ${preset.minutes}m chart`,
+      description: `**${alert.price}** • ${label} chart`,
       color: preset.color,
     };
     const posted = await fetch(`${discordUrl}?wait=true`, {
@@ -84,7 +88,7 @@ async function deliver(alert, preset, firedAt, discordUrl, chartKey) {
       headers: { 'Content-Type': 'application/json', 'x-api-key': chartKey },
       body: JSON.stringify({
         symbol: alert.symbol,
-        interval: preset.minutes < 60 ? `${preset.minutes}m` : `${preset.minutes / 60}h`,
+        interval,
         style: 'candle',
         theme: 'dark',
         width: 640,
