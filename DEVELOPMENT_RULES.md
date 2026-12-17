@@ -1,5 +1,10 @@
 # Market State — permanent development rules
 
+## V31.10.5 — Order Entry Review Notes and past trade clocks
+
+Auto-submit fresh Review Notes typing or dictation after five idle seconds, not restored drafts; never during active recording/transcription, composition or after closing. Manual submit cancels timer. Show concise receipt directly left of Submit Note. Replay notes remain manual. Past calendar shows adjacent entry and exit clocks with AM/PM and a small seconds wheel default 00, existing timestamps retained. New past trades default Still in trade, exit optional; support equality, reject earlier/future exits, preserve broker locks and state override.
+
+
 ## V31.10 — December 16, 2026
 Order Entry bookmarks scroll only. Preserve form nodes, drafts, timers and visible position on collapse. Use pulse, guitar, bulb and shield-X. Fold overlays dismiss on selection.
 

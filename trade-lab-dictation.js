@@ -11,6 +11,7 @@ const style=document.createElement('style');
 style.textContent='.dk-voice-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:6px 0 9px;font-size:13px;min-height:44px}.dk-voice-row .dk-voice-button{display:inline-flex;align-items:center;justify-content:center;gap:0;min-height:44px;min-width:44px;width:44px;padding:7px;border-radius:11px;background:#261d36;color:#e9dcff;border:1px solid #624d83;touch-action:manipulation}.dk-voice-row .dk-voice-button[data-state="recording"]{background:#76233d;border-color:#ef718b;color:white}.dk-voice-row .dk-voice-model{font-size:13px;min-height:38px;max-width:110px}.dk-voice-status{font-size:12px;color:#c5b8d8;flex:1;min-width:90px}.dk-voice-copy{min-height:44px}.dk-voice-recovery{width:100%;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}';
 style.textContent+='.dk-note-composer .dk-note-submit,.dk-note-submit{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:112px;border-radius:10px;padding:9px 14px!important;font-size:14px;font-weight:750;letter-spacing:.01em;background:linear-gradient(135deg,#8153df,#6132bb)!important;border:1px solid #b09aee!important;color:#fff!important;box-shadow:0 2px 8px #643cb34d;touch-action:manipulation}.dk-note-submit:active{filter:brightness(1.12)}.dk-voice-row.dk-note-action-row{gap:5px;justify-content:flex-start}.dk-note-action-row .dk-note-submit{margin-left:auto;flex:none}.dk-note-action-row .dk-voice-model{min-width:0;max-width:92px;flex:0 1 85px}.dk-note-action-row .dk-note-clear{flex:0 0 auto;min-height:44px;min-width:49px;padding:6px 9px;border-radius:10px;border:1px solid #624d83;background:#261d36;color:#e9dcff;font-size:13px;touch-action:manipulation}.dk-note-action-row .dk-voice-status{flex:1 0 100%;min-width:0}.dk-note-action-row .dk-voice-status:empty{display:none}.dk-note-composer{min-width:0}.dk-note-composer textarea{width:100%;box-sizing:border-box}.dk-note-composer .dk-voice-recovery[hidden],.dk-note-composer [hidden]{display:none!important}';
 style.textContent+='#dkTradeNoteEditor .dk-trade-note-submit-pair{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;min-width:0;max-width:100%}#dkTradeNoteEditor .dk-trade-note-submit-pair .dk-note-submit{margin-left:0}#dkTradeNoteEditor #dkTradeNoteStatus{margin:0;min-width:0;font-size:12px;text-align:right;overflow-wrap:anywhere}#dkTradeNoteEditor #dkTradeNoteStatus:empty{display:none}';
+style.textContent+='.dk-note-action-row .dk-trade-note-submit-pair{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0}.dk-note-action-row .dk-trade-note-submit-pair .dk-note-submit{margin-left:0}.dk-note-action-row .dk-trade-note-submit-pair .dk-status{margin:0;min-width:0;font-size:12px;text-align:right;overflow-wrap:anywhere}.dk-note-action-row .dk-trade-note-submit-pair .dk-status:empty{display:none}';
 document.head.append(style);
 function readModel(){try{const m=localStorage.getItem('dk-voice-model-v1');return MODELS[m]?m:'whisper-large-v3-turbo';}catch(e){return 'whisper-large-v3-turbo';}}
 function context(field){if(field.dataset?.dkIdeaVoice)return 'saved-idea:'+field.dataset.dkIdeaVoice;if(field.dataset?.dkReviewRecord)return 'review:'+field.dataset.dkReviewRecord;if(field.dataset?.dkTradeNoteCapture){const f=field.form;return 'capture-note:'+field.dataset.dkTradeNoteCapture+':'+JSON.stringify(['account','label','instrument','direction'].map(n=>f?.elements.namedItem(n)?.value||''));}const value=id=>document.getElementById(id)?.value||'';if(field.dataset?.dkReflection)return 'daily:'+value('dkJournalDay')+':'+field.id;if(field.id==='dkAddNote')return 'trade:'+value('dkRecordPick');const f=field.form;return 'capture:'+JSON.stringify(['account','label','instrument','direction','status'].map(n=>f?.elements.namedItem(n)?.value||''));}
@@ -75,7 +76,7 @@ async function send(job){
   const text=String(json.text||'').trim();if(!text)throw Error('No speech detected.');
   finish(job,'');if(append(job,text)){
    job.status.textContent='Added to note';
-   if(job.field.id==='dkTradeNoteDraft')job.field.dispatchEvent(new Event('dk-voice-added'));
+   if(job.field.id==='dkTradeNoteDraft'||job.field.dataset.dkReviewRecord)job.field.dispatchEvent(new Event('dk-voice-added'));
   }
  }catch(e){finish(job,e.message||'Transcription failed.');}
 }
@@ -84,7 +85,7 @@ async function start(job,bookmark){
  if(active){if(active===job&&job.recorder?.state==='recording')stop(job);else job.status.textContent='Finish the other voice note first.';return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){job.status.textContent='This browser does not support microphone recording.';return;}
  if(!window.DKTradeLabCloud?.dictationToken){job.status.textContent='Cloud sync unavailable. Reload the app.';return;}
- if(job.field.id==='dkTradeNoteDraft')job.field.dispatchEvent(new Event('dk-voice-start'));
+ if(job.field.id==='dkTradeNoteDraft'||job.field.dataset.dkReviewRecord)job.field.dispatchEvent(new Event('dk-voice-start'));
  active=job;job.recoveryKey=recoveryKey(job.field);job.original=job.field.value;job.context=context(job.field);job.selection=bookmark?.value===job.original&&bookmark.context===job.context?bookmark:selectionBookmark(job.field);job.model=job.select.value;job.chunks=[];if(!recoveryKey(job.field)){job.recovery.hidden=true;job.copy.hidden=true;}state(job,'starting','Starting…');job.status.textContent='Opening microphone…';
  try{
   await window.DKTradeLabCloud.dictationToken();
@@ -132,8 +133,8 @@ function attach(field){
  copy.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();try{await navigator.clipboard.writeText(recovery.textContent);status.textContent='Copied transcript';}catch(e){status.textContent='Select and copy the transcript below.';}});
  const composer=field.closest('.dk-note-composer'),submit=composer?.querySelector('[data-note-submit]'),clear=field.id==='dkTradeNoteDraft'?composer?.querySelector('[data-note-clear]'):null;
  row.append(button,select);if(clear)row.append(clear);
- if(submit){row.classList.add('dk-note-action-row');if(field.id==='dkTradeNoteDraft'){
-  const actions=document.createElement('div');actions.className='dk-trade-note-submit-pair';const receipt=composer.querySelector('#dkTradeNoteStatus');if(receipt)actions.append(receipt);actions.append(submit);row.append(actions);
+ if(submit){row.classList.add('dk-note-action-row');if(field.id==='dkTradeNoteDraft'||composer.querySelector('#dkOrderReviewStatus')){
+  const actions=document.createElement('div');actions.className='dk-trade-note-submit-pair';const receipt=composer.querySelector('#dkTradeNoteStatus,#dkOrderReviewStatus');if(receipt)actions.append(receipt);actions.append(submit);row.append(actions);
  }else row.append(submit);}
  row.append(status,copy,recovery);if(job.dismiss)row.append(job.dismiss);if(daily)daily.append(row);else field.insertAdjacentElement('afterend',row);
 }

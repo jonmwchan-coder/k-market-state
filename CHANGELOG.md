@@ -1,5 +1,10 @@
 # Market State — production release history
 
+## V31.10.5 — Review notes and past trade clocks (release candidate)
+
+Order Entry Review Notes submit after five seconds of fresh typing or dictated input inactivity; success text beside Submit Note. Past trade calendar uses independent adjacent entry/exit clocks with AM/PM, seconds and default Still in trade. Existing timestamps and market-state override retained.
+
+
 ## V31.10.4 — Keep the bottom bar in narrow Replay
 
 Replay now uses the same bottom navigation at 400 CSS pixels or less. Playback gets a full-width row above the dock, while the chart keeps its width and the existing snap behavior. Wider layouts are unchanged.

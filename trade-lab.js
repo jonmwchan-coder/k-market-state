@@ -39,6 +39,7 @@ function flushReviewTextBuffers(root=null,release=false){
  let ok=true;
  for(const [input,buffer] of reviewTextBuffers){
   if(root&&!root.contains(input))continue;
+  if(root||release||!input.isConnected)input._cancelReviewIdle?.();
   const saved=buffer.flush();if(!saved)ok=false;
   else if(release||!input.isConnected)reviewTextBuffers.delete(input);
  }
@@ -985,29 +986,47 @@ $('dkRetroTime').onchange=syncEntryTime;
 // date/time pickers from Order Entry. One stable modal for both manual times.
 const pastTimeDialog=el('dialog',undefined,'dk-modal');pastTimeDialog.id='dkPastTimeDialog';
 pastTimeDialog.setAttribute('aria-labelledby','dkPastTimeDialogTitle');
-pastTimeDialog.innerHTML='<div class="dk-head"><h2 id="dkPastTimeDialogTitle">Past trade entry</h2><button type="button" id="dkPastTimeDone" class="dk-primary" aria-label="Save time and state and close">✓</button></div><div class="dk-form"><label class="dk-wide">Date (ET)<input id="dkPastPickerDate" type="date" aria-label="Trade date Eastern Time"><span data-ref-date-nav hidden><button type="button" data-ref-date-prev aria-label="Previous day">‹</button><button type="button" data-ref-date-trade>Today</button><button type="button" data-ref-date-next aria-label="Next day">›</button></span></label><div class="dk-wide dk-capture-field"><span class="dk-capture-caption">Time (ET)</span><input id="dkPastPickerTime" type="time" step="60" hidden><div data-ref-inline-time><div class="dk-ref-time-head"><strong data-ref-time-preview aria-live="polite"></strong><button type="button" data-ref-time-now>Now</button></div><div class="dk-price-wheels" data-ref-time-wheels role="group" aria-label="Eastern time hour and minute"></div><div class="dk-ref-period" role="group" aria-label="AM or PM"><button type="button" class="dk-capture-choice" data-ref-period="AM">AM</button><button type="button" class="dk-capture-choice" data-ref-period="PM">PM</button></div></div></div><label class="dk-wide dk-past-seconds">Seconds (optional)<input id="dkPastPickerSeconds" type="number" inputmode="numeric" min="0" max="59" step="1" aria-label="Seconds"></label></div><button type="button" id="dkPastPickerClear" hidden>Clear exit time</button><p class="dk-status" id="dkPastPickerStatus" role="status"></p><small class="dk-muted">Tap ✓ or outside to save time and market state.</small>';
-const pastModule=el('section',undefined,'dk-past-state-module');pastModule.id='dkPastCombinedState';pastModule.innerHTML='<div class="dk-head"><strong>Override Current Market State</strong><button type="button" id="dkPastUseCurrent" class="dk-capture-choice">Use current</button></div><small class="dk-muted">Defaults to current Market State. Changes apply only to this trade.</small><div id="dkPastCombinedChoices" class="dk-past-state-rows"></div><label id="dkPastCombinedExitRow">Exit (ET) · optional<input type="datetime-local" step="1" id="dkPastCombinedExit"></label><button type="button" id="dkPastClearEntry">Use submission time instead</button>';pastTimeDialog.querySelector('#dkPastPickerClear').before(pastModule);
+function pastClockMarkup(prefix,title){
+ return '<section class="dk-past-clock" id="'+prefix+'Host"><div class="dk-past-clock-heading"><strong>'+title+'</strong></div><div id="'+prefix+'Controls"><label>Date (ET)<input id="'+prefix+'Date" type="date" aria-label="'+title+' date Eastern Time"><span data-ref-date-nav hidden><button type="button" data-ref-date-prev aria-label="Previous day">‹</button><button type="button" data-ref-date-trade>Today</button><button type="button" data-ref-date-next aria-label="Next day">›</button></span></label><input id="'+prefix+'Time" type="time" step="60" hidden><input id="'+prefix+'Seconds" type="hidden" value="00"><div data-ref-inline-time><div class="dk-ref-time-head"><strong data-ref-time-preview aria-live="polite"></strong><button type="button" data-ref-time-now>Now</button></div><div class="dk-price-wheels" data-ref-time-wheels role="group" aria-label="'+title+' hour, minute and seconds"></div><div class="dk-clock-labels"><span>Hour / minute</span><span>Sec</span></div><div class="dk-ref-period" role="group" aria-label="AM or PM"><button type="button" class="dk-capture-choice" data-ref-period="AM">AM</button><button type="button" class="dk-capture-choice" data-ref-period="PM">PM</button></div></div></div></section>';
+}
+pastTimeDialog.innerHTML='<div class="dk-head"><h2 id="dkPastTimeDialogTitle">Past trade</h2><button type="button" id="dkPastTimeDone" class="dk-primary" aria-label="Save time and state and close">✓</button></div><div class="dk-past-clock-grid">'+pastClockMarkup('dkPastPicker','Entry Time')+pastClockMarkup('dkPastExitPicker','Exit Time')+'</div><p class="dk-status" id="dkPastPickerStatus" role="status"></p><small class="dk-muted">Tap ✓ or outside to save time and market state.</small>';
+const pastModule=el('section',undefined,'dk-past-state-module');pastModule.id='dkPastCombinedState';pastModule.innerHTML='<div class="dk-head"><strong>Override Current Market State</strong><button type="button" id="dkPastUseCurrent" class="dk-capture-choice">Use current</button></div><small class="dk-muted">Defaults to current Market State. Changes apply only to this trade.</small><div id="dkPastCombinedChoices" class="dk-past-state-rows"></div><button type="button" id="dkPastClearEntry">Use submission time instead</button>';pastTimeDialog.querySelector('#dkPastPickerStatus').before(pastModule);
 panels.journal.append(pastTimeDialog);
-const pastPicker=window.DKTradePlan.installReferenceTime({host:pastTimeDialog,date:$('dkPastPickerDate'),time:$('dkPastPickerTime'),getDay:()=>C.etDate(),getTime:()=>C.etInput().slice(11,16),onNow:()=>{$('dkPastPickerDate').value=C.etDate();$('dkPastPickerSeconds').value=C.etInput().slice(17,19);}});
+const stillOpen=el('label',undefined,'dk-past-still-open');stillOpen.innerHTML='<input type="checkbox" id="dkPastStillOpen" checked> Still in trade';$('dkPastExitPickerHost').querySelector('.dk-past-clock-heading').append(stillOpen);
+function installPastClock(prefix,title){
+ return window.DKTradePlan.installReferenceTime({host:$(prefix+'Host'),date:$(prefix+'Date'),time:$(prefix+'Time'),seconds:$(prefix+'Seconds'),clockLabel:title+' ',getDay:()=>C.etDate(),getTime:()=>C.etInput().slice(11,16),getSeconds:()=>C.etInput().slice(17,19),onNow:()=>{$(prefix+'Date').value=C.etDate();}});
+}
+const pastPicker=installPastClock('dkPastPicker','Entry'),exitPicker=installPastClock('dkPastExitPicker','Exit');
 let pastPickerSession=null;
 const sameTime=el('button','Same as entry');
-sameTime.type='button';sameTime.id='dkPastSameTime';
-function pickerTimestamp(){
- const sec=$('dkPastPickerSeconds'),raw=sec.value.trim();
+sameTime.type='button';sameTime.id='dkPastSameTime';$('dkPastExitPickerHost').append(sameTime);
+function pickerTimestamp(prefix='dkPastPicker'){
+ const sec=$(prefix+'Seconds'),raw=sec.value.trim();
  if(sec.validity?.badInput||raw!==''&&(!/^\d{1,2}$/.test(raw)||Number(raw)>59))throw Error('Seconds must be 0 to 59.');
- return $('dkPastPickerDate').value.trim()+'T'+$('dkPastPickerTime').value+':'+String(Number(raw)||0).padStart(2,'0');
+ return $(prefix+'Date').value.trim()+'T'+$(prefix+'Time').value+':'+String(Number(raw)||0).padStart(2,'0');
 }
+function resetPastClock(picker,seed){picker.reset({date:seed.slice(0,10),time:seed.slice(11,16),seconds:seed.slice(17,19)||'00'});}
+function updateExitClock(){
+ const locked=!!pastPickerSession?.exitLocked,off=$('dkPastStillOpen').checked;
+ $('dkPastExitPickerControls').inert=locked||off;
+ $('dkPastExitPickerControls').style.opacity=locked||off?'.4':'';
+ $('dkPastStillOpen').disabled=locked;
+ sameTime.disabled=locked||off;
+}
+$('dkPastStillOpen').onchange=()=>{
+ if(!$('dkPastStillOpen').checked&&!pastPickerSession?.exitSeeded){
+  resetPastClock(exitPicker,pastPickerSession?.timeLocked?draft.retro.time:pickerTimestamp());
+  pastPickerSession.exitSeeded=true;
+ }
+ updateExitClock();
+};
 sameTime.onclick=()=>{
  const p=pastPickerSession;
- if(!p||!pastTimeDialog.open||draft.editRecordId||$('dkPastExitTime').disabled)return;
+ if(!p||!pastTimeDialog.open||p.exitLocked||$('dkPastStillOpen').checked)return;
  try{
-  const entry=p.kind==='entry'&&!p.timeLocked?pickerTimestamp():draft.retro.time;
+  const entry=p.timeLocked?draft.retro.time:pickerTimestamp();
   C.pastTradeTimes(entry,entry);
-  if(p.kind==='entry')$('dkPastCombinedExit').value=entry;
-  else{
-   pastPicker.reset({date:entry.slice(0,10),time:entry.slice(11,16)});
-   $('dkPastPickerSeconds').value=entry.slice(17,19)||'0';
-  }
+  resetPastClock(exitPicker,entry);p.exitSeeded=true;
   tell('dkPastPickerStatus','');
  }catch(e){tell('dkPastPickerStatus',e.message);}
 };
@@ -1023,20 +1042,18 @@ function renderCombinedPastState(){
 function openPastTime(kind='entry'){
  if(pastTimeDialog.open||draft.editRecordId&&!editTarget()?.retrospective)return;
  if(kind==='exit'&&(!draft.retro?.enabled||$('dkPastExitTime').disabled||draft.editRecordId))return;
- const live=snapshot();if(!draftTextBuffer.flush())return;const seed=(kind==='entry'?draft.retro?.time:draft.retro?.exitTime)||C.etInput(live.at).slice(0,16);
+ const live=snapshot();if(!draftTextBuffer.flush())return;const seed=draft.retro?.time||C.etInput(live.at).slice(0,16);
  const recalled=R.retrospectiveStateValue(draft.fields),state=structuredClone(recalled?.state||live.state||{});
- // No historical claim about the live trade filter is made for a new past entry.
  if(!recalled)delete state.noTrade;
- const linked=!!draft.retro?.tradeId,editing=!!draft.editRecordId,timeLocked=kind==='entry'&&(linked||editing);
- pastPickerSession={kind,openedSnapshot:structuredClone(live),handoffId:draft.handoffId||null,state,changed:false,captureMethod:recalled?.captureMethod||'current_state_at_open',recordedAt:recalled?.recordedAt??live.at,timeLocked};
- tell('dkPastTimeDialogTitle',kind==='entry'?'Past trade entry':'Final exit time');tell('dkPastPickerStatus','');
- pastPicker.reset({date:seed.slice(0,10),time:seed.slice(11,16)});$('dkPastPickerSeconds').value=seed.slice(17,19)||'0';
- const timeForm=pastTimeDialog.querySelector('.dk-form');timeForm.inert=timeLocked;timeForm.style.opacity=timeLocked?'.6':'';
- pastModule.hidden=kind!=='entry';$('dkPastPickerClear').hidden=kind!=='exit';$('dkPastClearEntry').hidden=editing||!draft.retro?.enabled;
- $('dkPastCombinedExitRow').hidden=editing;$('dkPastCombinedExit').value=$('dkPastExitTime').value||draft.retro?.exitTime||'';$('dkPastCombinedExit').disabled=!!$('dkPastExitTime').disabled;
- $('dkPastCombinedExit').max=C.etInput();
- (kind==='entry'?$('dkPastClearEntry'):$('dkPastPickerClear')).before(sameTime);
- sameTime.hidden=editing||$('dkPastExitTime').disabled;
+ const linked=!!draft.retro?.tradeId,editing=!!draft.editRecordId,timeLocked=linked||editing||kind==='exit';
+ const exitSeed=$('dkPastExitTime').value||draft.retro?.exitTime||'',exitLocked=editing||$('dkPastExitTime').disabled;
+ pastPickerSession={kind,openedSnapshot:structuredClone(live),handoffId:draft.handoffId||null,state,changed:false,captureMethod:recalled?.captureMethod||'current_state_at_open',recordedAt:recalled?.recordedAt??live.at,timeLocked,exitLocked,exitSeeded:!!exitSeed};
+ tell('dkPastTimeDialogTitle',kind==='entry'?'Past trade':'Final exit time');tell('dkPastPickerStatus','');
+ resetPastClock(pastPicker,seed);resetPastClock(exitPicker,exitSeed||seed);
+ $('dkPastPickerControls').inert=timeLocked;$('dkPastPickerControls').style.opacity=timeLocked?'.6':'';
+ $('dkPastStillOpen').checked=!exitSeed;
+ $('dkPastExitPickerHost').hidden=editing;updateExitClock();
+ pastModule.hidden=kind!=='entry';$('dkPastClearEntry').hidden=editing||!draft.retro?.enabled;
  renderCombinedPastState();pastTimeDialog.showModal();
 }
 function finishPastTime(clear=false){
@@ -1044,27 +1061,25 @@ function finishPastTime(clear=false){
  const p=pastPickerSession,{kind,openedSnapshot,handoffId}=p;
  if((draft.handoffId||null)!==handoffId){tell('dkPastPickerStatus','The active draft changed. Reopen this editor.');pastPickerSession=null;pastTimeDialog.close();return;}
  try{
-  if(clear&&kind!=='exit')return;
-  const value=p.timeLocked?draft.retro.time:clear?'':pickerTimestamp();
+  const value=p.timeLocked?draft.retro.time:pickerTimestamp();
+  const exitTime=p.exitLocked?(draft.retro?.exitTime||''):clear||$('dkPastStillOpen').checked?'':pickerTimestamp('dkPastExitPicker');
   if(kind==='entry'){
    if(draft.editRecordId){
     if(p.changed){const previous=draft,at=C.fromET(draft.retro.time);draft={...draft,fields:{...readFields(),retrospectiveMarketState:R.makeRetrospectiveState(p.state,at,Date.now(),'custom_state_from_current')}};if(!saveDraft()){draft=previous;throw Error('Entry state was not saved.');}}
    }else{
-    const exit=$('dkPastCombinedExit'),exitTime=exit.disabled?(draft.retro?.exitTime||''):exit.value;
-    if(exit.validity?.badInput)throw Error('Complete or clear the exit time.');
     C.pastTradeTimes(value,exitTime);
     if(!enterRetro(value,draft.retro?.tradeId||'',openedSnapshot,{...p,exitTime}))throw Error('Entry time and state were not saved. Your changes are still here.');
    }
   }else{
-   C.pastTradeTimes(draft.retro.time,value);
-   if((draft.retro.exitTime||'')!==value){const previous=draft;draft={...draft,fields:readFields(),retro:{...draft.retro,exitTime:value}};if(!saveDraft()){draft=previous;throw Error('Exit time was not saved.');}updatePastTradeTimes();}
+   C.pastTradeTimes(draft.retro.time,exitTime);
+   if((draft.retro.exitTime||'')!==exitTime){const previous=draft;draft={...draft,fields:readFields(),retro:{...draft.retro,exitTime}};if(!saveDraft()){draft=previous;throw Error('Exit time was not saved.');}updatePastTradeTimes();}
   }
   pastPickerSession=null;pastTimeDialog.close();
  }catch(e){tell('dkPastPickerStatus',e.message||String(e));}
 }
 $('dkPastUseCurrent').onclick=()=>{const p=pastPickerSession;if(!p)return;p.state=structuredClone(snapshot().state||{});delete p.state.noTrade;p.changed=true;renderCombinedPastState();};
 $('dkPastClearEntry').onclick=()=>{if(leaveRetro()){pastPickerSession=null;pastTimeDialog.close();}};
-$('dkPastTimeDone').onclick=()=>finishPastTime();$('dkPastPickerClear').onclick=()=>finishPastTime(true);
+$('dkPastTimeDone').onclick=()=>finishPastTime();
 pastTimeDialog.addEventListener('cancel',e=>{e.preventDefault();finishPastTime();});
 let pastBackdropDown=false;
 const outsidePast=e=>{const b=pastTimeDialog.getBoundingClientRect();return e.target===pastTimeDialog&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom);};
@@ -1299,7 +1314,8 @@ function planContext(value,live){return value?.retro?.enabled?null:value?.restor
 function releaseFrozenPlan(value,at){if(!value?.plan)return value;return {...value,plan:null,planHistory:[...(value.planHistory||[]),{...structuredClone(value.plan),unfrozenAt:at}]};}
 // Past entry state is now edited in the same time popup; the live market state
 // and original journal observations remain untouched.
-layout.textContent+=`#dkCaptureCard #dkTradeNoteComposer[hidden]{display:none!important}#dkPastSameTime{min-height:42px;margin:6px 6px 0 0;font-size:13px}#dkPastTimeDialog{width:min(610px,calc(100% - 20px));max-height:90dvh;overflow:auto}#dkPastCombinedState{margin:12px 0 8px;padding:10px;border:1px solid #514064;background:#1c1626;border-radius:11px}#dkPastCombinedState .dk-head{gap:7px;margin:0 0 4px}#dkPastCombinedState .dk-head strong{font-size:14px;color:#e9d5ff}#dkPastUseCurrent{min-height:36px;font-size:11px;white-space:nowrap}#dkPastCombinedState .dk-past-state-rows{display:grid;gap:5px;margin-top:9px}#dkPastCombinedState .dk-past-state-row{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:6px}#dkPastCombinedState .dk-past-state-row small{font-size:11px;font-weight:700;color:#c9bedb}#dkPastCombinedState .dk-past-state-options{display:flex;gap:4px;min-width:0}#dkPastCombinedState .dk-past-state-options button{flex:1 1 0;min-width:0;padding:5px 3px;min-height:38px;font-size:11px;white-space:normal;overflow-wrap:anywhere;border-radius:7px}#dkPastCombinedState button[aria-pressed=true][data-tone=good]{background:#163a29;border-color:#4ade80;color:#bbf7d0}#dkPastCombinedState button[aria-pressed=true][data-tone=bad]{background:#48202e;border-color:#fb7185;color:#fecdd3}#dkPastCombinedState button[aria-pressed=true][data-tone=amber]{background:#49351b;border-color:#fbbf24;color:#fde68a}#dkPastCombinedState button[aria-pressed=true][data-tone=neutral]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkPastCombinedExitRow{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12px;color:#c9bedb;flex-wrap:wrap}#dkPastCombinedExit{flex:1;min-width:145px;min-height:38px;color:#e9e2f2;background:#15111e;border:1px solid #65507b;border-radius:8px;padding:5px}#dkPastClearEntry{width:100%;margin-top:9px;min-height:38px;font-size:12px}#dkCaptureContext[hidden],#dkCaptureCard #dkRetroCancelTime,#dkCaptureCard #dkPastTradeTimes[hidden]{display:none!important}@media(max-width:420px){#dkPastCombinedState{padding:7px}#dkPastCombinedState .dk-past-state-row{grid-template-columns:62px minmax(0,1fr)}#dkPastCombinedState .dk-past-state-options button{font-size:10px;min-height:40px}#dkPastTimeDialog [data-ref-time-wheels] .dk-price-digit{height:96px}}`;
+layout.textContent+=`#dkCaptureCard #dkTradeNoteComposer[hidden]{display:none!important}#dkPastSameTime{min-height:42px;margin:6px 6px 0 0;font-size:13px}#dkPastTimeDialog{width:min(610px,calc(100% - 20px));max-height:90dvh;overflow:auto}#dkPastCombinedState{margin:12px 0 8px;padding:10px;border:1px solid #514064;background:#1c1626;border-radius:11px}#dkPastCombinedState .dk-head{gap:7px;margin:0 0 4px}#dkPastCombinedState .dk-head strong{font-size:14px;color:#e9d5ff}#dkPastUseCurrent{min-height:36px;font-size:11px;white-space:nowrap}#dkPastCombinedState .dk-past-state-rows{display:grid;gap:5px;margin-top:9px}#dkPastCombinedState .dk-past-state-row{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:6px}#dkPastCombinedState .dk-past-state-row small{font-size:11px;font-weight:700;color:#c9bedb}#dkPastCombinedState .dk-past-state-options{display:flex;gap:4px;min-width:0}#dkPastCombinedState .dk-past-state-options button{flex:1 1 0;min-width:0;padding:5px 3px;min-height:38px;font-size:11px;white-space:normal;overflow-wrap:anywhere;border-radius:7px}#dkPastCombinedState button[aria-pressed=true][data-tone=good]{background:#163a29;border-color:#4ade80;color:#bbf7d0}#dkPastCombinedState button[aria-pressed=true][data-tone=bad]{background:#48202e;border-color:#fb7185;color:#fecdd3}#dkPastCombinedState button[aria-pressed=true][data-tone=amber]{background:#49351b;border-color:#fbbf24;color:#fde68a}#dkPastCombinedState button[aria-pressed=true][data-tone=neutral]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkPastClearEntry{width:100%;margin-top:9px;min-height:38px;font-size:12px}#dkCaptureContext[hidden],#dkCaptureCard #dkRetroCancelTime,#dkCaptureCard #dkPastTradeTimes[hidden]{display:none!important}@media(max-width:420px){#dkPastCombinedState{padding:7px}#dkPastCombinedState .dk-past-state-row{grid-template-columns:62px minmax(0,1fr)}#dkPastCombinedState .dk-past-state-options button{font-size:10px;min-height:40px}#dkPastTimeDialog [data-ref-time-wheels] .dk-price-digit{height:96px}}`;
+layout.textContent+=`#dkPastTimeDialog{width:min(850px,calc(100% - 16px));max-width:850px}.dk-past-clock-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dk-past-clock{border:1px solid #514064;border-radius:10px;padding:9px;min-width:0}.dk-past-clock-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;min-height:30px;margin-bottom:5px}.dk-past-still-open{display:flex!important;align-items:center;gap:4px;font-size:12px;white-space:nowrap}.dk-past-still-open input{width:16px!important;min-height:0!important;margin:0}.dk-past-clock label{display:block;font-size:12px}.dk-past-clock label>input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;min-width:0}.dk-past-clock .dk-clock-labels{display:flex;justify-content:space-between;max-width:300px;margin:auto;font-size:10px;color:#c9bedb}.dk-past-clock .dk-clock-seconds{flex:.8;min-width:0;font-size:15px}.dk-past-clock .dk-clock-seconds .dk-price-digit-row{font-size:16px}.dk-past-clock [data-ref-time-wheels] .dk-price-digit{min-width:0}.dk-past-clock #dkPastSameTime{width:100%;margin:6px 0 0}.dk-past-clock .dk-ref-time-head button{min-width:0;padding:4px 7px}@media(max-width:420px){#dkPastTimeDialog{padding:8px}.dk-past-clock-grid{gap:5px}.dk-past-clock{padding:5px}.dk-past-clock-heading{min-height:46px;align-content:start}.dk-past-clock .dk-ref-time-head{flex-wrap:wrap;gap:2px}#dkPastTimeDialog .dk-ref-time-head strong{font-size:13px}.dk-past-clock .dk-price-wheels{gap:1px}.dk-past-clock .dk-price-digit-row{font-size:19px}.dk-past-clock .dk-clock-seconds .dk-price-digit-row{font-size:13px}.dk-past-clock .dk-price-wheel-dot{font-size:12px}.dk-past-clock [data-ref-date-nav] button{font-size:11px}.dk-past-clock .dk-ref-period button{min-width:0;padding:4px}.dk-past-clock .dk-past-still-open{font-size:11px}}`;
 layout.textContent+='#dkCaptureContext[data-mode=retro]{position:static;box-shadow:none;border-color:#88633a}#dkCaptureContext[data-mode=retro] #dkContextMode{color:#fcd34d}#dkCaptureContext[data-mode=retro] #dkSnapshot{display:block}#dkCaptureContext[data-mode=retro] .dk-retro-state-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#dkCaptureContext .dk-retro-state-field{min-width:0;border:1px solid #443654;background:#1c1626;border-radius:9px;padding:6px}#dkCaptureContext .dk-retro-state-field small{display:block;color:#c9bedb;font-weight:700;font-size:12px;margin-bottom:5px}#dkCaptureContext .dk-retro-state-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#dkCaptureContext .dk-retro-state-choices button{min-height:39px;width:100%;min-width:0;font-size:12px;padding:5px 3px;white-space:normal;overflow-wrap:anywhere;border-radius:7px}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=good]{background:#163a29;border-color:#4ade80;color:#bbf7d0}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=bad]{background:#48202e;border-color:#fb7185;color:#fecdd3}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=amber]{background:#49351b;border-color:#fbbf24;color:#fde68a}#dkCaptureContext .dk-retro-state-choices button[aria-pressed=true][data-tone=neutral]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkCaptureContext .dk-retro-state-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px}#dkCaptureContext .dk-retro-state-footer button{font-size:11px;min-height:32px;padding:3px 6px}@media(max-width:600px){#dkCaptureContext[data-mode=retro] .dk-retro-state-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}';
 layout.textContent+='#dkCaptureContext .dk-retro-quick{display:flex;align-items:center;flex-wrap:wrap;gap:6px}#dkCaptureContext .dk-retro-quick button{font-size:12px;min-height:36px;padding:5px 10px}#dkCaptureContext .dk-retro-quick button[aria-pressed=true]{background:#3c2c57;border-color:#a78bfa;color:#ede9fe}#dkCaptureContext .dk-retro-quick small{font-size:11px;flex:1 1 130px}#dkCaptureContext .dk-retro-saved{font-size:12px;line-height:1.5;margin:5px 0}#dkCaptureContext .dk-retro-editor{margin-top:6px;font-size:12px}#dkCaptureContext .dk-retro-editor summary{cursor:pointer;padding:5px 0;color:#c9bedb}';
 layout.textContent+='#dkCaptureContext .dk-restored-state-heading{padding:8px 9px;background:#292039;border:1px solid #735b97;border-radius:8px;margin:2px 0 6px}#dkCaptureContext .dk-restored-state-heading strong{display:block;color:#e9d5ff;font-size:13px;line-height:1.35}#dkCaptureContext .dk-restored-state-heading small{display:block;font-size:11px;margin-top:3px}';
@@ -1763,16 +1779,33 @@ function appendPostTradeReviewNotes(root,r,{editable=false,origin='replay'}={}){
    try{input.value=localStorage.getItem(key)||'';}catch{}
    const reviewBuffer=C.createTextSaveBuffer(()=>{try{localStorage.setItem(key,input.value);return true;}catch{status.textContent='Review draft not saved locally. Keep this editor open or submit the note.';return false;}});
    reviewTextBuffers.set(input,reviewBuffer);
-   input.addEventListener('input',()=>reviewBuffer.mark());
+   let reviewTimer,composingReview=false;
+   const cancelReviewIdle=()=>clearTimeout(reviewTimer);
+   const scheduleReviewIdle=()=>{
+    cancelReviewIdle();
+    if(origin!=='order_entry'||composingReview||!input.value.trim()||window.DKTradeLabDictation?.isBusy(input))return;
+    const value=input.value,owner=localStorage.getItem('dk-trade-lab-owner-v1');
+    reviewTimer=setTimeout(()=>{
+     if(input.isConnected&&input.closest('dialog')?.open&&!document.hidden&&localStorage.getItem('dk-trade-lab-owner-v1')===owner&&input.value===value&&!composingReview&&!window.DKTradeLabDictation?.isBusy(input))save.onclick();
+    },5000);
+   };
+   input.addEventListener('input',()=>{reviewBuffer.mark();scheduleReviewIdle();});
+   input.addEventListener('dk-voice-start',cancelReviewIdle);
+   input.addEventListener('dk-voice-added',scheduleReviewIdle);
+   input.addEventListener('compositionstart',()=>{composingReview=true;cancelReviewIdle();});
+   input.addEventListener('compositionend',()=>{composingReview=false;scheduleReviewIdle();});
+   input._cancelReviewIdle=cancelReviewIdle;
    input.addEventListener('blur',()=>reviewBuffer.flush());
    save.onclick=()=>{
+    cancelReviewIdle();
+    if(!input.value.trim())return;
     try{
      if(window.DKTradeLabDictation?.isBusy(input))throw Error('Finish dictating before saving this review note.');
      const current=visibleRecords().find(x=>x.id===r.id);if(!current)throw Error('Journal record no longer available.');
      const n=C.makePostTradeReviewNote(current,input.value,Date.now(),uid(),replayAt,origin);
      if(!persist({...store,records:store.records.map(x=>x.id===current.id?{...x,notes:[...(x.notes||[]),n]}:x)}))throw Error('Could not save review note. Your input has been retained.');
      reviewBuffer.cancel();input.value='';try{localStorage.removeItem(key);}catch{}
-     renderNotes(store.records.find(x=>x.id===current.id)||current);clearTimeout(status._dkTimer);clearTimeout(status._dkFadeTimer);status.classList.remove('dk-fading');status.classList.add('dk-review-saved');status.textContent='Review note saved · '+C.etInput(n.at).replace('T',' ')+' ET';status._dkTimer=setTimeout(()=>{status.classList.add('dk-fading');status._dkFadeTimer=setTimeout(()=>{status.textContent='';status.classList.remove('dk-fading','dk-review-saved');},240);},3000);showCaptureReceipt('Review note saved',origin==='order_entry'?'Order Entry':'Replay');if(origin==='replay')renderTradeThesis(selectedRecord());const btn=[...$('dkRecords').querySelectorAll('[data-review-id]')].find(b=>b.dataset.reviewId===r.id);if(btn)btn.textContent='Review Notes ('+C.postTradeReviewNotes(store.records.find(x=>x.id===r.id)).length+')';
+     renderNotes(store.records.find(x=>x.id===current.id)||current);clearTimeout(status._dkTimer);clearTimeout(status._dkFadeTimer);status.classList.remove('dk-fading');status.classList.add('dk-review-saved');status.textContent=origin==='order_entry'?'✓ Note submitted':'Review note saved · '+C.etInput(n.at).replace('T',' ')+' ET';status._dkTimer=setTimeout(()=>{status.classList.add('dk-fading');status._dkFadeTimer=setTimeout(()=>{status.textContent='';status.classList.remove('dk-fading','dk-review-saved');},240);},3000);showCaptureReceipt('Review note saved',origin==='order_entry'?'Order Entry':'Replay');if(origin==='replay')renderTradeThesis(selectedRecord());const btn=[...$('dkRecords').querySelectorAll('[data-review-id]')].find(b=>b.dataset.reviewId===r.id);if(btn)btn.textContent='Review Notes ('+C.postTradeReviewNotes(store.records.find(x=>x.id===r.id)).length+')';
     }catch(e){clearTimeout(status._dkTimer);clearTimeout(status._dkFadeTimer);status.classList.remove('dk-fading','dk-review-saved');status.textContent=e.message||String(e);}
    };
    const composer=el('div',undefined,'dk-note-composer');composer.append(input,save,status);section.append(composer);
