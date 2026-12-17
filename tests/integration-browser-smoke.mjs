@@ -176,10 +176,10 @@ try{
     if(innerWidth<1050){ensure(css(back).display==='block','overlay backdrop missing');back.click();ensure(!open(),'outside dismissal');toggle.click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));ensure(!open(),'escape dismissal');}
     else {click('journal');ensure(open()&&active()==='journal'&&r(nav).width>=180&&r(panel()).left>=r(nav).right-1,'expanded dock not persistent');click('dailyJournal');ensure(open()&&active()==='dailyJournal','expanded dock lost');}
     }
-    const normalToggle=r(toggle);click('replay');ensure(active()==='replay'&&!open()&&css(nav).display==='none','Replay did not hide rail');
+    const normalToggle=r(toggle);click('replay');ensure(active()==='replay'&&!open()&&(bottom?bottomFits()&&css(toggle).display==='none':css(nav).display==='none'),'Replay navigation visibility');
     const replayToggle=r(toggle),bar=r(document.getElementById('dkReplayBottom')),toolbar=r(document.getElementById('dkReplayToolbar'));
     ensure(bottom||Math.abs(normalToggle.left-replayToggle.left)<=1&&Math.abs(normalToggle.bottom-replayToggle.bottom)<=1&&Math.abs(normalToggle.width-replayToggle.width)<=1&&Math.abs(normalToggle.height-replayToggle.height)<=1,'menu moved between tabs '+JSON.stringify({normal:{x:normalToggle.left,bottom:normalToggle.bottom,w:normalToggle.width,h:normalToggle.height},replay:{x:replayToggle.left,bottom:replayToggle.bottom,w:replayToggle.width,h:replayToggle.height},vw:innerWidth,vh:innerHeight,scrollWidth:document.documentElement.scrollWidth}));
-    ensure(bar.left>=replayToggle.right+3&&Math.abs((bar.left+bar.right)/2-innerWidth/2)<=1,'Replay bar overlaps shelf or not screen-centered');
+    ensure((bottom?bar.bottom<=r(nav).top+1&&bar.width>=innerWidth-12:bar.left>=replayToggle.right+3)&&Math.abs((bar.left+bar.right)/2-innerWidth/2)<=1,'Replay bar overlaps navigation or is not centered');
     ensure(Math.abs((toolbar.left+toolbar.right)/2-innerWidth/2)<=1&&document.documentElement.scrollWidth<=innerWidth+1,'Replay controls not centered or overflow');
     for(const b of document.querySelectorAll('#dkReplayToolbar button'))ensure(r(b).left>=bar.left-1&&r(b).right<=bar.right+1,'playback button spills outside bar '+b.id);
     const buttons=[...document.querySelectorAll('#dkReplayToolbar button')].map(r);
@@ -195,7 +195,12 @@ try{
     }
     const chart=document.getElementById('dkChart'),before=r(chart).width;
     ensure(before>innerWidth-30,'Replay lost horizontal chart space');
-    toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','Replay drawer inaccessible');ensure(r(nav).width<=70&&Math.abs(r(nav).bottom-innerHeight)<=1&&css(nav.querySelector('[data-dk-tab=market]')).flexDirection==='column','Replay drawer must use compact full-height rail');ensure(Math.abs(r(chart).width-before)<=1,'Replay drawer shrank chart');ensure(Math.abs(r(document.getElementById('dkReplayBottom')).left-bar.left)<=1,'Replay bar moved with drawer');click('market');ensure(active()==='market','Replay drawer navigation failed');
+    if(!bottom){
+    toggle.click();ensure(open()&&css(nav).display==='flex'&&css(back).display==='block','Replay drawer inaccessible');ensure(r(nav).width<=70&&Math.abs(r(nav).bottom-innerHeight)<=1&&css(nav.querySelector('[data-dk-tab=market]')).flexDirection==='column','Replay drawer must use compact full-height rail');ensure(Math.abs(r(chart).width-before)<=1,'Replay drawer shrank chart');ensure(Math.abs(r(document.getElementById('dkReplayBottom')).left-bar.left)<=1,'Replay bar moved with drawer');    }else{
+      window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+      ensure(bottomFits(),'Replay dock disappears when scrolled');
+    }
+    click('market');ensure(active()==='market','Replay navigation failed');
     if(innerWidth>=1050)ensure(open(),'normal dock preference not restored after Replay');else ensure(!open(),'overlay retained after leaving Replay');
     if(open())toggle.click();if(bottom)ensure(bottomFits(),'bottom dock not restored after Replay');return true;
   })()`);assert.equal(navChecks,true);
@@ -635,13 +640,13 @@ try{
    await wait(180);
    const landed=await evaluate("(()=>{const w=document.getElementById('dkReplayWorkspace').getBoundingClientRect(),top=document.getElementById('dkReplaySticky').getBoundingClientRect(),bottom=document.getElementById('dkReplayBottom').getBoundingClientRect(),padding=parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0;return {snapped:Math.abs(w.top-padding)<=2,toolbarVisible:top.top>=-2,bottomVisible:bottom.bottom<=innerHeight+2};})()");
    assert.deepEqual(landed,{snapped:true,toolbarVisible:true,bottomVisible:true},'Mobile snap includes chart and both toolbars '+width+'x'+height);
-   assert.equal(await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect(),bar=document.getElementById('dkReplayBottom').getBoundingClientRect();return bar.left>=b.right+3&&b.top<bar.bottom&&b.bottom>bar.top&&Math.abs((bar.left+bar.right)/2-innerWidth/2)<=1})()"),true,'Replay bottom-left shelf shares centered controls row '+width+'x'+height);
+   assert.equal(await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect(),bar=document.getElementById('dkReplayBottom').getBoundingClientRect(),nav=document.getElementById('msAppNavigation').getBoundingClientRect();return (innerWidth<=400?bar.bottom<=nav.top+1&&nav.top-bar.bottom<=32&&bar.width>=innerWidth-12:bar.left>=b.right+3&&b.top<bar.bottom&&b.bottom>bar.top)&&Math.abs((bar.left+bar.right)/2-innerWidth/2)<=1})()"),true,'Replay playback centered without overlapping app navigation '+width+'x'+height);
    if(width>=700){
      const centerError=await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect(),bar=document.getElementById('dkReplayBottom').getBoundingClientRect();return Math.abs((bar.top+bar.bottom-b.top-b.bottom)/2)})()");
      assert.ok(centerError<=1,'Replay control row vertically aligned to shelf '+width+'x'+height);
    }
    await evaluate("window.scrollTo({top:0,behavior:'instant'})");await wait(120);
-   assert.equal(await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight&&getComputedStyle(document.querySelector('.dk-nav')).display==='none';})()"),true,'Replay menu accessible without a top tab bar');
+   assert.equal(await evaluate("(()=>{const b=document.getElementById('msRailToggle').getBoundingClientRect();const n=document.querySelector('.dk-nav'),r=n.getBoundingClientRect();return innerWidth<=400?b.height===0&&getComputedStyle(n).display==='grid'&&Math.abs(r.bottom-innerHeight)<=1:b.top>=0&&b.bottom<=innerHeight&&getComputedStyle(n).display==='none';})()"),true,'Replay menu accessible without a top tab bar');
    await evaluate("document.getElementById('dkReplayWorkspace').nextElementSibling.scrollIntoView({block:'start',behavior:'instant'})");await wait(120);
    assert.equal(await evaluate("(()=>{const d=document.getElementById('dkReplayWorkspace').nextElementSibling.getBoundingClientRect();return d.top>=-2&&d.top<innerHeight;})()"),true,'Mobile can scroll down to Replay data');
 

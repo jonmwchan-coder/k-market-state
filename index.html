@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="mountain-v30-5-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v30-5.svg" />
   <link rel="stylesheet" href="./daily-review.css?v=30-6" />
-  <title>Market State — V31.10.3</title>
+  <title>Market State — V31.10.4</title>
   <style>
     :root {
       color-scheme: dark;
@@ -959,24 +959,6 @@ main.app .topline{align-items:stretch}
 main.app .state-line{margin-top:12px}
 main.app .summary-chip{min-height:58px}
 }
-/* Folded-phone navigation. Replay keeps its own chart controls and menu. */
-@media(max-width:400px){
-html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation{
- display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;
- inset:auto 0 0;width:auto;height:auto;max-height:none;overflow:visible;
- padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
- background:#1a1426;border:1px solid #49385d;border-bottom:0;border-radius:14px 14px 0 0;
-}
-html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation::before,
-html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[data-dk-tab]::after,
-html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>#msRailToggle,
-html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>#msRailBackdrop{display:none}
-html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[data-dk-tab]{
- display:flex;align-items:center;justify-content:center;min-height:46px;margin:0;padding:4px;border-color:transparent;font-size:0
-}
-html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[aria-selected=true]{border-color:#5a3e83;box-shadow:none}
-html:not(.dk-replay-active) body:has(>nav#msAppNavigation)>nav#msAppNavigation>button:focus-visible{outline-offset:-2px}
-}
 @media(max-width:620px){main.app .summary-chip:nth-child(3)::after{display:none}main.app .summary-chip:nth-child(n+4){border-top:1px solid #393044}}
 @media(max-width:380px){main.app .summary-label{font-size:10px}main.app .summary-value{font-size:14px}main.app .segment{font-size:12px}main.app .status-row{gap:4px}}
 @media(orientation:landscape) and (max-height:700px){main.app{gap:10px}main.app .state-card{padding-top:8px;padding-bottom:8px}main.app .segment{min-height:48px}main.app .summary-chip{min-height:54px}main.app .pressure-card{padding-top:9px;padding-bottom:9px}}
@@ -1005,6 +987,31 @@ html.dk-replay-active body #dkReplayBottom #dkReplayToolbar{justify-content:cent
 html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:center;flex-wrap:wrap;max-width:100%;min-width:0}
 @media(max-width:760px){html.dk-replay-active body #dkReplayBottom .dk-jump-row{border-left:0;padding-left:0}}
 @media(max-width:820px){html.dk-replay-active #dkReplaySticky .dk-replay-selectors{grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr) minmax(0,.85fr)}html.dk-replay-active #dkReplayMarketState{grid-column:1/-1}}
+/* Folded-phone navigation, including Replay. */
+@media(max-width:400px){
+:root{--ms-phone-dock-height:55px}
+html body:has(>nav#msAppNavigation)>nav#msAppNavigation{
+ display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;
+ inset:auto 0 0;width:auto;height:auto;max-height:none;overflow:visible;
+ padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
+ background:#1a1426;border:1px solid #49385d;border-bottom:0;border-radius:14px 14px 0 0;
+}
+html body:has(>nav#msAppNavigation)>nav#msAppNavigation::before,
+html body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[data-dk-tab]::after,
+html body:has(>nav#msAppNavigation)>#msRailToggle,
+html body:has(>nav#msAppNavigation)>#msRailBackdrop{display:none}
+html body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[data-dk-tab]{
+ display:flex;align-items:center;justify-content:center;min-height:calc(var(--ms-phone-dock-height) - 9px);margin:0;padding:4px;border-color:transparent;font-size:0
+}
+html body:has(>nav#msAppNavigation)>nav#msAppNavigation>button[aria-selected=true]{border-color:#5a3e83;box-shadow:none}
+html body:has(>nav#msAppNavigation)>nav#msAppNavigation>button:focus-visible{outline-offset:-2px}
+html.dk-replay-active body #dkReplayWorkspace{
+ height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--ms-sync-space,0px) - var(--ms-phone-dock-height) - 6px);
+}
+html.dk-replay-active body #dkReplayBottom{
+ position:relative;left:auto;width:100%;bottom:auto;
+}
+}
 </style>
 <style>
 /* V31.1 — compact, independently styled Account/Google sign-in. */
@@ -1892,7 +1899,7 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-10-3-narrow-dock').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-10-4-replay-dock').catch(() => {});
       });
     }
   </script>
@@ -1906,9 +1913,9 @@ html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:cen
   <script defer src="./trade-lab-risk-ui.js?v=29-2-7-risk-sync"></script>
   <script defer src="./trade-lab-risk-view.js?v=29-2-9-entry-polish"></script>
   <script defer src="./trade-lab-daily.js?v=30-7"></script>
-  <script defer src="./trade-lab.js?v=31-10-3-narrow-dock"></script>
-  <script defer src="./trade-lab-dictation.js?v=31-10-3-narrow-dock"></script>
-  <script defer src="./order-nav.js?v=31-10-3-narrow-dock"></script>
+  <script defer src="./trade-lab.js?v=31-10-4-replay-dock"></script>
+  <script defer src="./trade-lab-dictation.js?v=31-10-4-replay-dock"></script>
+  <script defer src="./order-nav.js?v=31-10-4-replay-dock"></script>
 
   <button type="button" id="dkScrollToTop" aria-label="Scroll to top" title="Scroll to top" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
