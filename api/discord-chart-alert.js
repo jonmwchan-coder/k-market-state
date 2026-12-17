@@ -3,11 +3,18 @@
 const { timingSafeEqual } = require('node:crypto');
 
 const presets = {
-  aoi: { title: 'PRICE AT AOI', icon: '🎯', color: 0xa855f7, minutes: 5, bars: 48 },
-  breakout: { title: 'BULLISH BREAKOUT', icon: '🚀', color: 0x22c55e, minutes: 5, bars: 36 },
-  breakdown: { title: 'BEARISH BREAKDOWN', icon: '📉', color: 0xef4444, minutes: 5, bars: 36 },
-  tp: { title: 'TAKE PROFIT', icon: '💰', color: 0xeab308, minutes: 5, bars: 24 },
+  aoi: { title: 'PRICE AT AOI', icon: '🎯', color: 0xa855f7 },
+  breakout: { title: 'BULLISH BREAKOUT', icon: '🚀', color: 0x22c55e },
+  breakdown: { title: 'BEARISH BREAKDOWN', icon: '📉', color: 0xef4444 },
+  tp: { title: 'TAKE PROFIT', icon: '💰', color: 0xeab308 },
 };
+
+const chartProfiles = {
+  swing: { minutes: 10, bars: 50 },
+  day: { minutes: 1, bars: 50 },
+};
+
+const supportedMinutes = new Set([1, 3, 5, 10, 15, 30, 45, 60, 120, 180, 240, 360, 480, 720]);
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -30,6 +37,13 @@ module.exports = async function handler(req, res) {
 
   const alert = req.body;
   const preset = Object.hasOwn(presets, alert?.preset) ? presets[alert.preset] : null;
+  const profileName = alert?.chart_profile ?? 'day';
+  const profile = Object.hasOwn(chartProfiles, profileName) ? chartProfiles[profileName] : null;
+  const minutes = alert?.chart_minutes ?? profile?.minutes;
+  const bars = alert?.chart_candles ?? profile?.bars;
+  if (!profile || !supportedMinutes.has(minutes) || !Number.isInteger(bars) || bars < 1 || bars > 200) {
+    return res.status(400).json({ error: 'Invalid chart profile, timeframe, or candle lookback' });
+  }
   const firedAt = Date.parse(alert?.triggered_at);
   if (!preset || typeof alert.symbol !== 'string' ||
       !/^[A-Z0-9_.-]{1,35}:[A-Z0-9_.!/+@-]{1,70}$/i.test(alert.symbol) ||
@@ -41,7 +55,7 @@ module.exports = async function handler(req, res) {
   }
 
   const { waitUntil } = await import('@vercel/functions');
-  waitUntil(deliver(alert, preset, firedAt, discordUrl, chartKey));
+  waitUntil(deliver(alert, { ...preset, minutes, bars }, firedAt, discordUrl, chartKey));
   return res.status(202).json({ accepted: true });
 };
 
@@ -70,7 +84,7 @@ async function deliver(alert, preset, firedAt, discordUrl, chartKey) {
       headers: { 'Content-Type': 'application/json', 'x-api-key': chartKey },
       body: JSON.stringify({
         symbol: alert.symbol,
-        interval: `${preset.minutes}m`,
+        interval: preset.minutes < 60 ? `${preset.minutes}m` : `${preset.minutes / 60}h`,
         style: 'candle',
         theme: 'dark',
         width: 640,
