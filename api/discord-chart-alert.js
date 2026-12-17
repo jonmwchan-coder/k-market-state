@@ -14,7 +14,9 @@ const chartProfiles = {
   day: { minutes: 1, bars: 50 },
 };
 
-const supportedMinutes = new Set([1, 3, 5, 10, 15, 30, 45, 60, 120, 180, 240, 360, 480, 720, 1440]);
+const supportedMinutes = new Set([1, 3, 5, 10, 15, 30, 45, 60, 65, 120, 180, 240, 360, 480, 720, 1440]);
+
+const usStockExchanges = new Set(['AMEX', 'BATS', 'NASDAQ', 'NYSE', 'NYSEARCA', 'NYSEAMERICAN']);
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -54,8 +56,15 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'Invalid alert payload' });
   }
 
+  const exchange = alert.symbol.split(':')[0].toUpperCase();
+  const session = alert.chart_session ??
+    (minutes < 1440 && usStockExchanges.has(exchange) ? 'extended' : 'regular');
+  if (session !== 'regular' && session !== 'extended') {
+    return res.status(400).json({ error: 'Invalid chart session' });
+  }
+
   const { waitUntil } = await import('@vercel/functions');
-  waitUntil(deliver(alert, { ...preset, minutes, bars }, firedAt, discordUrl, chartKey));
+  waitUntil(deliver(alert, { ...preset, minutes, bars, session }, firedAt, discordUrl, chartKey));
   return res.status(202).json({ accepted: true });
 };
 
@@ -63,13 +72,16 @@ async function deliver(alert, preset, firedAt, discordUrl, chartKey) {
   let stage = 'Discord post';
   try {
     const ticker = alert.symbol.split(':')[1];
-    const interval = preset.minutes === 1440
+    // Chart-IMG has no 65-minute interval. Label the 1-hour snapshot explicitly.
+    const chartMinutes = preset.minutes === 65 ? 60 : preset.minutes;
+    const interval = chartMinutes === 1440
       ? '1D'
-      : preset.minutes < 60 ? `${preset.minutes}m` : `${preset.minutes / 60}h`;
-    const label = preset.minutes === 1440 ? '1D' : `${preset.minutes}m`;
+      : chartMinutes < 60 ? `${chartMinutes}m` : `${chartMinutes / 60}h`;
+    const label = preset.minutes === 65 ? '1h chart (65m requested)' :
+      `${preset.minutes === 1440 ? '1D' : `${preset.minutes}m`} chart`;
     const embed = {
       title: `${preset.icon} ${ticker} — ${preset.title}`,
-      description: `**${alert.price}** • ${label} chart`,
+      description: `**${alert.price}** • ${label}`,
       color: preset.color,
     };
     const posted = await fetch(`${discordUrl}?wait=true`, {
@@ -89,6 +101,7 @@ async function deliver(alert, preset, firedAt, discordUrl, chartKey) {
       body: JSON.stringify({
         symbol: alert.symbol,
         interval,
+        session: preset.session,
         style: 'candle',
         theme: 'dark',
         width: 640,
@@ -96,7 +109,7 @@ async function deliver(alert, preset, firedAt, discordUrl, chartKey) {
         format: 'png',
         timezone: 'America/Toronto',
         range: {
-          from: new Date(firedAt - preset.minutes * preset.bars * 60_000).toISOString(),
+          from: new Date(firedAt - chartMinutes * preset.bars * 60_000).toISOString(),
           to: new Date(firedAt).toISOString(),
         },
       }),
