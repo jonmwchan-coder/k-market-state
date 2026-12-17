@@ -322,26 +322,27 @@ function splitReferenceTime(t){
  const h=Number(t.slice(0,2));return [padTime(h%12||12),t[3],t[4],h>=12?'PM':'AM'];
 }
 function referenceTime24(values){const [h,t,u,period]=values;return padTime(Number(h)%12+(period==='PM'?12:0))+':'+t+u;}
-function installReferenceTime({host,date,time,getDay,getTime,onNow=null}){
+function installReferenceTime({host,date,time,getDay,getTime,onNow=null,seconds=null,getSeconds=()=>'00',clockLabel=''}){
  const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
  const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
- let values=['12','0','0','AM'];
- function write(){time.value=referenceTime24(values);preview.textContent=Number(values[0])+':'+values[1]+values[2]+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
- function render(seed){
-  values=splitReferenceTime(seed);wheels.replaceChildren();
+ let values=['12','0','0','AM'],second='00';
+ function write(){time.value=referenceTime24(values);if(seconds)seconds.value=second;preview.textContent=Number(values[0])+':'+values[1]+values[2]+(seconds?':'+second:'')+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
+ function render(seed,sec='00'){
+  second=padTime(Number(sec)||0);values=splitReferenceTime(seed);wheels.replaceChildren();
   const cols=[{choices:Array.from({length:12},(_,i)=>padTime(i+1)),name:'Hour'},{choices:['0','1','2','3','4','5'],name:'Minute tens'},{choices:digitChoices,name:'Minute units'}];
   cols.forEach((c,i)=>{if(i===1){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';colon.setAttribute('aria-hidden','true');wheels.append(colon);}
-   wheels.append(makeWheel(doc,c.choices,values[i],c.name,v=>{values[i]=v;write();}));});
+   wheels.append(makeWheel(doc,c.choices,values[i],clockLabel+c.name,v=>{values[i]=v;write();}));});
+  if(seconds){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';wheels.append(colon);const wheel=makeWheel(doc,Array.from({length:60},(_,i)=>padTime(i)),second,clockLabel+'Seconds',v=>{second=v;write();});wheel.classList.add('dk-clock-seconds');wheels.append(wheel);}
   write();
  }
  function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
- function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime());}
+ function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime(),seed?.seconds??getSeconds());}
  function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
  dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
  dateNav.querySelector('[data-ref-date-next]').addEventListener('click',()=>shift(1));
  dateNav.querySelector('[data-ref-date-trade]').addEventListener('click',()=>{date.value=getDay();});
  periodButtons.forEach(b=>b.addEventListener('click',()=>{values[3]=b.dataset.refPeriod;write();}));
- inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime());});
+ inline.querySelector('[data-ref-time-now]').addEventListener('click',()=>{onNow?.();render(getTime(),getSeconds());});
  return {reset};
 }
 

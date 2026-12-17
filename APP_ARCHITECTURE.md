@@ -1,5 +1,10 @@
 # Market State — architecture and data-safety map
 
+## V31.10.5 — Review notes and past clocks
+
+Order Entry review modal uses its existing review-text buffer, record-scoped append/persist path and cancellable in-memory idle timer. No replay auto-submit. Reference-time installer accepts optional seconds and scoped clock labels; two independent clocks feed existing canonical ET validation and retro draft fields, no schema changes.
+
+
 ## V31.10 — December 16, 2026
 order-nav.js starts on marketstate:layout-ready, observes #dk-journal visibility and size, uses existing form targets and local ms-order-bookmarks-v1-wide/compact preferences. No cloud schema changes.
 
