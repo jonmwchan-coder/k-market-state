@@ -933,18 +933,18 @@ body:has(>nav.dk-nav)>nav.dk-nav>button:focus-visible,#msRailToggle:focus-visibl
 body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab="settings"]{margin-top:8px;border-top-color:#3a304a}
 body:has(>nav.dk-nav)>#msRailToggle{display:grid;place-items:center;position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:max(10px,env(safe-area-inset-left));width:48px;height:46px;z-index:43;background:#302146;color:#e7d6ff;border:1px solid #5f467d;border-radius:8px;cursor:pointer;touch-action:manipulation}
 #msRailToggle svg{width:23px;height:23px;pointer-events:none}
-html.ms-rail-open:not(.dk-replay-active) body:has(>nav.dk-nav)>nav.dk-nav{width:var(--ms-rail-expanded-width);padding-left:10px;padding-right:10px}
-html.ms-rail-open:not(.dk-replay-active) body:has(>nav.dk-nav)>nav.dk-nav::before{content:'Market State';font-size:12px;letter-spacing:.07em;color:#c5b4e0;display:flex;align-items:center;padding-left:49px;background-position:5px center}
-html.ms-rail-open:not(.dk-replay-active) body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab]{flex-direction:row;justify-content:flex-start;gap:10px;padding:9px 10px;min-height:49px;font-size:14px}
-html.ms-rail-open:not(.dk-replay-active) body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab]::after{display:none}
-html.ms-rail-open:not(.dk-replay-active) body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab="settings"]{font-size:0}
-html.ms-rail-open:not(.dk-replay-active) body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab="settings"]::after{display:block;font-size:14px}
+html.ms-rail-open:not(.dk-replay-active:not(.ms-replay-docked)) body:has(>nav.dk-nav)>nav.dk-nav{width:var(--ms-rail-expanded-width);padding-left:10px;padding-right:10px}
+html.ms-rail-open:not(.dk-replay-active:not(.ms-replay-docked)) body:has(>nav.dk-nav)>nav.dk-nav::before{content:'Market State';font-size:12px;letter-spacing:.07em;color:#c5b4e0;display:flex;align-items:center;padding-left:49px;background-position:5px center}
+html.ms-rail-open:not(.dk-replay-active:not(.ms-replay-docked)) body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab]{flex-direction:row;justify-content:flex-start;gap:10px;padding:9px 10px;min-height:49px;font-size:14px}
+html.ms-rail-open:not(.dk-replay-active:not(.ms-replay-docked)) body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab]::after{display:none}
+html.ms-rail-open:not(.dk-replay-active:not(.ms-replay-docked)) body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab="settings"]{font-size:0}
+html.ms-rail-open:not(.dk-replay-active:not(.ms-replay-docked)) body:has(>nav.dk-nav)>nav.dk-nav>button[data-dk-tab="settings"]::after{display:block;font-size:14px}
 @media(min-width:700px){body:has(>nav.dk-nav){padding-left:calc(var(--ms-rail-width) + max(15px,env(safe-area-inset-left)))}}
 @media(min-width:1050px){html.ms-rail-open body:has(>nav.dk-nav){padding-left:calc(var(--ms-rail-expanded-width) + max(15px,env(safe-area-inset-left)))}}
 @media(max-width:1049px){html.ms-rail-open body:has(>nav.dk-nav)>#msRailBackdrop{display:block;position:fixed;inset:0;z-index:41;border:0;background:rgba(5,3,9,.65);padding:0;cursor:pointer}}
 @media(max-width:699px){
 body:has(>nav.dk-nav)>nav.dk-nav{display:none}
-html.ms-rail-open:not(.dk-replay-active) body:has(>nav.dk-nav)>nav.dk-nav{display:flex;width:min(220px,82vw)}
+html.ms-rail-open:not(.dk-replay-active:not(.ms-replay-docked)) body:has(>nav.dk-nav)>nav.dk-nav{display:flex;width:min(220px,82vw)}
 body:has(>nav.dk-nav){padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 body:has(>nav.dk-nav)>#msRailToggle{left:max(12px,env(safe-area-inset-left));background:#6037a5;border-color:#9d75de}
 main.app .precision-matrix-head{grid-template-columns:1fr;padding:10px 12px}
@@ -963,13 +963,17 @@ main.app .summary-chip{min-height:58px}
 @media(max-width:380px){main.app .summary-label{font-size:10px}main.app .summary-value{font-size:14px}main.app .segment{font-size:12px}main.app .status-row{gap:4px}}
 @media(orientation:landscape) and (max-height:700px){main.app{gap:10px}main.app .state-card{padding-top:8px;padding-bottom:8px}main.app .segment{min-height:48px}main.app .summary-chip{min-height:54px}main.app .pressure-card{padding-top:9px;padding-bottom:9px}}
 
-/* Replay uses the same persistent navigation as a temporary overlay; it never
-   reserves chart width or contributes to the legacy measured top-nav height. */
+/* Replay uses the main navigation rail or opens it as a compact drawer.
+   Neither layout contributes to the legacy top-nav height. */
 html.dk-replay-active{--dk-replay-nav-height:0px!important}
 html.dk-replay-active body:has(>nav.dk-nav){--ms-replay-edge:max(5px,env(safe-area-inset-left),env(safe-area-inset-right));--ms-replay-gutter:66px;padding-left:var(--ms-replay-edge);padding-right:var(--ms-replay-edge)}
-html.dk-replay-active body:has(>nav.dk-nav)>nav.dk-nav{display:none;position:fixed;scroll-snap-align:none}
-html.dk-replay-active.ms-rail-open body:has(>nav.dk-nav)>nav.dk-nav{display:flex;width:var(--ms-rail-width);top:0;bottom:0;padding:max(10px,env(safe-area-inset-top)) 7px calc(66px + env(safe-area-inset-bottom));background:#1a1426;border:0;border-right:1px solid #3a304a;border-radius:0;box-shadow:none;z-index:52}
-html.dk-replay-active.ms-rail-open body:has(>nav.dk-nav)>#msRailBackdrop{display:block;position:fixed;inset:0;z-index:51;border:0;background:rgba(5,3,9,.65);padding:0;cursor:pointer}
+html.dk-replay-active body:has(>nav.dk-nav)>nav.dk-nav{position:fixed;scroll-snap-align:none}
+html.dk-replay-active:not(.ms-replay-docked) body:has(>nav.dk-nav)>nav.dk-nav{display:none}
+html.dk-replay-active.ms-rail-open:not(.ms-replay-docked) body:has(>nav.dk-nav)>nav.dk-nav{display:flex;width:var(--ms-rail-width);top:0;bottom:0;padding:max(10px,env(safe-area-inset-top)) 7px calc(66px + env(safe-area-inset-bottom));background:#1a1426;border:0;border-right:1px solid #3a304a;border-radius:0;box-shadow:none;z-index:52}
+html.dk-replay-active.ms-rail-open:not(.ms-replay-docked) body:has(>nav.dk-nav)>#msRailBackdrop{display:block;position:fixed;inset:0;z-index:51;border:0;background:rgba(5,3,9,.65);padding:0;cursor:pointer}
+html.dk-replay-active.ms-replay-docked body:has(>nav.dk-nav){--ms-replay-rail:var(--ms-rail-width);--ms-replay-gutter:calc(var(--ms-replay-rail) / 2);padding-left:calc(var(--ms-replay-rail) + var(--ms-replay-edge))}
+html.dk-replay-active.ms-replay-docked.ms-rail-open body:has(>nav.dk-nav){--ms-replay-rail:var(--ms-rail-expanded-width)}
+html.dk-replay-active.ms-replay-docked body:has(>nav.dk-nav)>nav.dk-nav{top:0;border:0;border-right:1px solid #3a304a;border-radius:0;box-shadow:none}
 /* Keep the same fixed bottom-left control on every page. Replay's centered bar
    reserves symmetrical space, so the drawer never shifts the playback controls.
    The grid excludes classic scrollbars. Offset by half the difference between
@@ -982,7 +986,7 @@ html.dk-replay-active body:has(>nav.dk-nav)>#msRailToggle{top:auto;z-index:53}
   html.dk-replay-active #dkSyncMini{line-height:var(--ms-sync-line)}
 }
 html.dk-replay-active body #dkReplayWorkspace{min-height:0;height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--ms-sync-space,0px) - 6px)}
-html.dk-replay-active body #dkReplayBottom{justify-self:center;left:calc(50vw - 50% - var(--ms-replay-edge));width:calc(100% - 2 * var(--ms-replay-gutter));max-width:100%;min-width:0;min-height:54px;display:flex;align-items:center;margin:0 auto}
+html.dk-replay-active body #dkReplayBottom{justify-self:center;left:calc(50vw - 50% - var(--ms-replay-edge) - var(--ms-replay-rail,0px));width:calc(100% - 2 * var(--ms-replay-gutter));max-width:100%;min-width:0;min-height:54px;display:flex;align-items:center;margin:0 auto}
 html.dk-replay-active body #dkReplayBottom #dkReplayToolbar{justify-content:center;flex-wrap:wrap;max-width:100%;min-width:0}
 html.dk-replay-active body #dkReplayBottom .dk-transport-row{justify-content:center;flex-wrap:wrap;max-width:100%;min-width:0}
 @media(max-width:760px){html.dk-replay-active body #dkReplayBottom .dk-jump-row{border-left:0;padding-left:0}}
@@ -1849,7 +1853,8 @@ html.dk-replay-active body #dkReplayBottom{
       const icons={market:['State','m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5'],journal:['Order','M12 4v16M4 12h16'],replay:['Replay','M6 4l14 8-14 8z'],dailyJournal:['Journal','M5 3h14v18H5zM8 8h8M8 12h8M8 16h5'],levels:['Levels','M4 6h16M4 12h16M4 18h16'],settings:['Settings','m10 3-1 3-3 1-3 3 2 2-1 3 3 3 3-1 2 3 3-1 1-3 3-1 2-3-2-2 1-3-3-3-3 1-2-3z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6']};
       let nav,lastTab,dockExpanded=false;
       const replay=()=>root.classList.contains('dk-replay-active');
-      const overlay=()=>replay()||innerWidth<1050;
+      const dockQuery=matchMedia('(min-width:1050px)'),replayDockQuery=matchMedia('(min-width:1050px) and (pointer:fine)');
+      const overlay=()=>replay()?!replayDockQuery.matches:!dockQuery.matches;
       function setOpen(open,focus=false,remember=true){
         if(remember&&!overlay())dockExpanded=open;
         root.classList.toggle('ms-rail-open',open);toggle.setAttribute('aria-expanded',String(open));
@@ -1890,9 +1895,13 @@ html.dk-replay-active body #dkReplayBottom{
           if(at<0||(!e.shiftKey&&at===items.length-1)||(e.shiftKey&&at===0)){e.preventDefault();items[e.shiftKey?items.length-1:0]?.focus();}
         }
       });
-      const dockQuery=matchMedia('(min-width:1050px)'),railQuery=matchMedia('(min-width:700px)'),phoneDockQuery=matchMedia('(max-width:400px)');
-      const resized=()=>setOpen(overlay()?false:dockExpanded,false,false);
-      for(const query of [dockQuery,railQuery,phoneDockQuery]){if(query.addEventListener)query.addEventListener('change',resized);else query.addListener(resized);}
+      const railQuery=matchMedia('(min-width:700px)'),phoneDockQuery=matchMedia('(max-width:400px)');
+      const resized=()=>{
+        root.classList.toggle('ms-replay-docked',replayDockQuery.matches);
+        setOpen(overlay()?false:dockExpanded,false,false);
+      };
+      resized();
+      for(const query of [dockQuery,replayDockQuery,railQuery,phoneDockQuery]){if(query.addEventListener)query.addEventListener('change',resized);else query.addListener(resized);}
       const observer=new MutationObserver(()=>{bindNav();if(nav)observer.disconnect();});observer.observe(document.body,{childList:true});
       bindNav();window.addEventListener('marketstate:layout-ready',bindNav,{once:true});
     })();
