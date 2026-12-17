@@ -1,5 +1,12 @@
 # Market State — pending changes and permanent handoff
 
+## Next release — running list
+
+Hold this batch for explicit release approval. Add new requests here as they come in and record implementation and verification status below.
+
+- **Committed** — Replay uses the expandable left sidebar on wide desktop layouts. See the verification details below.
+- **Planned** — Add a Secret Sauce (SS) icon to “Where is the battle?” in Market State. Keep the existing Secret Sauce item under Additional Confluence.
+
 ## Pending — Replay desktop sidebar — December 17, 2026
 
 Implemented on `replay-desktop-sidebar` at `49876c597646fc272c500fa8397886b8e27c083c`, based on verified production V31.10.5 `b465b7b00e3e5b99de76bc04f0e701ff4a9783b0`. Replay uses the existing docked rail at 1,050 CSS px and wider with a fine primary pointer. The rail remembers its expanded state across desktop tabs. Narrow or touch-first Replay uses the existing drawer or folded-phone dock. Playback controls remain viewport-centered. Layout only. Node syntax and simulated navigation state checks passed, including desktop expansion, tab switches, breakpoint transitions and touch drawer dismissal. Browser rendering, physical devices and PWA upgrade are unverified. Vercel previews are disabled for non-main branches. Hold for approval and synchronize the public version and service-worker cache at release.
