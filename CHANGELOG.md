@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.10.4 — Keep the bottom bar in narrow Replay
+
+Replay now uses the same bottom navigation at 400 CSS pixels or less. Playback gets a full-width row above the dock, while the chart keeps its width and the existing snap behavior. Wider layouts are unchanged.
+
 ## V31.10.3 — Folded-phone bottom navigation (candidate)
 
 Move the existing six app destinations to an icon-only bottom dock at widths of 400 CSS pixels or less. Wider viewports, Order Entry bookmarks and the Replay chart menu retain their existing layout. Routes, draft guards and trading behavior are unchanged.
