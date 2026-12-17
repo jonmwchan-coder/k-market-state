@@ -1,0 +1,7 @@
+{
+  "name": "k-market-state",
+  "private": true,
+  "dependencies": {
+    "@vercel/functions": "2.2.0"
+  }
+}
