@@ -3254,9 +3254,10 @@ const isZone=k=>k.endsWith('AOI');
  const centerHead=el('div',undefined,'dk-lw-centerhead'),centerTitle=el('h3');centerTitle.id='dkLWTitle';
  const histBtn=lwButton('dkLWHistory','History',()=>{workspaceHistory=!workspaceHistory;setWorkspaceSelection([]);});histBtn.setAttribute('aria-pressed','false');centerHead.append(centerTitle,histBtn);
  const selectionBar=el('div',undefined,'dk-lw-selection'),selectedCount=el('strong');selectedCount.id='dkLWSelected';selectionBar.id='dkLWSelection';selectionBar.hidden=true;
+ const exportSelectedBtn=lwButton('dkLWExportSelected','Export',exportWorkspaceSelection);
  const bulkStyleBtn=lwButton('dkLWStyleSelected','Change style',()=>{workspaceStyleScope='selected';loadStyle();levelPanels.style.open=true;levelPanels.style.scrollIntoView({block:'nearest'});});
  const deleteBtn=lwButton('dkLWDelete','Delete',()=>deleteWorkspaceSelection(),'dk-lw-danger'),clearSelectionBtn=lwButton('dkLWClearSelection','Clear',()=>setWorkspaceSelection([]));
- selectionBar.append(selectedCount,bulkStyleBtn,deleteBtn,clearSelectionBtn);
+ selectionBar.append(selectedCount,exportSelectedBtn,bulkStyleBtn,deleteBtn,clearSelectionBtn);
  const groupTools=el('div',undefined,'dk-lw-actions'),exportBtn=lwButton('dkLWExport','Export group',()=>exportGroup(browseTicker,workspaceKind)),clearBtn=lwButton('dkLWClearGroup','Clear group',()=>clearGroup(browseTicker,workspaceKind),'dk-lw-danger');groupTools.append(exportBtn,clearBtn);
  oldList.className='dk-lw-tablewrap';oldStatus.setAttribute('role','status');center.append(centerHead,selectionBar,oldList,groupTools,oldStatus);
  const editHeading=el('h3','Add level / AOI');editHeading.id='dkLWEditTitle';editor.append(editHeading);
@@ -3308,6 +3309,13 @@ const isZone=k=>k.endsWith('AOI');
  workspace.append(header,instrumentBar,grid,bulkDialog);oldSection.remove();levelPage.append(workspace);
  function workspaceRows(){return uniqueActive(groupRows(browseTicker,workspaceKind)).sort((a,b)=>a.low-b.low);}
  function selectedWorkspaceRows(){return workspaceRows().filter(r=>workspaceSelected.has(r.id));}
+ function exportWorkspaceSelection(){
+  const rows=selectedWorkspaceRows();
+  if(workspaceHistory||!rows.length)return;
+  const lines=rows.map(r=>isZone(r.kind)?r.low+' - '+r.high:String(r.low));
+  const category=workspaceKind.replace(/[^a-z0-9]+/gi,'-');
+  download(new File([lines.join('\n')+'\n'],browseTicker+'-'+category+'-selected-levels.txt',{type:'text/plain'}));
+ }
  function levelStyleKey(r){return r.kind==='DK'?r.symbol+'|DK|'+r.low:r.key;}
  const overrideKind='Level override';
  function levelOverride(r){
