@@ -5,7 +5,12 @@
 Hold this batch for explicit release approval. Add new requests here as they come in and record implementation and verification status below.
 
 - **Committed** — Replay uses the expandable left sidebar on wide desktop layouts. See the verification details below.
+- **Committed** — Levels exports the current selection to a plain `.txt` file. Export sits immediately left of Change style. Select all exports the current category and instrument. Each line is a price or an AOI in `lower - upper` format.
 - **Planned** — Add a Secret Sauce (SS) icon to “Where is the battle?” in Market State. Keep the existing Secret Sauce item under Additional Confluence.
+
+## Pending — Export selected levels — December 18, 2026
+
+Implemented in `934cf4d21af3790f82194b5b488d33071abcbf26` on `replay-desktop-sidebar`. Reuses the current selection and download helper. Files follow the workspace price order and have no headings or labels. Export group remains available with its existing format. Node syntax and focused export checks passed for partial and full selections, decimals, AOI ranges, empty selection and history. Browser download and device rendering remain unverified. At release, integrate current main and refresh the Trade Lab asset URL and service-worker cache.
 
 ## Pending — Replay desktop sidebar — December 17, 2026
 
