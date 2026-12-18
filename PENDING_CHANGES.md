@@ -1,5 +1,11 @@
 # Market State — pending changes and permanent handoff
 
+## Next deployment — requested changes
+
+- **AOI replacement confirmation — planned.** When adding an AOI for an instrument that already has one, show an in-app warning that identifies the instrument and says the existing AOI will be removed. Offer **Override** to replace it with the new AOI in a single save, or **Cancel** to keep the existing AOI and leave the new input available. If no AOI exists for the instrument, add it directly.
+- **Secret Sauce in Where is the battle — requested.** Add the SS option here as well as in Additional Confluence. Reconcile with any existing implementation before release.
+
+
 ## V31.10.5 — Review notes / past clocks — December 17, 2026
 
 User authorized both changes for production. Branch v31-10-5-review-past from verified V31.10.4 d448a0e, READY dpl_BBE6aH8R6RkoMcVJkfdkecd6nb9f. Fresh Order Entry review inputs auto-submit after five seconds; recording, composition, close, empty input and manual submit guard; existing note append path and draft recovery retained. Side-by-side entry/exit wheels incl. AM/PM and optional seconds, default open for new trades, Same as entry, existing ET validation and broker locks. Independent dates preserve overnight trades. Local syntax and 67/67 tests plus voice/past/session scripts passed. Local Chromium binary missing; dedicated isolated CI required before production. No migration or production record changes. Main-only previews disabled.
