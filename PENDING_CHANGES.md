@@ -2,6 +2,7 @@
 
 ## Next deployment — requested changes
 
+- **Export saved levels — requested.** Make sure saved levels can be exported from the Market State Levels workspace. Verify whether the existing export code covers this workflow and carry forward any missing work in the next release.
 - **AOI replacement confirmation — planned.** When adding an AOI for an instrument that already has one, show an in-app warning that identifies the instrument and says the existing AOI will be removed. Offer **Override** to replace it with the new AOI in a single save, or **Cancel** to keep the existing AOI and leave the new input available. If no AOI exists for the instrument, add it directly.
 - **Secret Sauce in Where is the battle — requested.** Add the SS option here as well as in Additional Confluence. Reconcile with any existing implementation before release.
 
