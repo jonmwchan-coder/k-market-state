@@ -1,0 +1,27 @@
+name: Capture history and Levels release checks
+on:
+  push:
+    branches: [v31-10-6-capture-levels]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          node --test tests/*.test.cjs
+          node tests/past-entry-edit.cjs
+          node tests/voice-note.cjs
+          node tests/session-thoughts.cjs
+          for file in trade-lab.js trade-lab-core.js trade-lab-review.js market-state-recorder.js sw.js; do node --check "$file"; done
+      - run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8436 --bind 127.0.0.1 > "$RUNNER_TEMP/market-server.log" 2>&1 &
+          curl --retry 10 --retry-connrefused --silent --fail http://localhost:8436/ > /dev/null
+          node tests/capture-levels-browser.cjs

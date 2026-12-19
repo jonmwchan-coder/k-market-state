@@ -45,10 +45,14 @@ function create({storage,now=()=>Date.now(),uuid,owner=()=>null,sink,onError=()=
  function recoveryEvents(){return protect(()=>keys().map(parse).filter(x=>x&&belongs(x)).map(x=>x.event))||[];}
  return {enabled,device,selection,independent,toggle,settle,flush,rawRecovery,recoveryEvents,preferenceKey:pref};
 }
+function evaluationStates(states){
+ const exclusions=new Set(states.filter(x=>x.type==='market_state_capture_removed').map(x=>x.captureId));
+ return states.filter(x=>x.type!=='market_state_capture_removed'&&!(x.type==='market_state_locked'&&exclusions.has(x.id)));
+}
 function session(states,start,end){
- const rows=states.filter(x=>x.recordingVersion===1&&typeof x.deviceId==='string'&&Number.isFinite(x.at)).slice().sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+ const rows=evaluationStates(states).filter(x=>x.recordingVersion===1&&typeof x.deviceId==='string'&&Number.isFinite(x.at)).slice().sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
  const carry=new Map();for(const e of rows){if(e.at>=start)break;carry.set(e.deviceId,e);}
  return {schema:'dk-market-state-history-v1',events:rows.filter(x=>x.at>=start&&x.at<end),priorEventByDevice:[...carry.values()],instructions:'Only market_state_locked is a confirmed decision-window snapshot. at is its absolute lock deadline in UTC epoch milliseconds; cycleStartedAt and lastInputAt identify interaction timing. changedFields lists actual inputs; inherited values are not separately reconfirmed. Pressure and filter events contain only their changed field. Reset is explicit, not a trade. Pause/resume and unrecorded_change contain no test classifications; never carry a prior state through a gap or infer inactivity from missing events. History is per device; other devices can continue recording. Legacy states are not verified locks. Use only candles closed by the observation timestamp; 1m or coarser bars cannot reconstruct intrabar seconds. No trades does not mean no observations; do not infer intent or forgotten updates from age alone.'};
 }
-const api={create,session};if(typeof module==='object'&&module.exports)module.exports=api;else root.DKMarketStateRecorder=api;
+const api={create,session,evaluationStates};if(typeof module==='object'&&module.exports)module.exports=api;else root.DKMarketStateRecorder=api;
 })(typeof window!=='undefined'?window:globalThis);

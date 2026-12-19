@@ -1,5 +1,9 @@
 # Market State — pending changes and permanent handoff
 
+## V31.10.6 — Capture history and Levels workspace
+
+Implemented the four requested next-deployment items from the next-release-planning branch. Market State capture history uses ET timestamps with seconds, 25-row pages, date filtering and full-capture removal. Level export covers the selected instrument; AOI overrides apply to the same instrument and AOI category with historical versions retained. Secret Sauce is selectable in Where is the battle? and Additional Confluence. See the production release pull request for validation and status.
+
 ## V31.10.5 — Review notes / past clocks — December 17, 2026
 
 User authorized both changes for production. Branch v31-10-5-review-past from verified V31.10.4 d448a0e, READY dpl_BBE6aH8R6RkoMcVJkfdkecd6nb9f. Fresh Order Entry review inputs auto-submit after five seconds; recording, composition, close, empty input and manual submit guard; existing note append path and draft recovery retained. Side-by-side entry/exit wheels incl. AM/PM and optional seconds, default open for new trades, Same as entry, existing ET validation and broker locks. Independent dates preserve overnight trades. Local syntax and 67/67 tests plus voice/past/session scripts passed. Local Chromium binary missing; dedicated isolated CI required before production. No migration or production record changes. Main-only previews disabled.

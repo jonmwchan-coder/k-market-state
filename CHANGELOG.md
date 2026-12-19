@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.10.6 — Capture history and Levels workspace
+
+Settings shows full, timestamped Market State captures and allows excluding accidental captures from future evaluations. Levels can export all current prices and AOI bounds for the selected instrument. Adding an AOI asks before replacing existing AOIs in its instrument and category. Order Entry offers SS in both Where is the battle? and Additional Confluence.
+
 ## V31.10.5 — Review notes and past trade clocks (release candidate)
 
 Order Entry Review Notes submit after five seconds of fresh typing or dictated input inactivity; success text beside Submit Note. Past trade calendar uses independent adjacent entry/exit clocks with AM/PM, seconds and default Still in trade. Existing timestamps and market-state override retained.

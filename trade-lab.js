@@ -82,12 +82,67 @@ function recordMarketObservation(event){
  if(restoreInProgress||storageFault)return false;
  const existing=store.states.find(x=>x.id===event.id);if(existing)return true;
  if(!pendingStateEvents.some(x=>x.id===event.id))pendingStateEvents.push(event);
- if(pendingStateEvents.length===1&&appendHistoryEvent('states',event)){pendingStateEvents=[];clearStorageIssue();return true;}
- return persist(store);
+ if(pendingStateEvents.length===1&&appendHistoryEvent('states',event)){pendingStateEvents=[];clearStorageIssue();refreshMarketStateHistory();return true;}
+ const saved=persist(store);if(saved)refreshMarketStateHistory();return saved;
 }
 function el(tag,txt,cls){const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;if(cls)x.className=cls;return x;}
 function opt(select,values){select.replaceChildren(...values.map(v=>{let o=el('option',v.label??v);o.value=v.value??v;return o;}));}
 function tell(id,s){$(id).textContent=s;}
+function evaluationStates(){return window.DKMarketStateRecorder.evaluationStates(store.states);}
+function confirmWorkspaceAction(title,message,action){
+ return new Promise(resolve=>{
+  const dialog=el('dialog',undefined,'dk-modal'),actions=el('div',undefined,'dk-actions');
+  const cancel=el('button','Cancel'),accept=el('button',action,'dk-primary');
+  cancel.type=accept.type='button';cancel.autofocus=true;
+  dialog.setAttribute('aria-label',title);dialog.style.width='min(420px,calc(100% - 24px))';
+  actions.append(cancel,accept);dialog.append(el('h3',title),el('p',message),actions);document.body.append(dialog);
+  cancel.onclick=()=>dialog.close();accept.onclick=()=>dialog.close('confirm');
+  dialog.addEventListener('close',()=>{dialog.remove();resolve(dialog.returnValue==='confirm');},{once:true});
+  dialog.showModal();
+ });
+}
+function mountMarketStateHistory(){
+ const card=$('dkDecisionWindowSeconds')?.closest('.dk-card');if(!card)return;
+ const panel=el('details'),controls=el('div',undefined,'dk-ms-history-controls');
+ const date=el('input'),dateLabel=el('label','Date (ET)'),clear=el('button','All dates');
+ const scroll=el('div',undefined,'dk-ms-history-scroll'),table=el('table'),head=el('thead'),header=el('tr'),body=el('tbody');
+ const paging=el('div',undefined,'dk-ms-history-controls'),previous=el('button','Previous'),next=el('button','Next'),pageLabel=el('span');
+ const status=el('p','','dk-status'),pageSize=25;
+ const columns=[['HTF','htf'],['Regime','regime'],['Leg','leg'],['Lean','lean'],['Pressure','pressure'],['Filter','noTrade']];
+ const format=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
+ let page=0;
+ panel.id='dkMarketStateHistory';date.type='date';dateLabel.append(date);
+ clear.type=previous.type=next.type='button';status.setAttribute('role','status');
+ controls.append(dateLabel,clear);paging.append(previous,pageLabel,next);
+ scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Saved Market State captures');
+ for(const label of ['Captured (ET)',...columns.map(([name])=>name),'Action']){const cell=el('th',label);cell.scope='col';header.append(cell);}
+ head.append(header);table.append(head,body);scroll.append(table);panel.append(el('summary','Market State history'),controls,scroll,paging,status);card.append(panel);
+ function render(){
+  const rows=evaluationStates().filter(x=>x.type==='market_state_locked'&&x.state&&Number.isFinite(x.at)&&(!date.value||C.etDate(x.at)===date.value)).sort((a,b)=>b.at-a.at||String(b.id).localeCompare(String(a.id)));
+  const pages=Math.ceil(rows.length/pageSize);page=Math.max(0,Math.min(page,pages-1));
+  previous.disabled=page===0;next.disabled=page+1>=pages;clear.disabled=!date.value;
+  pageLabel.textContent=pages?'Page '+(page+1)+' of '+pages+' · '+rows.length+' captures':'No captures';
+  body.replaceChildren(...rows.slice(page*pageSize,(page+1)*pageSize).map(row=>{
+   const tr=el('tr'),when=format.format(row.at),action=el('td'),remove=el('button','Remove');
+   remove.type='button';remove.setAttribute('aria-label','Remove capture from '+when+' ET');
+   remove.onclick=async()=>{
+    if(!await confirmWorkspaceAction('Remove Market State capture?','The full capture from '+when+' ET will be excluded from future evaluations.','Remove'))return;
+    const marker={id:uid(),type:'market_state_capture_removed',captureId:row.id,at:Date.now()};
+    if(persist({...store,states:[...store.states,marker]})){render();status.textContent='Capture removed from future evaluations.';status.tabIndex=-1;status.focus();}
+    else status.textContent='Could not save removal. Try again.';
+   };
+   action.append(remove);
+   tr.append(el('td',when),...columns.map(([,key])=>el('td',key==='noTrade'?(row.state[key]===true?'No trade':row.state[key]===false?'Open':'—'):String(row.state[key]??'—'))),action);
+   return tr;
+  }));
+ }
+ function selectPage(n){page=n;render();scroll.scrollTop=0;}
+ previous.onclick=()=>selectPage(page-1);next.onclick=()=>selectPage(page+1);
+ date.onchange=()=>selectPage(0);clear.onclick=()=>{date.value='';selectPage(0);};
+ panel.ontoggle=()=>{if(panel.open)render();};
+ return ()=>{if(panel.open&&!panels.settings.hidden&&!document.querySelector('dialog[open]'))render();};
+}
+let refreshMarketStateHistory=()=>{};
 const layout=document.createElement('style');layout.textContent=
 '.dk-nav,.dk-panel{width:min(1080px,100%);margin:0 auto 14px}.dk-nav{display:flex;gap:8px;overflow:auto;padding-bottom:2px}.dk-nav button,.dk-panel button,.dk-panel input,.dk-panel select,.dk-panel textarea{font:inherit;font-size:16px}.dk-nav button,.dk-panel button{background:#191520;border:1px solid #3a2e49;color:#e8def8;min-height:44px;border-radius:12px;padding:9px 14px;cursor:pointer;touch-action:manipulation}.dk-nav button[aria-selected=true],.dk-panel button.dk-primary{background:#6d28d9;color:#fff;border-color:#a78bfa}.dk-nav button{flex:1;white-space:nowrap}.dk-panel[hidden],main.app[hidden]{display:none!important}.dk-panel{display:grid;gap:12px}.dk-card{padding:18px;border:1px solid #2b2435;border-radius:20px;background:#121019;min-width:0}.dk-card h2,.dk-card h3{margin:0 0 12px}.dk-muted,.dk-panel small{color:#b8aec7;font-size:13px;line-height:1.45}.dk-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dk-form label,.dk-panel label.dk-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#d9ceef;min-width:0}.dk-panel input:not([type=checkbox]),.dk-panel select,.dk-panel textarea{width:100%;min-height:44px;color:#f7f2ff;background:#191520;border:1px solid #3a2e49;border-radius:10px;padding:9px;min-width:0}.dk-panel textarea{resize:vertical}.dk-wide{grid-column:1/-1}.dk-chips,.dk-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.dk-chips label{display:flex;align-items:center;gap:5px;padding:8px;border:1px solid #3a2e49;border-radius:9px;min-height:42px}.dk-actions button{flex:1;min-width:max-content}.dk-panel button.dk-live{background:#166534;border-color:#4ade80;color:#fff}.dk-panel button.dk-missed{background:#713f12;border-color:#eab308;color:#fff}.dk-panel button.dk-cancel{background:#7f1d1d;border-color:#f87171;color:#fff}.dk-list{display:grid;gap:8px;margin-top:12px}.dk-record{border:1px solid #332a40;border-radius:12px;padding:12px;overflow-wrap:anywhere}.dk-record p{margin:6px 0;white-space:pre-wrap}.dk-list button{min-height:40px}.dk-status{min-height:20px;color:#d8c5ff;white-space:pre-wrap;overflow-wrap:anywhere}.dk-chart{height:930px;width:100%;background:#0e0b15;border-radius:12px;overflow:hidden}.dk-chart-note{font-size:12px;color:#aaa1b8}.dk-panel a{color:#c4b5fd}.dk-panel input[type=file]{font-size:14px}.dk-panel button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:650px){.dk-form{grid-template-columns:1fr}.dk-card{padding:13px}.dk-nav{gap:5px}.dk-nav button{font-size:13px;padding:9px 10px}.dk-chart{height:780px}}';
 layout.textContent+='@media(min-width:700px){.dk-form select,.dk-form input:not([type=checkbox]),.dk-nav button,.dk-actions button{min-height:52px}.dk-chips label{min-height:48px;font-size:16px}.dk-chips input{width:20px;height:20px}.dk-card textarea{min-height:112px}.dk-actions{gap:12px}.dk-form{gap:14px}}';layout.textContent+=`.dk-order{width:100%;border:1px solid #a78bfa;border-radius:14px;background:#6d28d9;color:white;padding:15px;font:inherit;font-weight:700;font-size:18px;min-height:50px;cursor:pointer;grid-column:1/-1}.dk-nav button:last-child{flex:0 0 48px;font-size:22px}.dk-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.dk-head h2{margin:0}.dk-icon-actions{display:flex;gap:8px}.dk-icon-actions button{min-width:48px;font-size:22px}.dk-state-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:14px 0}.dk-state-cell{background:#1b1625;border:1px solid #3a2e49;padding:10px 6px;border-radius:12px;text-align:center;min-width:0}.dk-state-cell small{display:block}.dk-state-cell strong{display:block;font-size:16px;margin-top:6px;overflow-wrap:anywhere}.dk-good{color:#86efac}.dk-bad{color:#fca5a5}.dk-neutral{color:#ddd6fe}.dk-flow{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.dk-flow span{border:1px solid #3a2e49;border-radius:8px;padding:8px;font-weight:600;font-size:13px}.dk-flow .dk-good{border-color:#166534}.dk-flow .dk-bad{border-color:#7f1d1d}.dk-pa-chip{background:#241b34!important}.dk-modal{width:min(540px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1px solid #6d5490;border-radius:18px;padding:20px;background:#17121f;color:#f7f2ff}.dk-modal::backdrop{background:#0009}.dk-modal .dk-form{margin:12px 0}.dk-record-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.dk-record-top button{flex:none;min-width:44px}.dk-panel details summary{cursor:pointer;padding:9px 0}.dk-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dk-note-status{font-size:12px;color:#b8aec7}.dk-record-note{white-space:pre-wrap;overflow-wrap:anywhere}.dk-panel input,.dk-panel select,.dk-panel textarea{box-sizing:border-box}@media(max-width:650px){.dk-state-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.dk-state-cell strong{font-size:14px}.dk-nav button:last-child{flex-basis:42px}.dk-nav button{padding:8px 9px}}`;document.head.append(layout);
@@ -128,7 +183,7 @@ const fields=[
  ['instrument','Instrument',['Futures','0DTE']],
  ['thesis','Trade thesis',Object.keys(R.decisionDefinitions.theses)],
  ['expectedMove','Expected move',Object.keys(R.decisionDefinitions.expectedMove)],
- ['location','Where is the battle?',['AOI','IH','IL','S/R flip','DK level','My Level','Trendline','Reactive','Other']],
+ ['location','Where is the battle?',['AOI','IH','IL','S/R flip','DK level','My Level','Secret Sauce','Trendline','Reactive','Other']],
  ['observedEffortSide','Whose effort are you tracking?',['Buyers','Sellers']],
  ['effortAttempt','What objective are you monitoring?',Object.keys(R.decisionDefinitions.effortAttempt)],
  ['effortStatus','Status at decision time',Object.keys(R.decisionDefinitions.effortStatus)],
@@ -450,7 +505,7 @@ for(const [name,label,values] of fields){
  for(const v of values){
   const [icon,short,tone]=captureIcons[name]?.[v]||['',v,'neutral'],button=el('button',undefined,'dk-capture-choice');
   button.type='button';button.dataset.tone=tone;button.title=name==='instrument'?short:v;button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed','false');
-  const glyph=captureGlyph(v,icon);if(directionalGlyphs[v])button.title=v+' — '+directionalGlyphs[v].tip;button.append(glyph,el('span',short));
+  const glyph=captureGlyph(v,icon);if(directionalGlyphs[v])button.title=v+' — '+directionalGlyphs[v].tip;button.append(glyph,el('span',v==='Secret Sauce'?'SS':short));
   if(name==='instrument'&&v==='0DTE'){
    const label=button.lastElementChild;
    label.style.whiteSpace='normal';label.style.overflowWrap='normal';
@@ -1154,7 +1209,7 @@ function confirmTradeClone(){if(!draft.cloneSession)return false;return capture(
 function loadDraftTemplate(x){
  if(draft.cloneSession){tell('dkJStatus','Confirm or cancel the active clone first.');return false;}
  const saved=previousFormCheckpoint();if(!saved.ok)return false;
- const previous=structuredClone(draft),context=C.restoredDraftMarket(x,store.states);
+ const previous=structuredClone(draft),context=C.restoredDraftMarket(x,evaluationStates());
  draft=C.restoreDraftTemplate(x,context,uid(),saved.id);
  if(!saveDraft()){draft=previous;loadDraft();refreshSnapshot();return false;}
  loadDraft();refreshSnapshot();renderCaptureArchive();tell('dkJStatus','Draft inputs loaded as a new Order Entry form. No saved trade has been changed.');showCaptureReceipt('Draft loaded',C.draftMarketSourceText(context.original.source));returnToOrderEntryTop();return true;
@@ -1189,7 +1244,7 @@ function renderCaptureArchive(){
   const box=el('div',undefined,'dk-record'),restore=el('button','Restore draft');restore.type='button';
   restore.onclick=()=>loadDraftTemplate(x);
   box.append(el('strong',C.etInput(x.savedAt).replace('T',' ')+' ET · '+(!x.deviceId||x.deviceId===captureDeviceId?'This device':'Other device')),el('p',(x.draft.fields?.label||'Unsubmitted')+' · '+(x.draft.fields?.direction||'Direction not selected')+' · '+(x.draft.fields?.notes||C.tradeNarrationNotes(x.draft.fields).at(-1)?.text||x.draft.fields?.tradeNoteDraft||x.draft.fields?.reference||'Saved capture draft'),'dk-muted'),restore);
-  const context=C.restoredDraftMarket(x,store.states);box.insertBefore(el('small',C.draftMarketSourceText(context.original.source)+(Number.isFinite(context.original.market?.at)?' · '+C.etInput(context.original.market.at).replace('T',' ')+' ET':''),'dk-muted'),restore);
+  const context=C.restoredDraftMarket(x,evaluationStates());box.insertBefore(el('small',C.draftMarketSourceText(context.original.source)+(Number.isFinite(context.original.market?.at)?' · '+C.etInput(context.original.market.at).replace('T',' ')+' ET':''),'dk-muted'),restore);
   return box;
  }
  for(const group of groups.values()){
@@ -1692,7 +1747,7 @@ window.addEventListener('storage',e=>{if(!historyStorage.matchesKey(e.key)||!e.n
  const disk=historyStorage.read();if(!disk)return;if(window.DKTradeLabCloud?.mergeLocal)store=window.DKTradeLabCloud.mergeLocal(store,disk);
  else {const map=new Map((store.dailyNotes||[]).map(x=>[x.id,x]));for(const r of disk.dailyNotes||[])if(!map.has(r.id))map.set(r.id,r);store={...store,dailyNotes:[...map.values()]};}
  if(!noteDirty&&!studio.editing)loadDailyNote();else{renderNoteConflict();renderNoteHistory();}
- refreshRecords();refreshLevels();refreshBroker();renderCaptureArchive();renderSyncConflicts();
+ refreshRecords();refreshLevels();refreshBroker();renderCaptureArchive();renderSyncConflicts();refreshMarketStateHistory();
 }catch(err){console.warn('Local merge incomplete; stored versions retained',err);}});
 
 // Preserve unsubmitted manual-time edits without adding reconciliation notes.
@@ -2637,7 +2692,7 @@ async function sessionPacket(day=$('dkDay').value){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day||''))throw Error('Select an export date.');
  if(!flushLocalHandoff({requireRecorder:true}))throw Error('Save the daily journal, recorder history and capture draft before exporting.');const rows=recordsOn(day),start=C.fromET(day+'T00:00:00'),nextDay=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10),end=C.fromET(nextDay+'T00:00:00');
  const archive=captureDraftArchive();
- const states=store.states.filter(s=>C.etDate(s.at)===day);const carry=store.states.filter(s=>s.at<start).at(-1);const marketStateHistory=window.DKMarketStateRecorder.session(store.states,start,end);
+ const observations=window.DKMarketStateRecorder.evaluationStates(store.states),states=observations.filter(s=>C.etDate(s.at)===day),carry=observations.filter(s=>s.at<start).at(-1);const marketStateHistory=window.DKMarketStateRecorder.session(store.states,start,end);
  const levelEvents=store.levels.filter(e=>e.effectiveAt<end||C.etDate(e.recordedAt)===day);
  let freshDatasets,candleStorageWarning=null;try{freshDatasets=C.effectiveCandleDatasets(await getDatasets());}catch(e){freshDatasets=datasets;candleStorageWarning='Could not read saved candle storage: '+(e.message||String(e));}const candleEvidence=R.candleEvidence(freshDatasets,day);if(candleStorageWarning)candleEvidence.storageWarning=candleStorageWarning;const brokerSequence=daySequence(day);const brokerTrades=brokerRows().filter(t=>C.etDate(t.entryAt)===day);const tradeDataCoverage=brokerTrades.map(t=>({tradeId:t.id,contract:t.contract,window:C.tradeDataWindow({brokerMatch:{trade:t}}),requirements:C.tradeDataRequirements({brokerMatch:{trade:t}}).map(req=>({...req,...C.requirementCoverage(freshDatasets,req)}))}));const optionCoverage=brokerTrades.filter(t=>t.option).map(t=>({tradeId:t.id,contract:t.contract,option:t.option,required:tradeDataCoverage.find(x=>x.tradeId===t.id).requirements.map(req=>({...req,frame:'1m',available:req.state==='complete'}))}));return {schema:'dk-trade-lab-daily-v1',exportVersion:26,sessionThoughts:sessionThoughts(archive,store.records,start,end),reviewPackageVersion:'dk-review-package-v3',aiReviewCorrections:rows.filter(r=>!r.rawBroker).map(r=>R.aiSummary(r)),tradeNarrationNotes:rows.flatMap(r=>C.tradeNarrationTimeline(r).map(n=>({...n,submittedAtET:C.etInput(n.at),submittedAtUtc:new Date(n.at).toISOString(),recordId:r.id,journalLabel:r.fields?.label||null,tradeDateET:r.calendarDate,tradeEntryAt:r.brokerMatch?.trade?.entryAt??C.manualEntryAt(r)??r.fills?.entryAt??r.reportedEntryAt??null,tradeExitAt:r.brokerMatch?.trade?.exitAt??C.manualExitAt(r)??r.fills?.exits?.at(-1)?.at??null}))),postTradeReviewNotes:rows.flatMap(r=>C.postTradeReviewNotes(r).map(n=>({...n,origin:n.origin||(String(n.source||'').includes('replay')?'replay':'unknown'),recordId:r.id,journalLabel:r.fields?.label||null,tradeDateET:r.calendarDate,tradeEntryAt:r.brokerMatch?.trade?.entryAt??C.manualEntryAt(r)??r.fills?.entryAt??r.reportedEntryAt??null,tradeExitAt:r.brokerMatch?.trade?.exitAt??C.manualExitAt(r)??r.fills?.exits?.at(-1)?.at??null}))),decisionDefinitions:R.decisionDefinitions,decisionDefinitionsCatalog:R.definitionsCatalog,independentReviewTags:rows.map(r=>({recordId:r.id,tags:R.reviewTags(r)})).filter(x=>x.tags.length),optionCoverage,tradeDataCoverage,levelTickerCatalog:availableTickers(),calendarDateET:day,exportedAtUtc:new Date().toISOString(),timeZone:'America/New_York',records:rows,currentJournalDetails:rows.filter(r=>latestDetails(r)).map(r=>({recordId:r.id,revisionId:latestDetails(r).id,recordedAt:latestDetails(r).at,fields:currentDetails(r),retrospective:true,concurrentHeads:detailHeads(r).map(n=>n.id)})),manualEntryTimes:rows.filter(r=>C.manualEntryAt(r)!==null).map(r=>({recordId:r.id,label:r.fields?.label||null,entryAt:C.manualEntryAt(r),recordedAt:C.manualEntryEvent(r)?.at,source:'user-reported entry; reconciliation only'})),manualExitTimes:rows.filter(r=>C.manualExitAt(r)!==null).map(r=>({recordId:r.id,label:r.fields?.label||null,exitAt:C.manualExitAt(r),recordedAt:C.manualExitEvent(r)?.at,source:'user-reported final exit; reconciliation only'})),reconciliation:brokerSequence,brokerTrades,brokerImportIssues:[...brokerIssues],tradeTheses:rows.map(R.thesis),captureDrafts:archive.filter(x=>C.etDate(x.savedAt)===day||x.draft?.plan?.at&&C.etDate(x.draft.plan.at)===day||String(x.draft?.retro?.time||'').slice(0,10)===day),activeCaptureDraft:meaningfulCapture(draft)?structuredClone(draft):null,activeDraftWarning:'Unsubmitted draft, not an execution. Inspect timestamps.',syncConflicts:store.syncConflicts||[],candleEvidence,reviewInstructions:{sessionThoughts:'Read sessionThoughts even on zero-trade days. Align timestamped_note with market observations and available candles at the note time. These are thoughts only. Never infer an order, missed trade, fill or performance result. Unfinished text has only a backup time and cannot establish when a thought occurred. Do not count draft snapshots as additional observations.',chronology:'Use marketStateHistory for explicit device-origin locked decisions and recording gaps, including sessions with zero trades. Legacy states are not confirmed locks. Never use paused/test data or candles closing after an observation. Freeze setup and entry at actual entry or decision. An active frozen plan retains its original context and fields; released plans remain in planHistory as earlier versions, not the final plan. Submission state is separately recorded and not necessarily actual entry-time state. Original user labels and retrospective revisions are not independent facts. RetrospectiveMarketState in fields or journal revisions is a user-recalled market state at the reported entry reference; its actual recordedAt remains after entry. Never use it as a contemporaneous snapshot or replace historical state events with it. All postTradeReviewNotes and notes of kind post_trade_review are explicitly hindsight: never use them as contemporaneous setup/entry evidence or let them anchor a blind reconstruction. The replay cursor is historical chart time, not the note creation time. Review price data before revealing outcome. '+R.decisionDefinitions.reviewStandard,master:'Review before explicit commit; reconcile both canonical masters. Preserve executed trades, daily journal, premarket evidence and meaningful thoughts. Keep missed, cancelled and unfilled opportunities separate from executed trades.',market:'Source-separated OHLCV and coverage; no imputation or silent conflict resolution. Prefer cash SPX in RTH; label CFD fallback. Attach original CSVs for missing or uncertain evidence.'},removedRecords:recordsOn(day,true).filter(r=>C.isRemoved(r.id,store.visibility)),visibility:(store.visibility||[]).filter(v=>recordsOn(day,true).some(r=>r.id===v.recordId)),dailyJournal:C.noteVersion(store.dailyNotes||[],day)?.text||'',dailyNotes:(store.dailyNotes||[]).filter(n=>n.day===day),dailyNoteConflicts:C.noteHeads(store.dailyNotes||[],day).length>1,accounts:accounts(),accountEvents:store.accounts||[],states,marketStateHistory,carryInState:carry?.state?carry:null,levels:levelEvents,styles:store.styles||[],brokerImports:(store.brokerImports||[]).filter(b=>b.calendarDates?.includes(day)),executionVerification:'Manual entry and exit times are user-reported reconciliation hints only, never inferred fills or verified exits. Original broker exports determine execution times and prices.',marketData:'Embedded raw OHLCV with source and coverage. Attach original CSVs where missing or reconciliation requires them.'};
 }
@@ -3246,7 +3301,8 @@ const isZone=k=>k.endsWith('AOI');
  heading.append(el('small','LIVE DECISION STACK'),el('h2','Level Workspace'),el('p','Manage levels and AOIs by instrument and category.','dk-muted'));
  const headerActions=el('div',undefined,'dk-lw-actions');
  const addLevelBtn=lwButton('dkLWAdd','+ Add level',()=>startWorkspaceAdd(),'dk-primary'),bulkBtn=lwButton('dkLWBulk','Bulk import / replace',()=>openWorkspaceImport()),replayBtn=lwButton('dkLWReplay','Open Replay',()=>show('replay'));
- headerActions.append(addLevelBtn,bulkBtn,replayBtn);header.append(heading,headerActions);
+ const exportInstrumentBtn=lwButton('dkLWExportInstrument','Export instrument',()=>exportInstrument(browseTicker));
+ headerActions.append(addLevelBtn,bulkBtn,exportInstrumentBtn,replayBtn);header.append(heading,headerActions);
  const instrumentBar=el('div',undefined,'dk-lw-instruments'),nqButton=lwButton('dkLWNQ','NQ',()=>selectTicker('NQ')),spxButton=lwButton('dkLWSPX','SPX',()=>selectTicker('SPX'));instrumentBar.append(nqButton,spxButton,tickerBar);
  tickerSelect.setAttribute('aria-label','Browse instrument / other ticker');tickerAdd.textContent='Add ticker';
  const grid=el('div',undefined,'dk-lw-grid'),categories=el('aside',undefined,'dk-lw-panel dk-lw-categories'),center=el('section',undefined,'dk-lw-panel dk-lw-center'),editor=el('aside',undefined,'dk-lw-panel dk-lw-editor');
@@ -3366,6 +3422,21 @@ function groupRows(symbol,kind){return activeNow().filter(x=>x.symbol===symbol&&
 function retireMany(rows){if(!rows.length)return false;const now=Date.now();return persist({...store,levels:[...store.levels,...rows.map(r=>version(r,now,true))]});}
 function clearGroup(symbol,kind){const rows=groupRows(symbol,kind);if(!rows.length)return;if(!confirm('Clear '+symbol+' '+kind+' ('+uniqueActive(rows).length+' levels)? Historical versions stay available.'))return;if(retireMany(rows)){startWorkspaceAdd();tell('dkGroupStatus',symbol+' '+kind+' cleared prospectively.');}}
 function exportGroup(symbol,kind){const rows=uniqueActive(groupRows(symbol,kind)).sort((a,b)=>a.low-b.low),heading=kind==='DK'?symbol+' DK Levels below\n':symbol+' levels\n',body=rows.map(x=>x.kind==='DK'?String(x.low):x.symbol+' '+x.label+' '+x.low+(x.high!==x.low?' - '+x.high:'')).join('\n');download(new File([heading+body+'\n'],symbol+'-'+kind.replace(/[^a-z0-9]+/gi,'-')+'-levels.txt',{type:'text/plain'}));}
+function exportInstrument(symbol){
+ const active=uniqueActive(activeNow().filter(x=>x.symbol===symbol));
+ const groups=levelKinds.map(kind=>{
+  const rows=active.filter(x=>x.kind===kind).sort((a,b)=>a.low-b.low||a.high-b.high);
+  if(!rows.length)return '';
+  return symbol+' '+kind+' levels\n'+rows.map(r=>isZone(kind)?r.low+' - '+r.high:String(r.low)).join('\n');
+ }).filter(Boolean);
+ if(groups.length)download(new File([groups.join('\n\n')+'\n'],symbol+'-levels.txt',{type:'text/plain'}));
+}
+function sameLevelVersions(before,after){
+ const ids=new Set(before.map(x=>x.id));return ids.size===after.length&&after.every(x=>ids.has(x.id));
+}
+function currentLevelEvents(){
+ return historyStorage.read()?.levels||store.levels;
+}
 function updateQuickKind(){const zone=isZone($('dkQuickKind').value);$('dkQuickUpperLabel').hidden=!zone;$('dkQuickUpperLabel').style.display=zone?'flex':'none';$('dkQuickPriceFields').style.gridTemplateColumns=zone?'1fr 1fr':'1fr';$('dkQuickHigh').disabled=!zone;tell('dkQuickLowTitle',zone?'Lower Bound (LB)':'Price');if(!zone)$('dkQuickHigh').value='';}
 $('dkQuickKind').onchange=updateQuickKind;
 function parseQuickPrice(raw,field,symbol){
@@ -3389,12 +3460,19 @@ function quickLevelValues(symbol,kind,lowerText,upperText,labelText){
  const label=kind==='DK'?'DK '+low:(String(labelText??'').trim()||(zone?kind+' '+high+'–'+low:kind+' '+low));
  return {symbol,kind,label,low,high,key:[symbol,kind,label].join('|'),swapped};
 }
-$('dkQuickSave').onclick=()=>{try{
+$('dkQuickSave').onclick=async()=>{try{
  const {swapped,...r}=quickLevelValues($('dkQuickSymbol').value,$('dkQuickKind').value,$('dkQuickLow').value,$('dkQuickHigh').value,$('dkQuickLabel').value);
  const {symbol,kind,label,low,high}=r,original=workspaceEdit?activeNow().find(x=>x.id===workspaceEdit.id):null;
  if(workspaceEdit&&(!original||original.symbol!==symbol||original.kind!==kind||original.projectionDate))throw Error('The selected version changed. Select the current level again before editing.');
- const existing=groupRows(symbol,kind),same=existing.filter(x=>x.id!==original?.id&&(x.low===low&&x.high===high||x.label===label));
- if(same.length&&!confirm('A matching price or label already exists. Replace its active version?'))return;
+ const existing=C.activeLevels(currentLevelEvents(),Date.now()).filter(x=>x.symbol===symbol&&x.kind===kind);
+ const replacingAOI=!workspaceEdit&&isZone(kind)&&existing.length>0;
+ const same=replacingAOI?existing:existing.filter(x=>x.id!==original?.id&&(x.low===low&&x.high===high||x.label===label));
+ if(replacingAOI){
+  const name=symbol+' '+kind;
+  if(!await confirmWorkspaceAction('Override '+name+'?','The existing '+name+' will be removed from current levels and replaced with this AOI.','Override'))return;
+  const current=C.activeLevels(currentLevelEvents(),Date.now()).filter(x=>x.symbol===symbol&&x.kind===kind);
+  if(!sameLevelVersions(existing,current))throw Error(name+' changed. Review it before overriding.');
+ }else if(same.length&&!confirm('A matching price or label already exists. Replace its active version?'))return;
  const now=Date.now(),oldRows=original?existing.filter(x=>levelStyleKey(x)===levelStyleKey(original)):[];
  const retired=[...new Map([...oldRows,...same].filter(x=>x.key!==r.key).map(x=>[x.key,x])).values()];
  const events=[...retired.map(x=>version(x,now,true)),version(r,now)];
@@ -3442,17 +3520,25 @@ importFile.onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file
 for(const input of [importText,importKind,importSymbol,importTime])input.addEventListener('input',()=>{if(input===importText){fileReadToken++;fileName.textContent='Drop file here or click to upload';}invalidateLevelPreview();});
 for(const input of [importKind,importSymbol,importTime])input.addEventListener('change',()=>{if(levelPreviewSignature!==importSignature())invalidateLevelPreview();});
 previewBtn.onclick=previewLevels;
-function commitLevels(){
+async function commitLevels(){
  try{
   if(!levelPreview.length||levelPreviewSignature!==importSignature())throw Error('Preview the current target and text first.');
   const at=C.fromET(importTime.value),now=Date.now();if(at>now+1000)throw Error('Future effective time is not allowed.');
   const groups=new Set(levelPreview.map(levelGroup)),target=importSymbol.value+'|'+importKind.value;
   if([...groups].some(g=>g!==target)&&!confirm('Import into these previewed instrument/category groups: '+[...groups].map(x=>x.replace('|',' · ')).join(', ')+'?'))return;
   if(previewErrors.length&&!confirm('Import only valid rows and leave malformed or conflicting rows out?'))return;
-  // Upsert matching identities only. An omitted level is never retired by an import.
-  // Keep identical versions, including original timestamps and metadata; changed prices
-  // or bounds append a version of the same key, retaining all other existing details.
-  const active=C.activeLevels(store.levels,at),events=[];let added=0,updated=0,duplicates=0;
+  const signature=levelPreviewSignature;
+  const active=C.activeLevels(currentLevelEvents(),at),events=[];
+  const aoiGroups=new Set(levelPreview.filter(x=>isZone(x.kind)).map(levelGroup));
+  const previousAOIs=active.filter(x=>aoiGroups.has(levelGroup(x)));
+  if(previousAOIs.length){
+   const names=[...new Set(previousAOIs.map(x=>x.symbol+' '+x.kind))].join(', ');
+   if(!await confirmWorkspaceAction('Override existing AOIs?','This import replaces the existing AOIs for '+names+'.','Override'))return;
+   if(!bulkDialog.open||signature!==importSignature()||!sameLevelVersions(previousAOIs,C.activeLevels(currentLevelEvents(),at).filter(x=>aoiGroups.has(levelGroup(x)))))throw Error('AOIs or import inputs changed. Preview again before overriding.');
+   const incoming=new Set(levelPreview.filter(x=>isZone(x.kind)).map(x=>[x.symbol,x.kind,x.label].join('|')));
+   events.push(...previousAOIs.filter(x=>!incoming.has(x.key)).map(x=>version(x,at,true)));
+  }
+  let added=0,updated=0,duplicates=0;
   for(const r of levelPreview){
    const key=[r.symbol,r.kind,r.label].join('|'),matches=active.filter(x=>levelGroup(x)===levelGroup(r)&&(x.key===key||r.kind==='DK'&&x.low===r.low&&x.high===r.high));
    const old=matches.sort((a,b)=>b.effectiveAt-a.effectiveAt||b.recordedAt-a.recordedAt)[0];
@@ -3476,7 +3562,7 @@ function refreshLevels(){
  centerTitle.textContent=workspaceKind+' — '+(workspaceHistory?'History ('+history.length+')':'Current levels ('+items.length+')');histBtn.setAttribute('aria-pressed',String(workspaceHistory));histBtn.textContent=workspaceHistory?'Current levels':'History';
  const selected=selectedWorkspaceRows(),styleable=selected.filter(r=>!r.projectionDate);
  selectionBar.hidden=workspaceHistory||!selected.length;selectedCount.textContent=selected.length+' selected';deleteBtn.textContent='Delete ('+selected.length+')';bulkStyleBtn.disabled=!styleable.length||styleable.length!==selected.length;selectedScope.disabled=!styleable.length||styleable.length!==selected.length;
- clearBtn.disabled=!items.length;exportBtn.disabled=!items.length;
+ clearBtn.disabled=!items.length;exportBtn.disabled=!items.length;exportInstrumentBtn.disabled=!all.length;
  const table=el('table'),head=el('thead'),hr=el('tr'),body=el('tbody'),first=el('th');
  if(!workspaceHistory){const check=el('input');check.type='checkbox';check.id='dkLWSelectAll';check.setAttribute('aria-label','Select all current levels');check.checked=!!items.length&&selected.length===items.length;check.indeterminate=selected.length>0&&selected.length<items.length;check.disabled=!items.length;check.onchange=()=>setWorkspaceSelection(check.checked?items.map(r=>r.id):[]);first.append(check);}
  hr.append(first,...['Label',isZone(workspaceKind)?'Bounds':'Price','Date / time (ET)',''].map(v=>el('th',v)));head.append(hr);table.append(head,body);
@@ -4306,7 +4392,7 @@ async function renderChart(fullSession=false,resetView=false){
 }
 $('dkBlind').onclick=()=>{const r=selectedRecord(),d=selectedDatasets();if(!r||!d.length)return tell('dkReplayStatus','Select a record and import candles first.');const packet=C.blindPacket(r,d,store.levels);download(fileFor(packet,'DK-blind-'+r.id+'.json'));tell('dkReplayStatus','Blind packet exported; no original subjective market-state labels or outcome.');};
 $('dkExportCandles').onclick=()=>{const d=selectedDatasets();if(!d.length)return tell('dkReplayStatus','No selected datasets.');download(fileFor({schema:'dk-trade-lab-candles-v1',sources:d},'DK-candle-sources.json'));};
-function show(id,target=null){if(!saveDailyNote()||!draftTextBuffer.flush()||!flushReviewTextBuffers())return false;if(id!=='journal')v258Ideas?.closeList();if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay'){stopPlay();for(const p of replayCharts.values())p.inspection?.clear();}if(id==='journal'){refreshAccounts();void riskUI?.refresh(true);refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();updateWorkspaceEditor(workspaceSelected.size);loadStyle();}if(id==='replay'){for(const p of replayCharts.values())p.sizing?.schedule();cursor=null;refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();if(target?.day&&!target.id)$('dkReplayPick').value='';refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);return true;}
+function show(id,target=null){if(!saveDailyNote()||!draftTextBuffer.flush()||!flushReviewTextBuffers())return false;if(id!=='journal')v258Ideas?.closeList();if(id==='dailyJournal'&&!checkJournalDate())return false;document.documentElement.classList.toggle('dk-replay-active',id==='replay');for(const [key,p] of Object.entries(panels))p.hidden=key!==id;for(const b of nav.children)b.setAttribute('aria-selected',String(b.dataset.dkTab===id));if(id!=='replay'){stopPlay();for(const p of replayCharts.values())p.inspection?.clear();}if(id==='journal'){refreshAccounts();void riskUI?.refresh(true);refreshIdleRange();refreshSnapshot();refreshRecords();renderCaptureArchive();}if(id==='dailyJournal'){if(!noteDirty)loadDailyNote();renderJournalTrades();}if(id==='settings'){refreshMarketStateHistory();refreshAccounts();refreshBroker();renderSyncConflicts();refreshBackupHealth();renderRecoveryVault();}if(id==='levels'){refreshLevels();updateQuickKind();updateWorkspaceEditor(workspaceSelected.size);loadStyle();}if(id==='replay'){for(const p of replayCharts.values())p.sizing?.schedule();cursor=null;refreshDataPicks();$('dkReplayDay').value=target?.day||preferredReplayDay();if(target?.day&&!target.id)$('dkReplayPick').value='';refreshReplayPick();if(target?.id){if(!Array.from($('dkReplayPick').options).some(o=>o.value===target.id)){tell('dkReplayStatus','Selected trade no longer available. Check record or reconciliation history.');window.scrollTo(0,0);return false;}$('dkReplayPick').value=target.id;loadFills();}autoSelectDatasets();if(selectedRecord())focusTrade();else $('dkReveal').onclick();}window.scrollTo(0,0);return true;}
 
 function openV258OrderReview(id){
  const r=visibleRecords().find(x=>x.id===id);if(!r)return;
@@ -4448,7 +4534,7 @@ function initV258SavedIdeas(){
 }
 
 initV258SavedIdeas();bindDailyImports();recoverOwnPending();migrateCaptureArchive();refreshAccounts();loadDraft();loadDailyNote();renderCaptureArchive();renderSyncConflicts();refreshRecords();refreshLevels();updateQuickKind();loadStyle();refreshSnapshot();refreshBroker();
-if(!ACCOUNT_PREVIEW_ONLY&&window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,flushLocal:()=>flushLocalHandoff({background:!document.hidden,requireRecorder:true}),hasLocalDraft:()=>meaningfulCapture(draft),replace:next=>{if(!persist(next,true))return false;refreshAccounts();refreshIdleRange();refreshRecords();refreshLevels();refreshBroker();syncSSControls();renderCaptureArchive();renderSyncConflicts();if(!noteDirty&&!studio.editing)loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart();else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
+if(!ACCOUNT_PREVIEW_ONLY&&window.DKTradeLabCloud)window.DKTradeLabCloud.init({mount:panels.settings,get:()=>store,getCandles:getDatasets,mergeCandles:mergeCloudCandles,flushLocal:()=>flushLocalHandoff({background:!document.hidden,requireRecorder:true}),hasLocalDraft:()=>meaningfulCapture(draft),replace:next=>{if(!persist(next,true))return false;refreshMarketStateHistory();refreshAccounts();refreshIdleRange();refreshRecords();refreshLevels();refreshBroker();syncSSControls();renderCaptureArchive();renderSyncConflicts();if(!noteDirty&&!studio.editing)loadDailyNote();else renderNoteConflict();if(!panels.replay.hidden&&!playing){refreshReplayPick();autoSelectDatasets();if(cursor!==null)renderChart();else if(selectedRecord())focusTrade();else $('dkReveal').onclick();}return true;}}).catch(e=>console.warn('Cloud initialization failed',e));
 if(storageFault){tell('dkJStatus','Existing journal storage could not be read. Export or inspect storage before recording.');showStorageIssue(storageIssue||Error('Existing journal storage could not be read.'));}
 else {if(meaningfulCapture(draft))checkpointDraft(draft,'app_open');if(storageMigrationWarning)showStorageIssue(Error('Compact storage migration not completed: '+storageMigrationWarning));}
 window.dkRecordMarketObservation=recordMarketObservation;
@@ -4461,5 +4547,6 @@ if(location.hash.startsWith('#or='))getDatasets().then(x=>{datasets=C.effectiveC
 
 riskUI?.start();
  window.__marketStateLayoutReady=true;window.dispatchEvent(new Event('marketstate:layout-ready'));
+ refreshMarketStateHistory=mountMarketStateHistory()||refreshMarketStateHistory;
 
 })().catch(e=>{console.error('Trade Lab initialization failed',e);const p=document.createElement('p');p.setAttribute('role','alert');p.style.cssText='color:#fecaca;background:#451a1a;padding:12px';p.textContent='Trade Lab could not initialize. Existing data was not deliberately reset. Reopen the app or export from the previous working device. '+(e?.message||String(e));document.body.prepend(p);window.__marketStateLayoutReady=true;window.dispatchEvent(new Event('marketstate:layout-ready'));});
