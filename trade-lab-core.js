@@ -137,8 +137,8 @@ function parseLevels(text,symbol,kind){
  }
  for(const raw of String(text).replace(/^\uFEFF/,'').split(/\r?\n/)){
   const line=raw.trim();if(!line)continue;
-  const heading=line.match(/^([A-Z][A-Z0-9.-]{0,14})\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)\s*(?:below)?\s*:?\s*$/i)||line.match(/^([A-Z][A-Z0-9.-]{0,14})\s*:\s*$/)||line.match(/^\[([A-Z][A-Z0-9.-]{0,14})\]$/)||line.match(/^(NQ|SPX)\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)?\s*(?:below)?\s*:?\s*$/i);
-  if(heading){sym=heading[1].toUpperCase();if(heading[2])mode=['DK','My Level','Secret Sauce','Personal S/R'].find(k=>k.toLowerCase()===heading[2].toLowerCase())||mode;continue;}
+  const heading=line.match(/^([A-Z][A-Z0-9.-]{0,14})\s+(?:(DK|My Level|Secret Sauce|Personal S\/R|HTF AOI|OVN AOI|RTH AOI|65m|Soft pivot|Hard pivot|IH|IL|Fib)\s*)?(?:levels?|lvls?)\s*(?:below)?\s*:?\s*$/i)||line.match(/^([A-Z][A-Z0-9.-]{0,14})\s*:\s*$/)||line.match(/^\[([A-Z][A-Z0-9.-]{0,14})\]$/)||line.match(/^(NQ|SPX)\s+(?:(DK|My Level|Secret Sauce|Personal S\/R)\s*)?(?:levels?|lvls?)?\s*(?:below)?\s*:?\s*$/i);
+  if(heading){sym=heading[1].toUpperCase();if(heading[2])mode=['DK','My Level','Secret Sauce','Personal S/R','HTF AOI','OVN AOI','RTH AOI','65m','Soft pivot','Hard pivot','IH','IL','Fib'].find(k=>k.toLowerCase()===heading[2].toLowerCase())||mode;continue;}
   if(/^Below are DK|^you can use them/i.test(line))continue;
   const zone=/AOI$/i.test(mode);
   // Preserve unambiguous thousands-grouped decimals. Whole-line index prices

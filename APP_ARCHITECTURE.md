@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+### V31.10.6 capture exclusions
+
+The existing immutable state event stream stores capture-removal markers keyed to the original capture ID. Local history, sync and full backups retain both records. Daily evaluation observations and carry-in context filter excluded captures before use. Saved trade context and live state still use their own stored values.
+
 ## V31.10.5 — Review notes and past clocks
 
 Order Entry review modal uses its existing review-text buffer, record-scoped append/persist path and cancellable in-memory idle timer. No replay auto-submit. Reference-time installer accepts optional seconds and scoped clock labels; two independent clocks feed existing canonical ET validation and retro draft fields, no schema changes.

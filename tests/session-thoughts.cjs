@@ -17,8 +17,18 @@ const packet=Function(...Object.keys(env),src.slice(src.indexOf('function sessio
   snapshot('a',at+100,{tradeNotes:[n]}),snapshot('b',at+500,{tradeNoteDraft:'unfinished'}),
   snapshot('restored',at+700,{tradeNotes:[n,{...n,id:'old',at:C.fromET(day+'T00:00:00')-1},
     {...n,id:'retro',retrospective:true},{...n,id:'next',at:C.fromET('2026-12-17T00:00:00')}]}));
+ const prior=C.fromET('2026-12-15T15:40:00');
+ const capture=(id,at)=>({id,at,deviceId:'d',recordingVersion:1,type:'market_state_locked',state:{htf:'Bullish'}});
+ store.states.push(capture('retained-prior',prior-1000),capture('removed-prior',prior),capture('removed-today',at),capture('retained-today',at+1000),
+  {id:'remove-prior',at:at+2000,type:'market_state_capture_removed',captureId:'removed-prior'},
+  {id:'remove-today',at:at+3000,type:'market_state_capture_removed',captureId:'removed-today'});
  const before=JSON.stringify(archive);
  const j=JSON.parse(JSON.stringify(await packet(day)));
+ assert.deepEqual(j.states.map(x=>x.id),['retained-today']);
+ assert.equal(j.carryInState.id,'retained-prior');
+ assert.deepEqual(j.marketStateHistory.events.map(x=>x.id),['retained-today']);
+ assert.deepEqual(j.marketStateHistory.priorEventByDevice.map(x=>x.id),['retained-prior']);
+ assert.equal(store.states.length,6);
  assert.deepEqual(j.records,[]);assert.deepEqual(j.tradeNarrationNotes,[]);
  assert.deepEqual(j.sessionThoughts.map(t=>t.text),['watch reclaim','unfinished']);
  assert.equal(j.sessionThoughts[0].atET,day+'T09:35:17');
