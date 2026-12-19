@@ -1,12 +1,8 @@
 # Market State — pending changes and permanent handoff
 
-## Next deployment — requested changes
+## V31.10.6 — Deployed December 18, 2026 (ET)
 
-- **Market State capture history — planned.** Below Decision window in Settings, show one compact row per full Market State capture committed when the decision window closes. Show its Eastern Time timestamp including seconds and the captured state together. Use a scrollable table, newest first, with proposed 25-row pages and date navigation. Remove acts on the entire capture and excludes it from future evaluation exports and inferred session context. Preserve live state, timers and saved trade snapshots.
-- **Export saved levels — requested.** Make sure saved levels can be exported from the Market State Levels workspace. Verify whether the existing export code covers this workflow and carry forward any missing work in the next release.
-- **AOI replacement confirmation — planned.** When adding an AOI for an instrument that already has one, show an in-app warning that identifies the instrument and says the existing AOI will be removed. Offer **Override** to replace it with the new AOI in a single save, or **Cancel** to keep the existing AOI and leave the new input available. If no AOI exists for the instrument, add it directly.
-- **Secret Sauce in Where is the battle — requested.** Add the SS option here as well as in Additional Confluence. Reconcile with any existing implementation before release.
-
+Production READY dpl_B7pV4ksgVZihtkniuk9nUSKoZ9Wb, commit e1de28a31191ad611091a6ac86123f739f14d803, verified on k-market-state.vercel.app. Released capture history with full-snapshot removal from evaluation, export of current levels by instrument, AOI replacement confirmation per instrument and AOI category, and SS in Where is the battle?. Pull request #64 and candidate CI run 50433682862 passed, including browser checks at 360, 834 and 1440 CSS pixels. Physical devices and installed PWA upgrade remain untested.
 
 ## V31.10.5 — Review notes / past clocks — December 17, 2026
 
