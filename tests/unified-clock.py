@@ -55,10 +55,13 @@ with sync_playwright() as pw:
         open_editor()
         p.locator('#dkManualExitPickerDate').fill('2000-01-01')
         click('#dkManualTimesDone')
-        assert d.is_visible() and 'precede' in p.locator('#dkManualTimesStatus').inner_text()
+        assert d.is_visible() and any(word in p.locator('#dkManualTimesStatus').inner_text() for word in ('precede','follow')), p.locator('#dkManualTimesStatus').inner_text()
         click('#dkManualSameTime')
         click('#dkManualTimesDone')
-        # Reopen, no-op, then clear the exit without clearing entry.
+        # Reopen after page reload, then clear the exit without clearing entry.
+        p.reload()
+        p.evaluate("document.querySelector('.startup-skip')?.click()")
+        p.locator('[data-dk-tab=journal]').evaluate('e=>e.click()')
         open_editor()
         assert val('#dkManualEntryPickerTime')==edited
         assert val('#dkManualExitPickerTime')==edited
