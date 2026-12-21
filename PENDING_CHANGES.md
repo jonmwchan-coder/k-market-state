@@ -1,5 +1,10 @@
 # Market State — pending changes and permanent handoff
 
+## V31.10.7 — Unified saved trade clock
+
+User authorized rollout Dec 21. Candidate branch v31-10-7-unified-trade-clock based on verified V31.10.6 main e1de28a. Existing 67/67 regression tests and focused past/voice/session scripts passed locally. Local Chromium executable unavailable; isolated CI is required before release. No schema or production trade changes; no branch preview by existing Vercel configuration.
+
+
 ## V31.10.6 — Capture history and Levels workspace
 
 Implemented the four requested next-deployment items from the next-release-planning branch. Market State capture history uses ET timestamps with seconds, 25-row pages, date filtering and full-capture removal. Level export covers the selected instrument; AOI overrides apply to the same instrument and AOI category with historical versions retained. Secret Sauce is selectable in Where is the battle? and Additional Confluence. See the production release pull request for validation and status.

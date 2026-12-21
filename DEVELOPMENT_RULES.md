@@ -1,5 +1,10 @@
 # Market State — permanent development rules
 
+## V31.10.7 — Saved trade clock
+
+One Edit Entry/Exit Time action on executed records. Reuse Past Trade clock markup and wheel installer, with separate dates, seconds, AM/PM, Still in trade, Same as entry, and one save. Preserve existing manual reconciliation hint recovery/clear semantics and broker precedence. Validate both changes against the final pair, append revisions only, and avoid no-op writes.
+
+
 ## V31.10.5 — Order Entry Review Notes and past trade clocks
 
 Auto-submit fresh Review Notes typing or dictation after five idle seconds, not restored drafts; never during active recording/transcription, composition or after closing. Manual submit cancels timer. Show concise receipt directly left of Submit Note. Replay notes remain manual. Past calendar shows adjacent entry and exit clocks with AM/PM and a small seconds wheel default 00, existing timestamps retained. New past trades default Still in trade, exit optional; support equality, reject earlier/future exits, preserve broker locks and state override.
