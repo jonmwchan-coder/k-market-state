@@ -1,5 +1,10 @@
 # Market State — architecture and data-safety map
 
+## V31.10.7 — Saved trade clock
+
+Saved-record dialog shares pastClockMarkup/installPastClock/pickerTimestamp with Past Trade. Manual entry and exit events remain append-only existing note kinds, written in one persist call after final-pair validation. Original broker executions, reported evidence, and per-field popup draft keys remain unchanged.
+
+
 ### V31.10.6 capture exclusions
 
 The existing immutable state event stream stores capture-removal markers keyed to the original capture ID. Local history, sync and full backups retain both records. Daily evaluation observations and carry-in context filter excluded captures before use. Saved trade context and live state still use their own stored values.

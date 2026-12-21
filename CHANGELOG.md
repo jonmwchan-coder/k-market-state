@@ -1,5 +1,10 @@
 # Market State — production release history
 
+## V31.10.7 — Unified saved trade clock
+
+Today’s records uses one Edit Entry/Exit Time action and the shared adjacent time wheels. Both manual reconciliation hints save together; broker fills, P/L and previous notes are retained.
+
+
 ## V31.10.6 — Capture history and Levels workspace
 
 Settings shows full, timestamped Market State captures and allows excluding accidental captures from future evaluations. Levels can export all current prices and AOI bounds for the selected instrument. Adding an AOI asks before replacing existing AOIs in its instrument and category. Order Entry offers SS in both Where is the battle? and Additional Confluence.
