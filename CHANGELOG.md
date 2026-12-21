@@ -2,6 +2,8 @@
 
 ## V31.10.7 — Unified saved trade clock
 
+**DEPLOYED AND VERIFIED — Dec 21, 2026 (ET).** Production commit `635eaadf3c84c9fdb885de68f662dc0d6278758b`, READY `dpl_B5DXJjSQntWmFffrhrfuMhKC7JoA`, PR #65. Tested candidate `e54b55a8192b43f3bee695d9095152e60a36995f` and production share tree `197f6155056f5d6c2b802460f2579a3e4ff8bf25`. CI 50829902639 succeeded: 67 regression tests, past-entry/voice/session checks, unified clock and existing Past Trade/Review Notes in isolated Chromium at 320, 360, 834, 1440px. Production alias verified; HTML, JS and worker HTTP 200 and exact byte matches. Initial runtime error/fatal query returned no logs. No production trade records or schema changed. Physical devices, installed PWA upgrade and authenticated cloud sync not directly tested. No outstanding clock change. Existing main-only deployment policy; this docs-only checkpoint avoids redundant deployment.
+
 Today’s records uses one Edit Entry/Exit Time action and the shared adjacent time wheels. Both manual reconciliation hints save together; broker fills, P/L and previous notes are retained.
 
 

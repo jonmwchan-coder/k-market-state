@@ -2,6 +2,8 @@
 
 ## V31.10.7 — Unified saved trade clock
 
+**DEPLOYED AND VERIFIED — Dec 21, 2026 (ET).** Production commit `635eaadf3c84c9fdb885de68f662dc0d6278758b`, READY `dpl_B5DXJjSQntWmFffrhrfuMhKC7JoA`, PR #65. Tested candidate `e54b55a8192b43f3bee695d9095152e60a36995f` and production share tree `197f6155056f5d6c2b802460f2579a3e4ff8bf25`. CI 50829902639 succeeded: 67 regression tests, past-entry/voice/session checks, unified clock and existing Past Trade/Review Notes in isolated Chromium at 320, 360, 834, 1440px. Production alias verified; HTML, JS and worker HTTP 200 and exact byte matches. Initial runtime error/fatal query returned no logs. No production trade records or schema changed. Physical devices, installed PWA upgrade and authenticated cloud sync not directly tested. No outstanding clock change. Existing main-only deployment policy; this docs-only checkpoint avoids redundant deployment.
+
 User authorized rollout Dec 21. Candidate branch v31-10-7-unified-trade-clock based on verified V31.10.6 main e1de28a. Existing 67/67 regression tests and focused past/voice/session scripts passed locally. Local Chromium executable unavailable; isolated CI is required before release. No schema or production trade changes; no branch preview by existing Vercel configuration.
 
 
