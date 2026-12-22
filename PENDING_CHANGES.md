@@ -1,5 +1,9 @@
 # Market State — pending changes and permanent handoff
 
+## V31.10.8 — Broker reconciliation hardening
+
+User authorized implementation and deployment Dec 22. Based on live READY V31.10.7 main 635eaad. Candidate branch v31-10-8-reconciliation. Existing and new Node tests pass (72/72), focused clock, voice and session scripts pass, and private local CSV replay yields all four suggestions with corrected journal direction and three-minute tolerance. No private fixtures committed. Local Chromium executable missing; isolated CI with responsive browser tests required before merge. No schema, production data or broker import mutation. Preserve existing links; concurrent conflicting corrections block new matching; unsaved manual mapping edits are protected from stale writes.
+
 ## V31.10.7 — Unified saved trade clock
 
 User authorized rollout Dec 21. Candidate branch v31-10-7-unified-trade-clock based on verified V31.10.6 main e1de28a. Existing 67/67 regression tests and focused past/voice/session scripts passed locally. Local Chromium executable unavailable; isolated CI is required before release. No schema or production trade changes; no branch preview by existing Vercel configuration.

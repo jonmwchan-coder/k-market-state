@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.10.8 — Corrected execution identity and reconciliation
+
+Use latest saved journal revision for direction, account, instrument, contract and matching option identifiers, and existing manual time hints; preserve original evidence. Do not apply AI grading corrections to execution matching. Automatic matching remains strict; manual opposite-direction link requires pair-specific explicit confirmation recorded in append-only mapping history. Never bypass account, date, instrument, contract, duplicate-source, unresolved or conflicting-revision checks. Preserve confirmed links across edits and stale unsaved changes; require reset before saving stale mappings. Show unique imported rows and grouped/confirmed counts by account/date; distinguish parsing from matching.
+
 ## V31.10.7 — Saved trade clock
 
 One Edit Entry/Exit Time action on executed records. Reuse Past Trade clock markup and wheel installer, with separate dates, seconds, AM/PM, Still in trade, Same as entry, and one save. Preserve existing manual reconciliation hint recovery/clear semantics and broker precedence. Validate both changes against the final pair, append revisions only, and avoid no-op writes.
