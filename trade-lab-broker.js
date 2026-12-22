@@ -92,40 +92,57 @@ function groupTopstep(rows,{overrides=[],links=[]}={}){
 }
 function sourceIds(t){return t?.sourceIds||(t?.fills?t.fills.map(f=>f.id):t?[t.id]:[]);}
 function overlaps(a,b){return a.some(x=>b.includes(x));}
+// Reconciliation is an execution projection, not a rewrite of original observations.
+const matchKeys=['direction','account','instrument','contract','tradePlanSymbol','plannedStrike'];
+function reconciliationDetails(r){
+ const f=r?.fields||{},p=r?.plan?.fields||f;
+ const original=Object.fromEntries(matchKeys.map(k=>[k,k==='direction'?f[k]:p[k]||f[k]]));
+ const revisions=(r?.notes||[]).filter(n=>n.kind==='journal_details_revision'&&n.fields&&typeof n.fields==='object').slice().sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));
+ const parents=new Set(revisions.flatMap(n=>n.parents||[])),heads=revisions.filter(n=>!parents.has(n.id)),latest=revisions.at(-1);
+ const project=n=>Object.fromEntries(matchKeys.map(k=>[k,n&&Object.hasOwn(n.fields,k)?n.fields[k]:original[k]]));
+ const fields=project(latest),conflicts=matchKeys.filter(k=>heads.length>1&&new Set(heads.map(n=>JSON.stringify(project(n)[k]??null))).size>1);
+ return {fields,original,revisionId:latest?.id||null,conflicts};
+}
+function directionMismatch(t,r){
+ const direction=reconciliationDetails(r).fields.direction;
+ return ['Long','Short'].includes(direction)&&['Long','Short'].includes(t?.direction)&&direction!==t.direction;
+}
 // A next-calendar-day contract can be traded in the intraday journal.
 // Keep its native instrument and expiry. Never infer a flat start from this rule.
-function intradayOneDay(t,r){
- const f=r?.fields||{},p=r?.plan?.fields||f,o=t?.option;
+function intradayOneDay(t,r,allowDirectionMismatch=false){
+ const f=reconciliationDetails(r).fields,o=t?.option;
  if(t?.broker!=='IBKR'||t.instrument!=='Options'||!o||t.status!=='closed'||t.uncertainStart||t.unresolved||
-    (p.instrument||f.instrument)!=='0DTE'||!Number.isFinite(t.entryAt)||!Number.isFinite(t.exitAt)||t.exitAt<t.entryAt)return false;
+    f.instrument!=='0DTE'||!Number.isFinite(t.entryAt)||!Number.isFinite(t.exitAt)||t.exitAt<t.entryAt)return false;
  const day=C.etDate(t.entryAt),root=s=>String(s||'').trim().toUpperCase().replace(/^SPXW$/,'SPX');
- const ticker=root(p.tradePlanSymbol||f.tradePlanSymbol||r.riskDeskEntry?.entry?.ticker);
- return !!ticker&&ticker===root(o.underlying)&&o.right===(f.direction==='Long'?'C':'P')&&
+ const ticker=root(f.tradePlanSymbol||r.riskDeskEntry?.entry?.ticker);
+ return !!ticker&&ticker===root(o.underlying)&&o.right===((allowDirectionMismatch?t.direction:f.direction)==='Long'?'C':'P')&&
    C.etDate(t.exitAt)===day&&Date.parse(o.expiry)-Date.parse(day)===86400000;
 }
 function strikeReview(t,r){
- if(!intradayOneDay(t,r))return '';
- const strike=r.riskDeskEntry?.entry?.strike||r.plan?.fields?.plannedStrike||r.fields?.plannedStrike;
+ if(!intradayOneDay(t,r,true))return '';
+ const strike=reconciliationDetails(r).fields.plannedStrike||r.riskDeskEntry?.entry?.strike;
  return strike&&Number(strike)!==t.option.strike?'Review strike before saving · Journal '+strike+' vs IBKR '+t.option.strike+' · expires '+t.option.expiry:'';
 }
-function eligibilityIssues(t,r){
+function eligibilityIssues(t,r,{allowDirectionMismatch=false}={}){
  const issues=[];
  if(!t||!r)return ['Missing broker trade or journal record'];
  if(r.status!=='live')issues.push('Journal is not marked executed');
  if(t.uncertainStart)issues.push('Broker starting position unverified');
  if(t.unresolved)issues.push('Broker fill allocation unresolved');
  if(t.status==='open_or_missing_exit'||!Number.isFinite(t.exitAt))issues.push('Broker final exit unavailable');
- const f=r.fields||{},p=r.plan?.fields||f;
- if(f.direction!==t.direction)issues.push('Direction: original journal '+(f.direction||'unknown')+' vs broker '+(t.direction||'unknown'));
- if((p.instrument||f.instrument)!==t.instrument&&!intradayOneDay(t,r))issues.push('Instrument: original journal '+(p.instrument||f.instrument||'unknown')+' vs broker '+(t.instrument||'unknown'));
+ const {fields:f,conflicts}=reconciliationDetails(r);
+ if(conflicts.length)issues.push('Concurrent journal corrections conflict: '+conflicts.join(', ')+'; resolve the journal revision first');
+ if(f.direction!==t.direction&&!(allowDirectionMismatch&&directionMismatch(t,r)))issues.push('Direction: current journal '+(f.direction||'unknown')+' vs broker '+(t.direction||'unknown'));
+ if(f.instrument!==t.instrument&&!intradayOneDay(t,r,allowDirectionMismatch))issues.push('Instrument: current journal '+(f.instrument||'unknown')+' vs broker '+(t.instrument||'unknown'));
  const day=Number.isFinite(t.entryAt)?C.etDate(t.entryAt):null;
  if(r.calendarDate!==day)issues.push('ET date: journal '+(r.calendarDate||'unknown')+' vs broker '+(day||'unknown'));
- const account=C.accountKey(p.account||f.account),other=C.accountKey(t.accountLabel||t.account);
- if(!account||!other||account!==other)issues.push('Account: original journal '+(account||'unknown')+' vs broker '+(other||'unknown'));
- if(p.contract&&p.contract!==t.contract)issues.push('Contract: original journal '+p.contract+' vs broker '+(t.contract||'unknown'));
+ const account=C.accountKey(f.account),other=C.accountKey(t.accountLabel||t.account);
+ if(!account||!other||account!==other)issues.push('Account: current journal '+(account||'unknown')+' vs broker '+(other||'unknown'));
+ if(f.contract&&f.contract!==t.contract)issues.push('Contract: current journal '+f.contract+' vs broker '+(t.contract||'unknown'));
  return issues;
 }
 function eligible(t,r){return eligibilityIssues(t,r).length===0;}
+function manualEligible(t,r){return eligibilityIssues(t,r,{allowDirectionMismatch:true}).length===0;}
 // User-reported corrections are authoritative matching hints, never verified fills.
 function matchingTimes(r){
  const manualEntry=C.manualEntryAt(r),manualExit=C.manualExitAt(r),fillEntry=r.fills?.entryAt??null,fillExit=r.fills?.exits?.at(-1)?.at??null;
@@ -169,11 +186,12 @@ function applyMappings(records,trades,changes,now,uid){
   if(updates.has(x.recordId))throw Error('Journal record selected twice.');
   const r=byId.get(x.recordId);if(!r||r.status!=='live')throw Error('Journal record no longer available.');
   const t=x.tradeId===null?null:byTrade.get(x.tradeId);
-  if(x.tradeId!==null&&!eligible(t,r))throw Error('Account, date, direction, instrument or execution does not match.');
-  const old=activeMatch(r),match=t?{sourceIds:sourceIds(t),trade:t,linkedAt:now,source:'broker CSV; user-confirmed mapping'}:null;
+  const old=activeMatch(r),mismatch=directionMismatch(t,r),override=x.directionOverride===true&&mismatch;
+  if(x.tradeId!==null&&(!manualEligible(t,r)||(mismatch&&!override)))throw Error('Account, date, direction, instrument or execution does not match; direction mismatch requires explicit confirmation.');
+  const match=t?{sourceIds:sourceIds(t),trade:t,linkedAt:now,source:'broker CSV; user-confirmed mapping',...(override?{directionOverride:{journal:reconciliationDetails(r).fields.direction,broker:t.direction,revisionId:reconciliationDetails(r).revisionId}}:{})}:null;
   if(!match&&!old)continue;
   if(match&&old&&JSON.stringify(old.sourceIds.slice().sort())===JSON.stringify(match.sourceIds.slice().sort())&&JSON.stringify(old.trade)===JSON.stringify(t))continue;
-  const event={id:uid(),kind:'broker_mapping',at:Math.max(now,(mappingEvents(r).at(-1)?.at||0)+1),match,previousMatch:old,text:match?(old?'Broker mapping corrected.':'Broker mapping confirmed.'):'Broker mapping explicitly unlinked; prior execution retained.'};
+  const event={id:uid(),kind:'broker_mapping',at:Math.max(now,(mappingEvents(r).at(-1)?.at||0)+1),match,previousMatch:old,text:match?(override?'Broker mapping confirmed with explicit direction mismatch.':old?'Broker mapping corrected.':'Broker mapping confirmed.'):'Broker mapping explicitly unlinked; prior execution retained.'};
   const updated={...r,notes:[...(r.notes||[]),event]};
   if(match)updated.brokerMatch=match;else delete updated.brokerMatch;
   updates.set(r.id,updated);
@@ -268,7 +286,7 @@ function partitionBrokerImport(imports,broker,account,items){
  }
  return {added,duplicates,conflicts,scanned:items.length};
 }
-return {strikeReview,topstep,ibkr,is0DTEFill,ibCampaigns,ibkrScope,validateIBKRGrouping,topstepScope,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
+return {reconciliationDetails,directionMismatch,manualEligible,strikeReview,topstep,ibkr,is0DTEFill,ibCampaigns,ibkrScope,validateIBKRGrouping,topstepScope,groupTopstep,sourceIds,eligible,eligibilityIssues,matchingTimes,matchDiagnostics,mappingEvents,activeMatch,suppressed,applyMappings,candidates,sequence,brokerFingerprint,nativeIBExecutionId,brokerIdentity,partitionBrokerImport};
 }
 const core=typeof module!=='undefined'&&module.exports?require('./trade-lab-core.js'):root.DKTradeLabCore;
 const api=makeBroker(core);if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabBroker=api;

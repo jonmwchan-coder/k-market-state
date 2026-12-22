@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.10.8 — Broker reconciliation hardening (release candidate)
+
+Reconciliation uses saved corrections for execution identity, retains original/frozen evidence, and requires explicit confirmation of a manual direction mismatch. Account, date, instrument, contract, unresolved fills and duplicate-execution checks remain strict. The selected date displays per-account imported source rows, grouped trades and confirmed reconciliation counts.
+
 ## V31.10.7 — Unified saved trade clock
 
 Today’s records uses one Edit Entry/Exit Time action and the shared adjacent time wheels. Both manual reconciliation hints save together; broker fills, P/L and previous notes are retained.

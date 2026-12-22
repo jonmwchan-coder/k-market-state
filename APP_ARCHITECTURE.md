@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.10.8 — Reconciliation projection
+
+trade-lab-broker.js reconciliationDetails projects the latest saved user detail revision over original matching fields, blocks conflicting identity revision heads and keeps original fields/frozen plan untouched. Automatic matching remains strict; manualEligible relaxes only known opposite direction; applyMappings requires explicit confirmation and stores directionOverride provenance inside the existing append-only mapping event. Broker fills remain authoritative. Reconciliation refresh token includes detail/time/mapping revision IDs and tolerance. Summary derives selected-day per-account unique source IDs, grouped campaigns and confirmed links, never infers missing executions.
+
 ## V31.10.7 — Saved trade clock
 
 Saved-record dialog shares pastClockMarkup/installPastClock/pickerTimestamp with Past Trade. Manual entry and exit events remain append-only existing note kinds, written in one persist call after final-pair validation. Original broker executions, reported evidence, and per-field popup draft keys remain unchanged.
