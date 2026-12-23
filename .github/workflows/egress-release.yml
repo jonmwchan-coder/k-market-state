@@ -18,5 +18,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.test.cjs
+      - name: Targeted egress browser smoke
+        run: CHROME_PATH="$(command -v google-chrome || command -v chromium)" node tests/egress-browser-smoke.mjs
       - name: Actual Chromium smoke
         run: CHROME_PATH="$(command -v google-chrome || command -v chromium)" node tests/integration-browser-smoke.mjs
