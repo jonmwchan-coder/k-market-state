@@ -44,3 +44,9 @@ test('read-only relay limits symbols, returns only valuation fields, handles par
  global.fetch=async()=>{throw Error('offline')};assert.equal((await request('GET','QQQ261223C00500000')).code,503);
  }finally{global.fetch=orig;}
 });
+
+test('suggested TSLA expiry follows normal M/W/F convention, without skipping holiday expiry',()=>{
+ assert.equal(P.suggestedExpiry('TSLA',Date.parse('2026-12-22T13:00:00Z')),'2026-12-23');
+ assert.equal(P.suggestedExpiry('TSLA',Date.parse('2026-12-24T13:00:00Z')),'2026-12-24');
+ assert.equal(P.suggestedExpiry('QQQ',Date.parse('2026-12-22T13:00:00Z')),'2026-12-22');
+});

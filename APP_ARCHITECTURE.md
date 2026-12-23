@@ -1,5 +1,10 @@
 # Market State — architecture and data-safety map
 
+## Pending V31.11.1: unified premium pricing
+
+DKPremarket mounts compact header controls rather than a dedicated card. Existing plannedEntry and plannedPremiumEntry are the only canonical price fields, with the sole separate QQQ spot input behind a popover because NQ context cannot be valued as QQQ. Debounced exact-contract requests, generation guards, model-owned values and explicit manual input precedence preserve old draft values. Automatic calculated premium uses the standard form change event and risk sizing pipeline; model state stays transient. Reverse fills only blank/model-owned underlying and never NQ. No new storage or schema.
+
+
 ## Pending V31.11: read-only option premium estimator
 
 trade-lab-premarket.js is an independent browser module mounted by DKTradePlan directly below prices. Input state is temporary and reset on draft load, identity change or hiding, with generation guards against out-of-order fetches. It uses regular Eastern session open/close, exact OCC identity, full Black–Scholes revaluation and equity/ETF intrinsic floor (SPXW European). api/premium-inputs.js relays only IV/timestamp and underlying trade/timestamp from fixed Swing Desk market-data routes; no secrets copied and no quote cache/service-worker API interception. SPXW supports manual spot/IV only; QQQ uses QQQ rather than NQ. Explicit Use premium writes via the ordinary plannedPremiumEntry change event; no trade or risk bridge schema changes.
