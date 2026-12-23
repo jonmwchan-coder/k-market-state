@@ -1,3 +1,7 @@
+## Permanent egress regression requirement
+
+Active/focused-only routine journal and risk polling; owner-scoped browser lease, local changes still push, explicit sync/refresh unaffected. Batched exact receipts, no acknowledged resubmission, hash-identical candle chunks skipped on reload and read failures backed off. Risk projections remain time-limited and mutations server validated. Never remove the budget, identity validation, or stale-risk fail-closed behavior; test cross-tab leadership, receipt parity, offline retries and paired release before deployment.
+
 # Market State — permanent development rules
 
 ## Egress incident guard (2026-12-23)

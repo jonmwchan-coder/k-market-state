@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="mountain-v30-5-180.png" />
   <link rel="icon" type="image/svg+xml" href="mountain-v30-5.svg" />
   <link rel="stylesheet" href="./daily-review.css?v=30-6" />
-  <title>Market State — V31.11.3</title>
+  <title>Market State — V31.11.4</title>
   <style>
     #dkMarketStateHistory { margin-top: 12px; }
     #dkMarketStateHistory summary { cursor: pointer; font-weight: 600; }
@@ -1908,20 +1908,21 @@ html.dk-replay-active body #dkReplayBottom{
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-11-3-egress').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=trade-lab-31-11-4-guard').catch(() => {});
       });
     }
   </script>
   <script defer src="./trade-lab-core.js?v=31-10-6-capture-levels"></script>
   <script defer src="./trade-lab-broker.js?v=31-10-8-reconciliation"></script>
-  <script defer src="./trade-lab-cloud.js?v=31-11-3-egress"></script>
+  <script defer src="./sync-gate.js?v=31-11-4-guard"></script>
+  <script defer src="./trade-lab-cloud.js?v=31-11-4-guard"></script>
   <script defer src="./trade-lab-review.js?v=31-10-6-capture-levels"></script>
   <script defer src="./trade-lab-history-storage.js?v=27-6-timestamped-trade-notes"></script>
-  <script defer src="./trade-lab-premarket.js?v=31-11-3-egress"></script>
-  <script defer src="./trade-lab-plan.js?v=31-11-3-egress"></script>
-  <script defer src="./trade-lab-risk-bridge.js?v=31-11-3-egress"></script>
-  <script defer src="./trade-lab-risk-ui.js?v=31-11-3-egress"></script>
-  <script defer src="./trade-lab-risk-view.js?v=31-11-3-egress"></script>
+  <script defer src="./trade-lab-premarket.js?v=31-11-4-guard"></script>
+  <script defer src="./trade-lab-plan.js?v=31-11-4-guard"></script>
+  <script defer src="./trade-lab-risk-bridge.js?v=31-11-4-guard"></script>
+  <script defer src="./trade-lab-risk-ui.js?v=31-11-4-guard"></script>
+  <script defer src="./trade-lab-risk-view.js?v=31-11-4-guard"></script>
   <script defer src="./trade-lab-daily.js?v=30-7"></script>
   <script defer src="./trade-lab.js?v=31-10-8-reconciliation"></script>
   <script defer src="./trade-lab-dictation.js?v=31-10-5-review-past"></script>

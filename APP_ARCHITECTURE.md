@@ -1,3 +1,7 @@
+## Cloud egress safeguards (2026-12-23)
+
+Active/focused-only routine journal and risk polling; owner-scoped browser lease, local changes still push, explicit sync/refresh unaffected. Batched exact receipts, no acknowledged resubmission, hash-identical candle chunks skipped on reload and read failures backed off. Risk projections remain time-limited and mutations server validated. Hidden or idle routine reads stop; fresh device initialization, on-demand reads, actual saves and event-driven updates may still make requests.
+
 # Market State — architecture and data-safety map
 
 ## V31.11.3 — bounded risk and journal sync

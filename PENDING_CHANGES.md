@@ -1,3 +1,7 @@
+## 31.11.4 incident hardening
+
+Active/focused-only routine journal and risk polling; owner-scoped browser lease, local changes still push, explicit sync/refresh unaffected. Batched exact receipts, no acknowledged resubmission, hash-identical candle chunks skipped on reload and read failures backed off. Risk projections remain time-limited and mutations server validated. Implemented for authorized release; verify production commit, deployment and bounded live logs.
+
 # Market State — pending changes and permanent handoff
 
 ## V31.11.3 — emergency egress incident (authorized 2026-12-23)

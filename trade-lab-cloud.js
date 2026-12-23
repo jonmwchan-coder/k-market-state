@@ -5,6 +5,7 @@ const endpoint="https://lcmyjxalriloybgbiwpx.supabase.co",publicKey="sb_publisha
 const ownerKey='dk-trade-lab-owner-v1';
 let client=null,api=null,busy=false,rerun=false,scheduled=null,syncedAt=null;
 let ui,sessionUser=null;
+const gate=globalThis.DKSyncGate?.createSyncGate('market-journal-v2',{idleMs:60000,leaseMs:130000});
 const receivedCandleChunks=new Set();
 let candleOwner=null;
 function setStatus(s){if(ui)ui.status.textContent=s;const mini=document.getElementById('dkSyncMini');if(mini){mini.textContent=s;mini.title=s;}}
@@ -89,7 +90,13 @@ async function syncCandles(user){
  if(!api.getCandles||!api.mergeCandles)return '';
  requireOwner(user);if(candleOwner!==user){receivedCandleChunks.clear();candleOwner=user;}
  ui.candles.textContent='Market candles: syncing…';
- const known=await readCandleIndex(user),missing=[...known].filter(id=>!receivedCandleChunks.has(id)),failures=[];
+ const known=await readCandleIndex(user),failures=[];
+ // Immutable local chunks with exactly the same hash need not be downloaded again after reload.
+ const existing=await api.getCandles();requireOwner(user);
+ for(const dataset of existing)for(const payload of candlePayloads(dataset)){
+  const id=await digest(payload);requireOwner(user);if(known.has(id))receivedCandleChunks.add(id);
+ }
+ const missing=[...known].filter(id=>!receivedCandleChunks.has(id));
  let pulled=0,pushed=0;
  for(let i=0;i<missing.length;i+=12){
   requireOwner(user);const {data,error}=await client.from('trade_lab_candle_chunks').select('chunk_id,payload').eq('user_id',user).in('chunk_id',missing.slice(i,i+12));if(error)throw error;requireOwner(user);
@@ -152,7 +159,8 @@ async function sync(){
 }
 function queueSync(delay=650){clearTimeout(scheduled);scheduled=setTimeout(sync,delay);}
 function schedule(candles=false){changeCounter++;if(candles===true)candleRequested=true;if(sessionUser)setStatus(navigator.onLine?'Saved locally • sync pending':'Offline • saved locally');queueSync();}
-function handoff(){candleRequested=true;queueSync(50);}
+function handoff(){gate?.touch();if(changeCounter!==savedCounter){queueSync(50);return;}void backgroundSync(true);}
+async function backgroundSync(wake=false){if(!sessionUser||document.hidden||busy||gate&&!gate.allow(sessionUser,wake?5000:120000))return;try{const result=await sync();gate?.done(result?.complete===true);}catch{gate?.done(false);}}
 let signaledRiskOwner=null;
 function riskSessionReady(){return !!client&&!!sessionUser&&localStorage.getItem(ownerKey)===sessionUser;}
 function signalRiskSession(){const next=riskSessionReady()?sessionUser:null;if(next===signaledRiskOwner)return;signaledRiskOwner=next;window.dispatchEvent(new Event('dk:cloud-session'));}
@@ -201,12 +209,13 @@ function renderAuth(){
  ui.identity.textContent=!verifiedUser?'':identity.state==='linked'?'Your existing account is connected.':identity.state==='review'?'Verify this Google identity before relying on it. Email/password remains available.':'Link Google to this account to keep your trading history.';
 }
 function clearSession(){
- sessionUser=null;verifiedUser=null;signalRiskSession();receivedCandleChunks.clear();remoteIndices.clear();candleOwner=null;renderAuth();
+ gate?.release();sessionUser=null;verifiedUser=null;signalRiskSession();receivedCandleChunks.clear();remoteIndices.clear();candleOwner=null;renderAuth();
  if(ui?.candles)ui.candles.textContent='Market candles: local copy retained; sign in to sync';
 }
 async function acceptSession(session,epoch=++authEpoch){
  if(epoch!==authEpoch)return;
  const user=session?.user?.id;
+
  if(!user){clearSession();setStatus('Local only • sign in to sync');return;}
  if(sessionUser&&sessionUser!==user)clearSession();
  const old=localStorage.getItem(ownerKey);
@@ -229,7 +238,7 @@ async function acceptSession(session,epoch=++authEpoch){
   if(localData&&!confirm('Link existing local journal and candle data on this device to this account?')){await client.auth.signOut({scope:'local'});return;}
  }
  if(epoch!==authEpoch)return;
- localStorage.setItem(ownerKey,user);sessionUser=user;verifiedUser=confirmed;renderAuth();signalRiskSession();handoff();
+ const first=sessionUser!==user;localStorage.setItem(ownerKey,user);sessionUser=user;verifiedUser=confirmed;renderAuth();signalRiskSession();if(first)queueSync(50);
 }
 async function init(a){
  api=a;
@@ -243,7 +252,7 @@ async function init(a){
  async function connect(){
   if(client)return client;
   if(!connectPromise)connectPromise=(async()=>{const lib=await sdk();client=lib.createClient(endpoint,publicKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce'}});
-   client.auth.onAuthStateChange((event,session)=>{const epoch=++authEpoch;if(!session||sessionUser&&sessionUser!==session.user?.id)clearSession();setTimeout(()=>acceptSession(session,epoch).catch(e=>setStatus(e.message)),0);});return client;
+   client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'&&session?.user?.id===sessionUser&&verifiedUser?.id===sessionUser)return;const epoch=++authEpoch;if(!session||sessionUser&&sessionUser!==session.user?.id)clearSession();setTimeout(()=>acceptSession(session,epoch).catch(e=>setStatus(e.message)),0);});return client;
   })().finally(()=>{connectPromise=null;});
   return connectPromise;
  }
@@ -286,10 +295,11 @@ async function init(a){
  function reconnect(){if(!sessionUser)restoreSession().catch(e=>setStatus('Cloud unavailable • local records retained'));else handoff();}
  window.addEventListener('online',reconnect);window.addEventListener('focus',handoff);window.addEventListener('pageshow',handoff);
  navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(!client)reconnect();});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)handoff();else{api.flushLocal?.();if(sessionUser&&navigator.onLine)sync();}});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)handoff();else{api.flushLocal?.();if(sessionUser&&navigator.onLine&&changeCounter!==savedCounter)sync();}});
  window.addEventListener('pagehide',()=>{api.flushLocal?.();if(sessionUser&&navigator.onLine&&changeCounter!==savedCounter)sync();});
  // Local changes still push immediately; a bounded visible-device catch-up handles remote changes.
- setInterval(()=>{if(sessionUser&&!document.hidden&&!busy)sync();},120000);
+ setInterval(()=>void backgroundSync(),120000);
+ for(const event of ['pointerdown','keydown'])document.addEventListener(event,()=>{gate?.touch();void backgroundSync();},{passive:true});
  try{await restoreSession();}catch(e){setStatus('Cloud unavailable • local records retained • '+e.message);}
 }
 async function dictationToken(){if(!client||!sessionUser)throw Error('Sign in to Cloud sync to use AI dictation.');const {data,error}=await client.auth.getSession();if(error||!data.session?.access_token||data.session.user?.id!==sessionUser)throw Error('Your cloud session has expired. Sign in again.');return data.session.access_token;}

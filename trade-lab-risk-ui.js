@@ -6,6 +6,7 @@ function create(hooks){
  const receipts=new Map(),importReceipts=new Map(),sending=new Set(),returning=new Set(),mutationEpochs=new Map();
  let receiptSweep=null,queuedSweep=null,riskFlight=null,queuedRisk=false,lastWake=-Infinity,wasFresh=false,lastInteraction=0;
  const connectionChecks=new Map();
+ const gate=root.DKSyncGate?.createSyncGate('market-risk-v2',{idleMs:60000,leaseMs:30000});
  const markMutation=k=>mutationEpochs.set(k,(mutationEpochs.get(k)||0)+1);
  const owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
@@ -38,6 +39,7 @@ function create(hooks){
   if(riskFlight){if(riskFlight.id!==request||riskFlight.scope!==nextScope)queuedRisk=true;return riskFlight.promise;}
   const cadence=error?120000:known?.planningPreview?25000:25000;
   if(!force&&Date.now()-lastAttempt<cadence)return;
+  if(!force&&gate&&!gate.allow(nextScope,25000))return;
   const id=++request,accountKey=hooks.account(),flight={id,scope:nextScope,promise:null};
   riskFlight=flight;busy=true;lastAttempt=Date.now();
   if(!B.isFreshRisk(current()))notify();
@@ -50,10 +52,10 @@ function create(hooks){
      const previous=known;
      if(previous&&r.sourceRevision<previous.sourceRevision)throw Error('Older Desk risk revision received; refreshing');
      changed=!!error||!B.isFreshRisk(projection)||!sameRisk(projection,r);
-     projection=r;known=r;error='';wasFresh=true;
+     projection=r;known=r;error='';wasFresh=true;gate?.done(true);
      if(previous&&previous.sourceRevision!==r.sourceRevision)void recheckReceipts(nextScope,r.sourceRevision);
     }
-   }catch(e){if(id===request&&scopeNow()===nextScope){projection=null;const message=e.code==='NOT_LINKED'?'Link this Options account in Settings.':e.message;changed=error!==message||wasFresh;error=message;wasFresh=false;}}
+   }catch(e){gate?.done(false);if(id===request&&scopeNow()===nextScope){projection=null;const message=e.code==='NOT_LINKED'?'Link this Options account in Settings.':e.message;changed=error!==message||wasFresh;error=message;wasFresh=false;}}
    finally{
     if(riskFlight===flight){riskFlight=null;busy=false;if(changed||id!==request||!B.isFreshRisk(current()))notify();
      const again=queuedRisk;queuedRisk=false;if(again&&eligible()&&authenticated()&&owner()&&root.navigator?.onLine!==false)await refresh(true);
@@ -73,6 +75,26 @@ function create(hooks){
   if(Number.isSafeInteger(prior?.ledgerRevision)&&Number.isSafeInteger(value.ledgerRevision)&&value.ledgerRevision<prior.ledgerRevision)throw Error('Older receipt revision received');
   receipts.set(k,value);if(B.canonicalEntry(prior)!==B.canonicalEntry(value))notify();return value;
  }
+ async function readReceiptBatch(list){
+  if(!list.length)return;
+  const byAccount=new Map();
+  for(const r of list){if(inFlight(r))continue;const a=r.riskDeskEntry.accountKey;if(!byAccount.has(a))byAccount.set(a,[]);byAccount.get(a).push(r);}
+  const savedOwner=owner();
+  for(const [accountKey,records] of byAccount)for(let i=0;i<records.length;i+=40){
+   const batch=records.slice(i,i+40),epochs=batch.map(r=>mutationEpochs.get(key(r))||0);
+   const result=await client.call('receipts',{accountKey,recordIds:batch.map(r=>r.id)});
+   if(savedOwner!==owner())throw Error('Cloud account changed');
+   if(!Array.isArray(result.receipts)||result.receipts.length!==batch.length)throw Error('Incomplete receipt batch');
+   for(let j=0;j<batch.length;j++){
+    const r=batch[j],k=key(r),row=result.receipts[j];if(row?.recordId!==r.id||inFlight(r)||epochs[j]!==(mutationEpochs.get(k)||0))continue;
+    const prior=receipts.get(k),value=row.receipt||{status:'pending',reason:'No receipt yet'};
+    if(!row.receipt&&['accepted','returned','closed'].includes(prior?.status))continue;
+    if(Number.isSafeInteger(prior?.ledgerRevision)&&Number.isSafeInteger(value.ledgerRevision)&&value.ledgerRevision<prior.ledgerRevision)continue;
+    receipts.set(k,value);
+   }
+   notify();
+  }
+ }
  // A Desk-originated Undo or settings change increments its revision. Check
  // recent active records immediately and independently of the 30s outbox
  // scan. This path is read-only and never submits/restores any record.
@@ -85,9 +107,9 @@ function create(hooks){
     if(job.scope!==scopeNow()||!authenticated()||root.navigator?.onLine===false)continue;
     const selected=hooks.account(),today=B.etParts().day,list=hooks.records().filter(r=>isLinkedRecord(r)&&r.riskDeskEntry.accountKey===selected&&!archived(r)&&!inFlight(r)&&(r.calendarDate===today||!['closed','returned'].includes(status(r).status)))
       .sort((a,b)=>String(b.calendarDate||'').localeCompare(String(a.calendarDate||''))||Number(b.recordedAt||0)-Number(a.recordedAt||0));
-    for(let i=0;i<list.length;i+=4){
+    for(let i=0;i<list.length;i+=40){
      if(job.scope!==scopeNow()||!authenticated()||root.navigator?.onLine===false||queuedSweep)break;
-     await Promise.allSettled(list.slice(i,i+4).filter(r=>!inFlight(r)).map(r=>readReceipt(r)));
+     try{await readReceiptBatch(list.slice(i,i+40).filter(r=>!inFlight(r)));}catch{break;}
     }
    }
   })();
@@ -176,7 +198,10 @@ function create(hooks){
   try{
    // Broker evidence first. An unresolved import keeps capacity unavailable.
    for(const imp of (hooks.imports?.()||[]).filter(x=>x.riskDeskExport)){if(savedOwner!==owner())return;if(importReceipts.get(key(imp))?.status!=='verified')await reconcile(imp,{quiet:true});}
-   for(const r of hooks.records().filter(isLinkedRecord)){
+   const unresolved=hooks.records().filter(r=>isLinkedRecord(r)&&!inFlight(r)&&!['accepted','returned','closed','review','conflict'].includes(status(r).status));
+   const unread=unresolved.filter(r=>!receipts.has(key(r))||archived(r)||hooks.wasArchived?.(r.id)||receipts.get(key(r))?.reason?.startsWith('Return not confirmed'));
+   if(unread.length){try{await readReceiptBatch(unread);}catch{return;}}
+   for(const r of unresolved){
     if(savedOwner!==owner())return;
     if(sending.has(key(r))||returning.has(key(r)))continue;
     const state=status(r).status;
@@ -185,7 +210,7 @@ function create(hooks){
     if(archived(r)||hooks.wasArchived?.(r.id)||state!=='pending'||!receipts.has(key(r))||receipts.get(key(r))?.reason?.startsWith('Return not confirmed')){
      // An old tab, a restored journal, or a failed acknowledgement is never
      // permission to restore a returned execution.
-     try{await readReceipt(r);}catch{continue;}
+     if(!receipts.has(key(r)))continue;
     }
     if(!archived(r)&&!hooks.wasArchived?.(r.id)&&status(r).status==='pending'&&!receipts.get(key(r))?.reason?.startsWith('Return not confirmed'))await submit(r,{quiet:true});
    }
@@ -205,7 +230,7 @@ function create(hooks){
   root.document.addEventListener('keydown',interacted,{passive:true});
   root.addEventListener('dk:cloud-events',()=>{if(visible()){invalidate();void refresh(true);void scan();}});
   setInterval(()=>{if(visible()&&eligible()){const fresh=B.isFreshRisk(current());if(fresh!==wasFresh||fresh&&current()?.locked){wasFresh=fresh;notify();}if(Date.now()-lastInteraction<60000)void refresh();}},1000);
-  setInterval(()=>{if(visible()&&eligible()&&pending(hooks.account()))void scan();},120000);
+  setInterval(()=>{if(visible()&&eligible()&&Date.now()-lastInteraction<60000&&pending(hooks.account()))void scan();},120000);
   lastInteraction=Date.now();void scan();void refresh(true);
  }
  return {current,lastKnown,pending,status,readReceipt,returnEntry,confirmLegacyReturn,inFlight,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:async(accountKey,code)=>{const result=await client.call('redeem',{accountKey,code});connectionChecks.delete(owner()+'|'+accountKey);return result;},check:accountKey=>{const k=owner()+'|'+accountKey,at=Date.now(),prev=connectionChecks.get(k);if(prev&&at-prev.at<120000)return prev.promise;const promise=client.call('risk',{accountKey});connectionChecks.set(k,{at,promise});return promise;}};

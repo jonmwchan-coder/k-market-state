@@ -76,7 +76,9 @@ for(const scenario of ['live','delayed','over-budget','planned-stop'])test('actu
   }
   assert.equal(opts.headers.apikey,'desk-service-fixture');
   if(url.endsWith('/risk_bridge_enabled'))return reply(true);
-  if(url.endsWith('/risk_bridge_context'))return reply(context());
+  if(url.endsWith('/risk_bridge_allow_read_weighted'))return reply(true);
+  if(url.endsWith('/risk_bridge_context')||url.endsWith('/risk_bridge_risk_context'))return reply(context());
+  if(url.endsWith('/risk_bridge_receipts_context'))return reply({...context(),receipts:JSON.parse(opts.body).p_record_ids.map(recordId=>({recordId,receipt:recordId===rec.id?structuredClone(receipt):null}))});
   const p=JSON.parse(opts.body);
   assert.equal(p.p_market_owner,marketId);assert.equal(p.p_portfolio_id,'cash');assert.equal(p.p_expected_revision,revision);
   if(url.endsWith('/risk_bridge_commit')){
@@ -93,7 +95,7 @@ for(const scenario of ['live','delayed','over-budget','planned-stop'])test('actu
   }
   throw Error('Unexpected synthetic RPC '+url);
  };
- const handle=createRiskBridgeHandler({deskUrl:desk,marketUrl:market,deskPublicKey:'desk-public-fixture',deskServiceKey:'desk-service-fixture',marketPublicKey:'market-public-fixture',enabled:true},{fetcher,now});
+ const handle=createRiskBridgeHandler({deskUrl:desk,marketUrl:market,deskPublicKey:'desk-public-fixture',deskServiceKey:'desk-service-fixture',marketPublicKey:'market-public-fixture',enabled:true,compactRiskContext:true,compactReceiptContext:true,readBudget:true},{fetcher,now});
  const transport=async(url,opts)=>{
   const action=JSON.parse(opts.body).action;actions.push(action);
   if(!online)throw Error('Synthetic offline');
@@ -141,7 +143,7 @@ for(const scenario of ['live','delayed','over-budget','planned-stop'])test('actu
   assert.equal(writes,3);assert.ok(state.positions[0].fills[0].broker);
   // Explicit opt-in preview on the same authenticated handler, preserving legacy clients and open reserves.
   const nextClock=Date.parse('2026-12-12T12:00:00-05:00');state.accounts[0].riskPct=5;state.accounts[0].intradaySessions.push({date:'2026-12-12',equityCad:10000,riskPct:4,perTradeRiskPct:2});revision++;
-  const closedHandler=createRiskBridgeHandler({deskUrl:desk,marketUrl:market,deskPublicKey:'desk-public-fixture',deskServiceKey:'desk-service-fixture',marketPublicKey:'market-public-fixture',enabled:true},{fetcher,now:()=>nextClock});
+  const closedHandler=createRiskBridgeHandler({deskUrl:desk,marketUrl:market,deskPublicKey:'desk-public-fixture',deskServiceKey:'desk-service-fixture',marketPublicKey:'market-public-fixture',enabled:true,compactRiskContext:true,compactReceiptContext:true,readBudget:true},{fetcher,now:()=>nextClock});
   const closedClient=B.createClient(async()=>token,{fetcher:(url,opts)=>closedHandler(new Request(url,{...opts,headers:{...opts.headers,origin}})),endpoint:desk});
   const future=await closedClient.call('risk',{accountKey,planningPreview:true});assert.ok(B.isFreshRisk(future,nextClock));assert.equal(future.riskDateET,'2026-12-14');assert.equal(future.allocationCad,500);assert.equal(future.planningPreview,true);assert.equal(future.spendableCad,0);assert.ok(future.reservedRiskCad>0);assert.equal(writes,3);
  }finally{Date.now=oldNow;globalThis.DKRiskBridge=oldBridge;globalThis.DKTradeLabCloud=oldCloud;}

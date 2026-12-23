@@ -1,3 +1,7 @@
+## 31.11.4 — egress hardening (2026-12-23)
+
+Active/focused-only routine journal and risk polling; owner-scoped browser lease, local changes still push, explicit sync/refresh unaffected. Batched exact receipts, no acknowledged resubmission, hash-identical candle chunks skipped on reload and read failures backed off. Risk projections remain time-limited and mutations server validated.
+
 # Market State — production release history
 
 ## V31.11.3 — emergency egress containment (2026-12-23)
