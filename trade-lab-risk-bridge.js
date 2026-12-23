@@ -95,7 +95,7 @@ function linkedQuantity(base,fields,r,now=Date.now(),localPending=false){
 function createClient(getToken,{fetcher=root.fetch,endpoint=ENDPOINT}={}){
  return {async call(action,data={}){
   const token=await getToken();if(!token)throw Error('Sign in to Market State cloud sync.');
-  const res=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:PUBLIC_KEY,Authorization:'Bearer '+token},body:JSON.stringify({...data,action}),cache:'no-store',signal:AbortSignal.timeout(15000)});
+  const res=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:PUBLIC_KEY,Authorization:'Bearer '+token},body:JSON.stringify({...data,action,bridgeProtocol:2}),cache:'no-store',signal:AbortSignal.timeout(15000)});
   let out;try{out=await res.json();}catch{throw Error('Risk Desk response unavailable');}
   if(!res.ok)throw Object.assign(Error(out.error||'Risk Desk unavailable'),{code:out.code||'',status:res.status});
   return out;

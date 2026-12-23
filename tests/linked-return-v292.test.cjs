@@ -163,9 +163,10 @@ test('risk refresh coalesces duplicate events, polls only visible 0DTE and updat
  const ui=ctx.DKRiskBridgeUI.create({enabled:()=>true,owner:()=>'owner',account:()=>accountKey,instrument:()=>mode,visible:()=>shown,records:()=>[],imports:()=>[],onChange:()=>changes++});
  ui.start();await new Promise(setImmediate);assert.equal(calls.length,1);assert.equal(ui.current().allocationCad,120);
  const interval=ticks.find(x=>x.ms===1000).f;time+=1000;const priorChanges=changes;interval();await new Promise(setImmediate);assert.equal(calls.length,1);assert.equal(changes,priorChanges);
- limit=150;rev=10;time+=12000;interval();await new Promise(setImmediate);assert.equal(calls.length,2);assert.equal(ui.current().allocationCad,150);assert.equal(ui.current().remainingCad,130);
+ limit=150;rev=10;time+=25000;interval();await new Promise(setImmediate);assert.equal(calls.length,2);assert.equal(ui.current().allocationCad,150);assert.equal(ui.current().remainingCad,130);
  shown=false;time+=12000;interval();await new Promise(setImmediate);assert.equal(calls.length,2);shown=true;ctx.document.hidden=true;interval();await new Promise(setImmediate);assert.equal(calls.length,2);ctx.document.hidden=false;
  waitFor=new Promise(r=>release=r);const a=ui.refresh(true),b=ui.refresh(true);listeners.get('focus')();listeners.get('visibilitychange')();assert.equal(calls.length,3);release();waitFor=null;await Promise.all([a,b]);await new Promise(setImmediate);assert.equal(calls.length,3);
+ time+=120000;interval();await new Promise(setImmediate);assert.equal(calls.length,3,'idle tick must not request risk');
  mode='Futures';time+=12000;interval();await new Promise(setImmediate);assert.equal(calls.length,3);
  mode='0DTE';await ui.refresh();assert.equal(calls.length,4);
 });
@@ -175,4 +176,9 @@ test('an invalidated in-flight risk response cannot overwrite newer account or m
  globalThis.DKTradeLabCloud={backupToken:async()=>'fixture'};
  const ui=create({enabled:()=>true,owner:()=>'owner',account:()=>account,instrument:()=>'0DTE',records:()=>[],imports:()=>[]});
  const first=ui.refresh(true);account='B';const second=ui.refresh(true);assert.equal(ui.current(),null);assert.deepEqual(calls,['A']);release();await Promise.all([first,second]);assert.deepEqual(calls,['A','B']);assert.equal(ui.current().accountName,'B');
+});
+test('acknowledged records do not repeat expensive receipt requests on later scans',async()=>{
+ const f=fixture();await f.ui.readReceipt(f.r);const reads=f.calls.filter(x=>x.action==='receipt').length;
+ await f.ui.scan();await f.ui.scan();assert.equal(f.calls.filter(x=>x.action==='receipt').length,reads);
+ assert.equal(f.calls.filter(x=>['submit','correct','reconcile'].includes(x.action)).length,0);
 });

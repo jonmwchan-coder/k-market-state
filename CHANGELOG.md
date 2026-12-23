@@ -1,5 +1,10 @@
 # Market State — production release history
 
+## V31.11.3 — emergency egress containment (2026-12-23)
+
+Risk bridge protocol 2; only recent visible 0DTE interaction gets bounded 25s refresh (120s after error), user refresh, focus, account change and linked mutations refresh; stale risk remains unverified. Acknowledged receipts no longer swept repeatedly; Desk revision triggers receipt recheck. Journal read catch-up 120s, candle audit 5min, full index audit 60min; local saves still trigger immediate debounced sync. PWA assets bumped.
+
+
 ## V31.11.2 — December 23, 2026 — candidate (authorized)
 
 Desktop text input instead of custom wheel for price/risk/quantity and shared clocks. Mobile/iPad wheels unchanged. Pricing, storage, broker and risk calculations unchanged. Release verification recorded in PENDING_CHANGES.md after production is verified.

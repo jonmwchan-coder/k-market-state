@@ -1,5 +1,10 @@
 # Market State — architecture and data-safety map
 
+## V31.11.3 — bounded risk and journal sync
+
+Bridge requests carry protocol 2. Risk refresh coalesces in-flight requests; only active visible 0DTE interaction triggers 25s refresh, no idle network ticking after 60s; explicit refresh, account changes, cloud linked-record changes, focus and mutations update immediately. Error retry cadence 120s; risk freshness unchanged at 30s. Receipt sweeps skip known acknowledgements and retain explicit checks and revision-driven refresh; pending retry bounded at 120s. Cloud journal catch-up 120s, candle checks 5min, full index audit 60min, local edits still push on change. No ledger schema or price/quantity changes.
+
+
 ## V31.11.2 — desktop controls and pricing ownership
 
 Shared price and time wheel components use mobile detection only; direct text inputs on desktop. The advanced pricing engine is to be centralized in Swing Desk, consumed later through a read-only versioned API; no pricing code or API change in this release.

@@ -4,7 +4,8 @@ function create(hooks){
  const B=root.DKRiskBridge,client=B.createClient(()=>root.DKTradeLabCloud.backupToken());
  let projection=null,known=null,scope='',request=0,lastAttempt=0,busy=false,error='',running=false,inOptions=false,started=false;
  const receipts=new Map(),importReceipts=new Map(),sending=new Set(),returning=new Set(),mutationEpochs=new Map();
- let receiptSweep=null,queuedSweep=null,riskFlight=null,queuedRisk=false,lastWake=-Infinity,wasFresh=false;
+ let receiptSweep=null,queuedSweep=null,riskFlight=null,queuedRisk=false,lastWake=-Infinity,wasFresh=false,lastInteraction=0;
+ const connectionChecks=new Map();
  const markMutation=k=>mutationEpochs.set(k,(mutationEpochs.get(k)||0)+1);
  const owner=()=>hooks.owner()||'',key=r=>owner()+'|'+r.id,scopeNow=()=>owner()+'|'+hooks.account();
  const isLinkedRecord=r=>!!r?.riskDeskEntry&&r.riskDeskEntry.recordId===r.id;
@@ -35,7 +36,7 @@ function create(hooks){
   if(root.navigator?.onLine===false){const changed=projection!==null||error!=='Offline — risk capacity unverified';projection=null;error='Offline — risk capacity unverified';if(changed)notify();return;}
   if(!force&&!visible())return;
   if(riskFlight){if(riskFlight.id!==request||riskFlight.scope!==nextScope)queuedRisk=true;return riskFlight.promise;}
-  const cadence=error?15000:known?.planningPreview?12000:6000;
+  const cadence=error?120000:known?.planningPreview?25000:25000;
   if(!force&&Date.now()-lastAttempt<cadence)return;
   const id=++request,accountKey=hooks.account(),flight={id,scope:nextScope,promise:null};
   riskFlight=flight;busy=true;lastAttempt=Date.now();
@@ -179,6 +180,8 @@ function create(hooks){
     if(savedOwner!==owner())return;
     if(sending.has(key(r))||returning.has(key(r)))continue;
     const state=status(r).status;
+    // Acknowledged records are rechecked on a Desk revision change or explicit action, not every sweep.
+    if(['accepted','returned','closed','review','conflict'].includes(state))continue;
     if(archived(r)||hooks.wasArchived?.(r.id)||state!=='pending'||!receipts.has(key(r))||receipts.get(key(r))?.reason?.startsWith('Return not confirmed')){
      // An old tab, a restored journal, or a failed acknowledgement is never
      // permission to restore a returned execution.
@@ -191,16 +194,21 @@ function create(hooks){
  function start(){
   if(!hooks.enabled()||started)return;started=true;
   root.addEventListener('dk:cloud-session',()=>{invalidate();known=null;error='';if(authenticated()){void refresh(true);void scan();}else{error='Sign in to Cloud sync';notify();}});
-  const wake=()=>{if(root.document?.hidden)return;const at=Date.now();if(at-lastWake<500)return;lastWake=at;void refresh(true);void scan();};
+  const wake=()=>{if(root.document?.hidden)return;const at=Date.now();lastInteraction=at;if(at-lastWake<500)return;lastWake=at;void refresh(true);void scan();};
   root.addEventListener('focus',wake);
   root.addEventListener('online',()=>{lastWake=-Infinity;wake();});
   root.addEventListener('offline',()=>{invalidate();error='Offline — risk capacity unverified';notify();});
   root.document.addEventListener('visibilitychange',()=>{if(!root.document.hidden)wake();});
-  setInterval(()=>{if(visible()&&eligible()){const fresh=B.isFreshRisk(current());if(fresh!==wasFresh||fresh&&current()?.locked){wasFresh=fresh;notify();}void refresh();}},1000);
-  setInterval(()=>{void scan();},30000);
-  void scan();void refresh(true);
+  // Local clock/expiry rendering is cheap. Never fetch merely because a timer ticks on an idle page.
+  const interacted=()=>{if(!visible()||!eligible())return;lastInteraction=Date.now();void refresh();};
+  root.document.addEventListener('pointerdown',interacted,{passive:true});
+  root.document.addEventListener('keydown',interacted,{passive:true});
+  root.addEventListener('dk:cloud-events',()=>{if(visible()){invalidate();void refresh(true);void scan();}});
+  setInterval(()=>{if(visible()&&eligible()){const fresh=B.isFreshRisk(current());if(fresh!==wasFresh||fresh&&current()?.locked){wasFresh=fresh;notify();}if(Date.now()-lastInteraction<60000)void refresh();}},1000);
+  setInterval(()=>{if(visible()&&eligible()&&pending(hooks.account()))void scan();},120000);
+  lastInteraction=Date.now();void scan();void refresh(true);
  }
- return {current,lastKnown,pending,status,readReceipt,returnEntry,confirmLegacyReturn,inFlight,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:(accountKey,code)=>client.call('redeem',{accountKey,code}),check:accountKey=>client.call('risk',{accountKey})};
+ return {current,lastKnown,pending,status,readReceipt,returnEntry,confirmLegacyReturn,inFlight,importStatus:i=>importReceipts.get(key(i))||{status:'pending'},refresh,submit,resubmit,reconcile,scan,start,get loading(){return busy;},get error(){return error;},pair:async(accountKey,code)=>{const result=await client.call('redeem',{accountKey,code});connectionChecks.delete(owner()+'|'+accountKey);return result;},check:accountKey=>{const k=owner()+'|'+accountKey,at=Date.now(),prev=connectionChecks.get(k);if(prev&&at-prev.at<120000)return prev.promise;const promise=client.call('risk',{accountKey});connectionChecks.set(k,{at,promise});return promise;}};
 }
 root.DKRiskBridgeUI={create};
 if(typeof module!=='undefined'&&module.exports)module.exports={create};
