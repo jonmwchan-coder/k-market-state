@@ -2,7 +2,7 @@
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
-import os, shutil, json
+import os, shutil
 
 def route(r):
     parsed=urlparse(r.request.url)
@@ -25,33 +25,51 @@ with sync_playwright() as pw:
         def setfield(name,value):
             p.evaluate('([name,value])=>{const e=document.getElementById("dkForm").elements.namedItem(name);if(e.tagName==="SELECT"&&!Array.from(e.options).some(o=>o.value===value))e.add(new Option(value,value));e.value=value;e.dispatchEvent(new Event("change",{bubbles:true}));}',[name,value])
         def getfield(name): return p.locator('[name="'+name+'"]').input_value()
-        box=p.locator('.dk-premarket')
+        def waitfield(name,value):
+            p.wait_for_function('([n,v])=>document.getElementById("dkForm").elements.namedItem(n).value===v',arg=[name,value])
+        def click(sel): p.locator(sel).evaluate('e=>e.click()')
+        panel=p.locator('.dk-price-model-popover')
+        controls=p.locator('.dk-price-model-controls')
         setfield('instrument','0DTE');setfield('direction','Long');setfield('tradePlanSymbol','QQQ')
-        setfield('plannedStrike','500');setfield('plannedEntry','27000');setfield('plannedPremiumEntry','2.50')
-        box.wait_for(state='visible')
-        box.locator('summary').first.evaluate('e=>e.click()')
-        p.wait_for_function("document.querySelector('[data-pm=iv]').value==='30'")
+        setfield('plannedStrike','500');setfield('plannedEntry','27000')
+        setfield('plannedLossPct','25');setfield('maxLossUsd','200')
+        controls.wait_for(state='visible')
+        assert panel.is_hidden() and p.locator('.dk-premarket').count()==0
+        assert p.locator('[name=plannedPremiumEntry]').count()==1 and p.locator('[name=plannedEntry]').count()==1
+        waitfield('plannedPremiumEntry','1.64')
+        assert getfield('plannedEntry')=='27000'
+        assert getfield('tradeQuantity')=='2'
+        click('[data-pm=settings]')
+        assert panel.is_visible()
         assert p.locator('[data-pm=spot]').input_value()=='500'
-        assert 'not NQ' in p.locator('[data-pm-spot-label]').inner_text()
-        assert getfield('plannedPremiumEntry')=='2.50'
-        assert getfield('plannedEntry')=='27000'
-        assert box.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),width
+        assert p.locator('[data-pm=iv]').input_value()=='30'
         assert 'regular open' in p.locator('[data-pm=status]').inner_text()
-        assert p.locator('[data-pm=plan]').evaluate('e=>e.hidden')
-        p.locator('[data-pm=apply]').evaluate('e=>e.click()')
-        assert getfield('plannedPremiumEntry')=='1.64'
-        assert getfield('plannedEntry')=='27000'
+        assert panel.evaluate('e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+2}'),width
+        click('[data-pm=settings]')
+        assert panel.is_hidden()
+        setfield('plannedPremiumEntry','2.50')
+        p.wait_for_timeout(550)
+        assert getfield('plannedPremiumEntry')=='2.50' and getfield('plannedEntry')=='27000'
+        click('[data-pm=refresh]')
+        waitfield('plannedPremiumEntry','1.64')
         setfield('plannedStrike','501')
-        assert p.locator('[data-pm=iv]').input_value()==''
-        assert p.locator('[data-pm=apply]').is_disabled()
+        p.wait_for_function("document.querySelector('[data-pm=iv]').value==='30'")
+        assert 0<float(getfield('plannedPremiumEntry'))<1.64
         setfield('tradePlanSymbol','SPX')
         setfield('plannedStrike','7000');setfield('plannedEntry','7000')
-        assert p.locator('[data-pm=refresh]').is_disabled()
-        p.locator('[data-pm=plan]').evaluate('e=>e.click()')
+        click('[data-pm=settings]')
+        assert p.locator('[data-pm=spot-label]').is_hidden()
         p.locator('[data-pm=iv]').fill('20')
-        assert float(p.locator('[data-pm=premium]').input_value())>0
+        p.wait_for_function("Number(document.querySelector('[name=plannedPremiumEntry]').value)>0")
+        before=float(getfield('plannedPremiumEntry'))
+        setfield('plannedEntry','7005')
+        p.wait_for_function("(before)=>Number(document.querySelector('[name=plannedPremiumEntry]').value)>before",arg=before)
+        assert getfield('plannedEntry')=='7005'
+        setfield('plannedPremiumEntry','3.50')
+        p.wait_for_timeout(50)
+        assert getfield('plannedEntry')=='7005'
         setfield('instrument','Futures')
-        assert box.is_hidden()
+        assert controls.is_hidden() and panel.is_hidden()
         p.close()
-        print('Premarket UI passed',width)
+        print('Unified pricing UI passed',width)
     browser.close()

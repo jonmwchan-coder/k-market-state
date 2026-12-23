@@ -1,5 +1,10 @@
 # Market State — permanent development rules
 
+## Pending V31.11.1: single Trade Plan calculator
+
+Do not add duplicate planned-price fields or a separate prediction calculator. Use existing inputs and automatic valuation time, with compact optional model settings. Visible manual premiums must remain editable: loading historical or existing manual prices does not replace them, and manually entered planned underlying levels must never be silently overwritten by an inverse model. QQQ uses real QQQ spot; NQ remains chart context. Preserve accurate theoretical provenance in tooltips; no claim of live/executable quote. No unnecessary refresh polling.
+
+
 ## Pending V31.11: premium prediction safeguards
 
 Never label theoretical premarket estimates as actual/live option prices. Require recent exact-contract IV or explicitly manual IV and fresh actual underlying or explicitly manual spot. No stale premium fallback, no NQ-to-QQQ substitution, no automatic planned-premium overwrite, no submitted trade edits, order submission, or broker writes. SPX means PM-settled SPXW for the calculator; index automatic feed unavailable, manual inputs only. Maintain 0DTE/1DTE date selection and half-day close handling; confirm listed expiry. Use existing risk sizing only after explicit user application. Test expired and mismatched inputs, manual and inverse calculations, mobile layout, and futures switching.
