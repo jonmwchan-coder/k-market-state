@@ -94,7 +94,7 @@ function makeWheel(doc,choices,start,label,change,quarter=false){
 
 function mobilePriceEditor({host,field,getSymbol,allowReference,names=prices,labels=priceLabels,memoryField=()=> 'plannedEntry',rememberNames=['plannedEntry'],memoryNamespace='dk-trade-plan-price-wheel-v1-',seedField=name=>name==='plannedEntry'?null:'plannedEntry',referenceFirst=false,normalizeSeed=v=>v,dialogId='dkPriceWheelTitle',forceWheels=()=>false,specFor=()=>({}),displaySymbol=(name,s)=>s,memoryKeyFor=()=>undefined,memoryRead=()=>undefined,wheelSymbolFor=(name,s)=>s}){
  const seedValue=v=>normalizeSeed(String(v??'').trim());
- const mobile=mobileDevice, enabledFor=name=>mobile()||forceWheels(name);
+ const mobile=mobileDevice, enabledFor=name=>mobile();
  const day=()=>root.DKTradeLabCore?.etDate()||new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const key=(name,s)=>{const custom=memoryKeyFor(name,s);return custom===undefined?memoryNamespace+s+(referenceFirst?'-'+memoryField(name):''):custom;};
  function reference(name,s){if(specFor(name).noReference||!allowReference(name))return '';try{const k=key(name,s);if(!k)return '';const saved=JSON.parse(root.localStorage.getItem(k)||'null'),custom=memoryRead(name,saved);return custom===undefined?dailyPriceReference(saved,day()):custom;}catch{return '';}}
@@ -328,6 +328,11 @@ function installReferenceTime({host,date,time,getDay,getTime,onNow=null,seconds=
  const doc=host.ownerDocument,inline=host.querySelector('[data-ref-inline-time]'),wheels=host.querySelector('[data-ref-time-wheels]'),preview=host.querySelector('[data-ref-time-preview]'),dateNav=host.querySelector('[data-ref-date-nav]'),periodButtons=Array.from(host.querySelectorAll('[data-ref-period]'));
  const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(Date.parse(d+'T12:00:00Z')).toISOString().slice(0,10)===d;
  let values=['12','0','0','AM'],second='00';
+ const desktop=doc.createElement('div');desktop.className='dk-ref-desktop-time';desktop.style.cssText='display:flex;gap:6px;align-items:end;flex-wrap:wrap';
+ const textField=(input,caption)=>{const label=doc.createElement('label');label.style.cssText='flex:1;min-width:52px';label.textContent=caption;label.append(input);desktop.append(label);};
+ inline.before(desktop);textField(time,'Time (ET, 24h)');if(seconds)textField(seconds,'Sec');
+ const desktopNow=doc.createElement('button');desktopNow.type='button';desktopNow.textContent='Now';desktop.append(desktopNow);
+ desktopNow.onclick=()=>{onNow?.();render(getTime(),getSeconds());};
  function write(){time.value=referenceTime24(values);if(seconds)seconds.value=second;preview.textContent=Number(values[0])+':'+values[1]+values[2]+(seconds?':'+second:'')+' '+values[3]+' ET';periodButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.refPeriod===values[3])));}
  function render(seed,sec='00'){
   second=padTime(Number(sec)||0);values=splitReferenceTime(seed);wheels.replaceChildren();
@@ -337,7 +342,7 @@ function installReferenceTime({host,date,time,getDay,getTime,onNow=null,seconds=
   if(seconds){const colon=doc.createElement('span');colon.className='dk-price-wheel-dot';colon.textContent=':';wheels.append(colon);const wheel=makeWheel(doc,Array.from({length:60},(_,i)=>padTime(i)),second,clockLabel+'Seconds',v=>{second=v;write();});wheel.classList.add('dk-clock-seconds');wheels.append(wheel);}
   write();
  }
- function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=false;time.hidden=true;}
+ function configure(){const enabled=mobileDevice(),currentDate=date.value;date.type=enabled?'text':'date';date.value=currentDate;date.inputMode=enabled?'text':'';date.placeholder=enabled?'YYYY-MM-DD':'';date.autocomplete='off';dateNav.hidden=!enabled;inline.hidden=!enabled;desktop.hidden=enabled;desktop.style.display=enabled?'none':'flex';time.type=enabled?'time':'text';time.hidden=enabled;time.inputMode=enabled?'none':'text';time.placeholder='HH:MM';time.autocomplete='off';time.setAttribute('aria-label',clockLabel+'Time (ET, 24-hour)');if(seconds){seconds.type=enabled?'hidden':'text';seconds.inputMode='numeric';seconds.placeholder='00';seconds.setAttribute('aria-label',clockLabel+'Seconds');}}
  function reset(seed=null){configure();date.value=seed?.date||getDay();render(seed?.time||getTime(),seed?.seconds??getSeconds());}
  function shift(n){const d=validDate(date.value)?date.value:getDay();date.value=new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);}
  dateNav.querySelector('[data-ref-date-prev]').addEventListener('click',()=>shift(-1));
