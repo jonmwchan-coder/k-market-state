@@ -50,10 +50,11 @@ with sync_playwright() as pw:
         click('#dkEntryClock')
         assert not p.locator('#dkPastStillOpen').is_checked()
         # Both clocks retain their timestamps; seconds are independently scrollable.
-        wheel=p.get_by_role('spinbutton',name='Entry Seconds',exact=True)
-        wheel.press('End')
+        if width<1000: p.get_by_role('spinbutton',name='Entry Seconds',exact=True).press('End')
+        else: p.locator('#dkPastPickerSeconds').fill('59')
         assert val('#dkPastPickerSeconds')=='59'
-        p.get_by_role('spinbutton',name='Exit Seconds',exact=True).press('End')
+        if width<1000: p.get_by_role('spinbutton',name='Exit Seconds',exact=True).press('End')
+        else: p.locator('#dkPastExitPickerSeconds').fill('59')
         assert val('#dkPastExitPickerSeconds')=='59'
         # Clear past draft without creating a trade.
         click('#dkPastClearEntry')

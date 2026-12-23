@@ -1,5 +1,9 @@
 # Market State — production release history
 
+## V31.11.2 — December 23, 2026 — candidate (authorized)
+
+Desktop text input instead of custom wheel for price/risk/quantity and shared clocks. Mobile/iPad wheels unchanged. Pricing, storage, broker and risk calculations unchanged. Release verification recorded in PENDING_CHANGES.md after production is verified.
+
 ## V31.11.1 — December 23, 2026 — DEPLOYED AND VERIFIED
 
 Unified Order Entry premium calculation: removed duplicate predictor panel and manual apply step; original strike, planned entry and premium row updates sizing automatically, with compact expiry/IV controls and manual pricing override. QQQ uses actual QQQ spot separately from NQ; SPXW IV remains manual. [PR #68](https://github.com/jonmwchan-coder/k-market-state/pull/68), main `ef3a531870d6b893c8e67e3e57631ce8e1384fc9`, READY `dpl_HMqWcFvtSWzw7esXDxJbN25pSm3A`. 78/78 tests and four Chromium viewport checks passed. Actual domain and versioned assets match Git; initial error/fatal logs empty. Live premarket and physical-device testing pending. No schema or production record changes.

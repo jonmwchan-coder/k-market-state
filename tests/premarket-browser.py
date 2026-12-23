@@ -36,6 +36,8 @@ with sync_playwright() as pw:
         controls.wait_for(state='visible')
         assert panel.is_hidden() and p.locator('.dk-premarket').count()==0
         assert p.locator('[name=plannedPremiumEntry]').count()==1 and p.locator('[name=plannedEntry]').count()==1
+        for name in ('plannedStrike','plannedEntry','plannedPremiumEntry','plannedLossPct','stressLossMultiple','maxLossUsd','tradeQuantity'):
+            assert p.locator('[name='+name+']').evaluate('e=>e.readOnly')==(width<1000),name
         waitfield('plannedPremiumEntry','1.64')
         assert getfield('plannedEntry')=='27000'
         assert getfield('tradeQuantity')=='2'

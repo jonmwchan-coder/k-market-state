@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.11.2 — desktop controls and pricing ownership
+
+Shared price and time wheel components use mobile detection only; direct text inputs on desktop. The advanced pricing engine is to be centralized in Swing Desk, consumed later through a read-only versioned API; no pricing code or API change in this release.
+
 ## Pending V31.11.1: unified premium pricing
 
 DKPremarket mounts compact header controls rather than a dedicated card. Existing plannedEntry and plannedPremiumEntry are the only canonical price fields, with the sole separate QQQ spot input behind a popover because NQ context cannot be valued as QQQ. Debounced exact-contract requests, generation guards, model-owned values and explicit manual input precedence preserve old draft values. Automatic calculated premium uses the standard form change event and risk sizing pipeline; model state stays transient. Reverse fills only blank/model-owned underlying and never NQ. No new storage or schema.

@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.11.2 — desktop text inputs
+
+Desktop price, quantity, risk and time inputs are directly editable; mobile/iPad wheels remain. Calculated or intentionally read-only fields remain locked. Keep the single trade-plan calculator and preserve existing order sizing and data. The new pricing work belongs to Swing Desk; do not merge the earlier combined candidate as-is.
+
 ## Pending V31.11.1: single Trade Plan calculator
 
 Do not add duplicate planned-price fields or a separate prediction calculator. Use existing inputs and automatic valuation time, with compact optional model settings. Visible manual premiums must remain editable: loading historical or existing manual prices does not replace them, and manually entered planned underlying levels must never be silently overwritten by an inverse model. QQQ uses real QQQ spot; NQ remains chart context. Preserve accurate theoretical provenance in tooltips; no claim of live/executable quote. No unnecessary refresh polling.
