@@ -1,5 +1,10 @@
 # Market State — architecture and data-safety map
 
+## Pending V31.11: read-only option premium estimator
+
+trade-lab-premarket.js is an independent browser module mounted by DKTradePlan directly below prices. Input state is temporary and reset on draft load, identity change or hiding, with generation guards against out-of-order fetches. It uses regular Eastern session open/close, exact OCC identity, full Black–Scholes revaluation and equity/ETF intrinsic floor (SPXW European). api/premium-inputs.js relays only IV/timestamp and underlying trade/timestamp from fixed Swing Desk market-data routes; no secrets copied and no quote cache/service-worker API interception. SPXW supports manual spot/IV only; QQQ uses QQQ rather than NQ. Explicit Use premium writes via the ordinary plannedPremiumEntry change event; no trade or risk bridge schema changes.
+
+
 ## V31.10.8 — Reconciliation projection
 
 trade-lab-broker.js reconciliationDetails projects the latest saved user detail revision over original matching fields, blocks conflicting identity revision heads and keeps original fields/frozen plan untouched. Automatic matching remains strict; manualEligible relaxes only known opposite direction; applyMappings requires explicit confirmation and stores directionOverride provenance inside the existing append-only mapping event. Broker fills remain authoritative. Reconciliation refresh token includes detail/time/mapping revision IDs and tolerance. Summary derives selected-day per-account unique source IDs, grouped campaigns and confirmed links, never infers missing executions.
