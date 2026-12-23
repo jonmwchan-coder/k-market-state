@@ -37,6 +37,9 @@ function validIv(q,c,now){const t=Date.parse(q?.quoteAt);if(!c||q?.symbol!==c.ke
 function validSpot(q,c,now){const t=Date.parse(q?.at),d=date(now);return !!c&&q?.ticker===c.root&&positive(q.price)&&Number.isFinite(t)&&t<=now&&now-t<=20*60000&&date(t)===d&&session(d)&&t>=clock(d,4)&&t<=close(d);}
 // The only price inputs are the existing trade-plan fields. Model data stays
 // outside FormData, and the NQ context used by QQQ is never treated as QQQ spot.
+// TSLA normally has M/W/F expiries. Before a holiday, do not jump over a
+// closure and assume a later listed contract; suggest the present session.
+function suggestedExpiry(ticker,now){const at=opening(now);if(!Number.isFinite(at))return '';const d=date(at),next=offset(d,1);return ticker==='TSLA'&&[2,4].includes(new Date(d+'T00:00:00Z').getUTCDay())&&session(next)?next:d;}
 function install({host,field,direction,instrument,symbol,canApply=()=>true}){
  const doc=host.ownerDocument,head=host.querySelector('.dk-plan-head'),entry=field('plannedEntry'),premium=field('plannedPremiumEntry');
  const controls=doc.createElement('div');controls.className='dk-price-model-controls';controls.hidden=true;
@@ -47,7 +50,7 @@ function install({host,field,direction,instrument,symbol,canApply=()=>true}){
  const get=n=>controls.querySelector('[data-pm="'+n+'"]'),button=get('settings'),refresh=get('refresh'),panel=controls.querySelector('.dk-price-model-popover'),expiry=get('expiry'),iv=get('iv'),spot=get('spot'),rate=get('rate'),yieldInput=get('yield'),status=get('status'),range=get('range');
  let identity='',ticker='',generation=0,timer=null,quote=null,spotQuote=null,busy=false,notice='',attempted='',mode='auto',ownedPremium='',ownedEntry='',writing=false,queued=false,lastEntry='',lastPremium='',lastExpiryDay='',expiryManual=false;
  const current=()=>contract(symbol(),expiry.value,field('plannedStrike').value,direction());
- function defaultExpiry(){const at=opening(Date.now());if(!Number.isFinite(at))return '';let d=date(at);if(symbol()==='TSLA'&&[2,4].includes(new Date(d+'T00:00:00Z').getUTCDay())){for(let i=1;i<=10;i++){const n=offset(d,i);if(session(n)){d=n;break;}}}return d;}
+ function defaultExpiry(){return suggestedExpiry(symbol(),Date.now());}
  function cancel(){generation++;clearTimeout(timer);timer=null;busy=false;}
  function closePanel(){panel.hidden=true;button.setAttribute('aria-expanded','false');}
  function reset(){cancel();identity='';ticker='';quote=null;spotQuote=null;attempted='';notice='';ownedPremium='';ownedEntry='';mode=premium.value.trim()?'manual':'auto';lastEntry=entry.value;lastPremium=premium.value;expiryManual=false;lastExpiryDay=defaultExpiry();expiry.value=lastExpiryDay;iv.value='';spot.value='';rate.value='4';yieldInput.value='0';closePanel();}
@@ -101,7 +104,7 @@ function install({host,field,direction,instrument,symbol,canApply=()=>true}){
  function editPrice(e){
   if(writing||controls.hidden||!canApply())return;
   if(e.target===entry){if(entry.value===lastEntry)return;lastEntry=entry.value;ownedEntry='';mode='auto';}
-  else{if(premium.value===lastPremium)return;lastPremium=premium.value;ownedPremium='';mode=premium.value.trim()?(!entry.value.trim()&&symbol()!=='QQQ'?'reverse':'manual'):'auto';}
+  else{if(premium.value===lastPremium)return;lastPremium=premium.value;ownedPremium='';mode=premium.value.trim()?((!entry.value.trim()||entry.value===ownedEntry)&&symbol()!=='QQQ'?'reverse':'manual'):'auto';}
   sync();
  }
  for(const input of [entry,premium])for(const event of ['input','change'])input.addEventListener(event,editPrice);
@@ -111,8 +114,9 @@ function install({host,field,direction,instrument,symbol,canApply=()=>true}){
  refresh.onclick=()=>{sync();if(refresh.disabled)return;mode='auto';const c=current();if(!c)return;if(c.index){panel.hidden=false;button.setAttribute('aria-expanded','true');queue();return;}cancel();fetchInputs({force:true});};
  doc.addEventListener('pointerdown',e=>{if(!panel.hidden&&!controls.contains(e.target))closePanel();},true);
  doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){closePanel();button.focus();}});
+ root.addEventListener('resize',closePanel);doc.addEventListener('scroll',e=>{if(!panel.hidden&&!controls.contains(e.target))closePanel();},true);
  reset();return {sync,reset};
 }
-root.DKPremarket={contract,model,implied,validIv,validSpot,opening,session,close,install};
+root.DKPremarket={contract,model,implied,validIv,validSpot,opening,session,close,suggestedExpiry,install};
 if(typeof module!=='undefined')module.exports=root.DKPremarket;
 })(typeof window==='undefined'?globalThis:window);

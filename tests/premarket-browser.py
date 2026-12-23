@@ -45,7 +45,7 @@ with sync_playwright() as pw:
         assert p.locator('[data-pm=iv]').input_value()=='30'
         assert 'regular open' in p.locator('[data-pm=status]').inner_text()
         assert panel.evaluate('e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+2}'),width
-        click('[data-pm=settings]')
+        p.keyboard.press('Escape')
         assert panel.is_hidden()
         setfield('plannedPremiumEntry','2.50')
         p.wait_for_timeout(550)
@@ -68,6 +68,10 @@ with sync_playwright() as pw:
         setfield('plannedPremiumEntry','3.50')
         p.wait_for_timeout(50)
         assert getfield('plannedEntry')=='7005'
+        setfield('plannedEntry','')
+        setfield('plannedPremiumEntry','4.00')
+        p.wait_for_function("Number(document.querySelector('[name=plannedEntry]').value)>0")
+        assert getfield('plannedPremiumEntry')=='4.00'
         setfield('instrument','Futures')
         assert controls.is_hidden() and panel.is_hidden()
         p.close()
