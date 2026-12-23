@@ -1,5 +1,10 @@
 # Market State — production release history
 
+## V31.11 — December 23, 2026 — DEPLOYED AND VERIFIED
+
+Order Entry: collapsible 0DTE/1DTE premium predictor, regular-open Black–Scholes estimates, recent exact-contract IV and fresh underlying data via existing Swing Desk endpoints, manual inputs, reverse estimate, IV sensitivity and explicit premium application. QQQ spot is never NQ; PM-settled SPXW uses manual cash spot and IV. Existing risk calculation, trade records and schema unchanged. [PR #67](https://github.com/jonmwchan-coder/k-market-state/pull/67), main `3b6decf23eda205358ed5fc92756d8f53c6717e9`, READY `dpl_4hcRKt9FMA8W2coLkhNnoJLYuP1X`. 77/77 regression tests and four Chromium viewport checks passed; production domain and versioned assets verified, initial error/fatal logs empty. Live premarket and physical-device checks remain outstanding. Rollback V31.10.8.
+
+
 ## V31.10.8 — Broker reconciliation hardening
 
 Reconciliation uses saved corrections for execution identity, retains original/frozen evidence, and requires explicit confirmation of a manual direction mismatch. Account, date, instrument, contract, unresolved fills and duplicate-execution checks remain strict. The selected date displays per-account imported source rows, grouped trades and confirmed reconciliation counts.
