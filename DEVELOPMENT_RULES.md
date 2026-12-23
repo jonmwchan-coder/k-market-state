@@ -1,5 +1,10 @@
 # Market State — permanent development rules
 
+## Pending V31.11: premium prediction safeguards
+
+Never label theoretical premarket estimates as actual/live option prices. Require recent exact-contract IV or explicitly manual IV and fresh actual underlying or explicitly manual spot. No stale premium fallback, no NQ-to-QQQ substitution, no automatic planned-premium overwrite, no submitted trade edits, order submission, or broker writes. SPX means PM-settled SPXW for the calculator; index automatic feed unavailable, manual inputs only. Maintain 0DTE/1DTE date selection and half-day close handling; confirm listed expiry. Use existing risk sizing only after explicit user application. Test expired and mismatched inputs, manual and inverse calculations, mobile layout, and futures switching.
+
+
 ## V31.10.8 — Corrected execution identity and reconciliation
 
 Use latest saved journal revision for direction, account, instrument, contract and matching option identifiers, and existing manual time hints; preserve original evidence. Do not apply AI grading corrections to execution matching. Automatic matching remains strict; manual opposite-direction link requires pair-specific explicit confirmation recorded in append-only mapping history. Never bypass account, date, instrument, contract, duplicate-source, unresolved or conflicting-revision checks. Preserve confirmed links across edits and stale unsaved changes; require reset before saving stale mappings. Show unique imported rows and grouped/confirmed counts by account/date; distinguish parsing from matching.

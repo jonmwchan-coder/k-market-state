@@ -217,6 +217,7 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
   memoryKeyFor:name=>name==='maxLossUsd'?maxLossScope():undefined,
   memoryRead:(name,saved)=>name==='maxLossUsd'?maxLossMemoryReference(saved):undefined,
   allowReference:name=>name==='maxLossUsd'?allowMaxLossPreference()&&!!maxLossScope():allowDailyReference&&host.closest('#dkCaptureCard')?.dataset.captureMode==='normal'&&doc.getElementById('dkEntryTimeRow')?.dataset.mode==='live'});
+ const premiumCalc=root.DKPremarket?.install({host,field,direction,instrument:currentInstrument,symbol:()=>symbol.value,canApply:()=>host.closest('#dkCaptureCard')?.dataset.captureMode==='normal'&&doc.getElementById('dkEntryTimeRow')?.dataset.mode==='live'});
  const prefKey=(i,s)=>'dk-trade-plan-stop-v1-'+i+'-'+s;
  const pref=(i,s)=>{try{return root.localStorage.getItem(prefKey(i,s))||'';}catch{return '';}};
  const hasPrice=()=>prices.some(k=>field(k).value.trim());
@@ -263,6 +264,7 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
   for(const k of ['tp1','tp2']){const d=g[k+'Distance'],r=g[k+'R'];host.querySelector('[data-plan-summary="'+k+'"]').textContent=d===undefined?'':d<=0?'Target is not in trade direction':fmt(d)+' pts'+(r===undefined?'':' · '+r.toFixed(2)+(options?' underlying R':'R'));}
   host.querySelector('.dk-plan-summary').textContent=parts.join(' · ');
   sizingSnapshot=sizingKey();plannedSnapshot=plannedKey();
+  premiumCalc?.sync();
  }
  function sync(){priceEditor.refresh();const i=currentInstrument(),s=i==='Futures'?'NQ':normalizedTicker(symbol.value)||'SPX';
   if(activeInstrument!==i){const next=i==='Futures'?'NQ':activeInstrument==='Futures'?(recent[0]||'SPX'):s;setSymbol(next);if(!hasPrice())stop.value=pref(i,next);activeInstrument=i;activeSymbol=next;}
@@ -289,7 +291,7 @@ function install(host,{direction,instrument,tickerHost,account=()=>'',linkedRisk
   // New forms inherit the last explicit USD plan for this account. A saved
   // draft's explicit value (including a blank) wins; historical edits are isolated.
   if(allowMaxLossPreference()&&activeMaxLossScope&&(!Object.hasOwn(f,'maxLossUsd')||f.account&&f.account!==account()))field('maxLossUsd').value=rememberedMaxLoss(activeMaxLossScope);
-  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();priceEditor.refresh();paint();
+  stop.value=f.executionStopPoints??(usePreference?pref(activeInstrument,activeSymbol):'');closeTicker();premiumCalc?.reset();priceEditor.refresh();paint();
  }
  function remember(){const v=num(stop.value),key=prefKey(currentInstrument(),currentInstrument()==='Futures'?'NQ':symbol.value||'SPX');try{if(v!==null)root.localStorage.setItem(key,stop.value.trim());else if(!stop.value.trim())root.localStorage.removeItem(key);}catch{}}
  function capture(){const f=read();delete f.direction;if([...prices,...optionFields.filter(k=>k!=='stressLossMultiple')].some(k=>f[k])||f.invalidationBasis)f.tradePlanPriceSource='manual';return f;}
