@@ -5,6 +5,9 @@
     },
     "api/discord-chart-alert.js": {
       "maxDuration": 45
+    },
+    "api/premium-inputs.js": {
+      "maxDuration": 25
     }
   },
   "crons": [

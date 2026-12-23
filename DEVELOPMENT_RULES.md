@@ -1,5 +1,9 @@
 # Market State — permanent development rules
 
+## V31.11.2 pending — mobile-only wheels
+
+All shared numeric price/quantity/risk wheels and entry/exit/reference time wheels are mobile/touch-only. Desktop inputs are editable directly; computed or otherwise intentionally locked fields remain locked. Missing provider IV must be recovered only from valid quote and contemporaneous underlying; do not fabricate missing quotes or use a different underlying or expiry.
+
 ## Pending V31.11.1: single Trade Plan calculator
 
 Do not add duplicate planned-price fields or a separate prediction calculator. Use existing inputs and automatic valuation time, with compact optional model settings. Visible manual premiums must remain editable: loading historical or existing manual prices does not replace them, and manually entered planned underlying levels must never be silently overwritten by an inverse model. QQQ uses real QQQ spot; NQ remains chart context. Preserve accurate theoretical provenance in tooltips; no claim of live/executable quote. No unnecessary refresh polling.

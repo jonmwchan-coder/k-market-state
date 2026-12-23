@@ -1,5 +1,9 @@
 # Market State — architecture and data-safety map
 
+## V31.11.2 pending — missing-IV recovery
+
+Read-only premium relay requests opt-in quote-time stock anchor from the existing Desk API when its latest stock observation and option quote are not synchronized. Model uses provider IV first, otherwise solves midpoint IV at the actual quote time and reprices at regular open/current session, with exact-contract, recency, spread and anchor checks. Never infer IV from prior option premium and current premarket stock. No database or account state modifications.
+
 ## Pending V31.11.1: unified premium pricing
 
 DKPremarket mounts compact header controls rather than a dedicated card. Existing plannedEntry and plannedPremiumEntry are the only canonical price fields, with the sole separate QQQ spot input behind a popover because NQ context cannot be valued as QQQ. Debounced exact-contract requests, generation guards, model-owned values and explicit manual input precedence preserve old draft values. Automatic calculated premium uses the standard form change event and risk sizing pipeline; model state stays transient. Reverse fills only blank/model-owned underlying and never NQ. No new storage or schema.

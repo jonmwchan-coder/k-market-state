@@ -36,9 +36,12 @@ with sync_playwright() as pw:
         click('#dkManualTimesDone')
         assert not d.is_visible()
         open_editor()
-        p.get_by_role('spinbutton',name='Entry Seconds',exact=True).press('Home')
-        # Select an earlier minute and matching exit; both save together.
-        p.get_by_role('spinbutton',name='Entry Minute units',exact=True).press('ArrowUp')
+        if width<1000:
+            p.get_by_role('spinbutton',name='Entry Seconds',exact=True).press('Home')
+            p.get_by_role('spinbutton',name='Entry Minute units',exact=True).press('ArrowUp')
+        else:
+            p.locator('#dkManualEntryPickerTime').fill('09:35')
+            p.locator('#dkManualEntryPickerSeconds').fill('00')
         p.locator('#dkManualStillOpen').uncheck()
         click('#dkManualSameTime')
         assert val('#dkManualEntryPickerTime')==val('#dkManualExitPickerTime')
