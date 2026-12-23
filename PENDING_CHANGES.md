@@ -1,6 +1,6 @@
 # Market State — pending changes and permanent handoff
 
-## V31.11.2 — Desktop text inputs only (production explicitly authorized Dec 23, 2026 ET)
+## V31.11.2 — Desktop text inputs only — DEPLOYED AND VERIFIED
 
 Branch v31-11-2-desktop-inputs. Extracts the mobile-only wheel and typed desktop clock controls from candidate 58fb9d40d661d047bfeff63f53d0e6f32e4c1e65 (combined candidate CI 51401986474 passed). No new pricing calculation or quote relay behavior in this release; V31.11.1 pricing remains unchanged. Existing risk sizing, actual-fill workflow, timestamps, storage, and touch-wheel behavior preserved. Dedicated isolated CI required for this exact text-only candidate, with versioned PWA assets. Rollback V31.11.1 ef3a531870d6b893c8e67e3e57631ce8e1384fc9.
 

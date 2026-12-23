@@ -1,8 +1,8 @@
 # Market State — production release history
 
-## V31.11.2 — December 23, 2026 — candidate (authorized)
+## V31.11.2 — December 23, 2026 — DEPLOYED AND VERIFIED
 
-Desktop text input instead of custom wheel for price/risk/quantity and shared clocks. Mobile/iPad wheels unchanged. Pricing, storage, broker and risk calculations unchanged. Release verification recorded in PENDING_CHANGES.md after production is verified.
+Desktop text input instead of custom wheel for price/risk/quantity and shared clocks. Mobile/iPad wheels unchanged. Pricing, storage, broker and risk calculations unchanged. **DEPLOYED AND VERIFIED — December 23, 2026 ET.** Live [V31.11.2](https://k-market-state.vercel.app) READY `dpl_3zXhuA1Kqd4DDZHvEnnrweub5psN`, main `01cd34c2b8f28c1f41bfe0f1ee934327e297ee39`, [PR #69](https://github.com/jonmwchan-coder/k-market-state/pull/69). Exact candidate `86d7b0647d5dab3e93c06360cab892976829891e` and production share tree `637a2377ff41654eb44a9ee581b0de8961983ec5`. [CI 51404968260](https://github.com/jonmwchan-coder/k-market-state/actions/runs/51404968260) Node regressions and isolated Chromium premarket/clock/review-past checks at 320/360/834/1440 passed. Actual domain HTML, service worker and plan JS HTTP 200 with new version/desktop-only behavior. Initial error/fatal log query empty. No pricing changes, data changes, migrations, broker writes or sync changes. Physical-device and installed PWA updates untested. Pricing handoff remains pending in Swing Desk, not authorized for deployment. Docs-only checkpoint to reconcile next release without redundant deployment.
 
 ## V31.11.1 — December 23, 2026 — DEPLOYED AND VERIFIED
 
