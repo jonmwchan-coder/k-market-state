@@ -32,6 +32,7 @@ function fixture(){
   calls.push({action,data});
   if(action==='risk')return projection(account);
   if(action==='receipt')return {receipt:structuredClone(receipt)};
+  if(action==='receipts')return {receipts:data.recordIds.map(recordId=>({recordId,receipt:structuredClone(receipt)}))};
   if(action==='return'){
    if(failReturn)throw Error('offline');
    if(holdReturn)await holdReturn;
@@ -136,14 +137,15 @@ test('closed-market preview has zero spendable risk and cannot modify independen
 });
 test('Desk revision change triggers read-only receipt refresh without waiting for outbox scan',async()=>{
  const r=record(),calls=[];let rev=9,receipt={status:'accepted',positionId:'pos',entryRevisionId:null,ledgerRevision:9,returnEligible:true};
- globalThis.DKRiskBridge={...B,createClient:()=>({call:async(action,data)=>{calls.push({action,data});if(action==='risk')return {...projection(),sourceRevision:rev,remainingCad:rev===9?40:120,spendableCad:rev===9?40:120};if(action==='receipt')return {receipt:structuredClone(receipt)};throw Error('unexpected mutation');}})};
+ globalThis.DKRiskBridge={...B,createClient:()=>({call:async(action,data)=>{calls.push({action,data});if(action==='risk')return {...projection(),sourceRevision:rev,remainingCad:rev===9?40:120,spendableCad:rev===9?40:120};if(action==='receipt')return {receipt:structuredClone(receipt)};
+  if(action==='receipts')return {receipts:data.recordIds.map(recordId=>({recordId,receipt:structuredClone(receipt)}))};throw Error('unexpected mutation');}})};
  globalThis.DKTradeLabCloud={backupToken:async()=>'fixture'};
  const ui=create({enabled:()=>true,owner:()=>'owner-a',account:()=>accountKey,instrument:()=>'0DTE',records:()=>[r],imports:()=>[],archived:()=>false});
  await ui.refresh(true);await ui.readReceipt(r);assert.equal(ui.status(r).status,'accepted');
  rev=10;receipt={...receipt,status:'returned',returnId:'return-a',ledgerRevision:10,returnEligible:false};
  await ui.refresh(true);await new Promise(setImmediate);
  assert.equal(ui.current().remainingCad,120);assert.equal(ui.status(r).status,'returned');assert.ok(calls.some(c=>c.action==='risk'&&c.data.planningPreview===true));
- assert.equal(calls.some(c=>!['risk','receipt'].includes(c.action)),false);
+ assert.equal(calls.some(c=>!['risk','receipt','receipts'].includes(c.action)),false);
 });
 test('a delayed older receipt cannot overwrite a newer returned receipt',async()=>{
  const r=record();let first=true,release;
@@ -181,4 +183,12 @@ test('acknowledged records do not repeat expensive receipt requests on later sca
  const f=fixture();await f.ui.readReceipt(f.r);const reads=f.calls.filter(x=>x.action==='receipt').length;
  await f.ui.scan();await f.ui.scan();assert.equal(f.calls.filter(x=>x.action==='receipt').length,reads);
  assert.equal(f.calls.filter(x=>['submit','correct','reconcile'].includes(x.action)).length,0);
+});
+
+test('startup receipt verification uses one batch and never resubmits acknowledged records',async()=>{
+ const f=fixture();await f.ui.scan();assert.equal(f.ui.status(f.r).status,'accepted');
+ assert.equal(f.calls.filter(x=>x.action==='receipts').length,1);
+ assert.equal(f.calls.filter(x=>x.action==='receipt').length,0);
+ assert.equal(f.calls.filter(x=>['submit','correct','reconcile'].includes(x.action)).length,0);
+ await f.ui.scan();assert.equal(f.calls.filter(x=>x.action==='receipts').length,1);
 });

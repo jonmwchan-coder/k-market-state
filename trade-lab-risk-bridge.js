@@ -93,11 +93,14 @@ function linkedQuantity(base,fields,r,now=Date.now(),localPending=false){
  return {...base,deskRecommended:recommended,deskStatus:blocked?'locked':'confirmed',deskLimited:blocked||recommended<base.recommended||!fits(recommended+1),deskOver:quantity!==null&&quantity>0&&!fits(quantity),deskExceededCad:blocked||quantity===null?null:Math.max(0,Math.ceil((cost(quantity)-allowance)*100-1e-8)/100),deskLimitKind:r.perTradeCapCad<r.spendableCad?'per-trade':'daily'};
 }
 function createClient(getToken,{fetcher=root.fetch,endpoint=ENDPOINT}={}){
+ const blocked=new Map();
  return {async call(action,data={}){
+  const read=['risk','receipt','receipts'].includes(action),scope=data.accountKey||'',backgroundKey=scope+'|'+action;
+  if(read&&Date.now()<Math.max(blocked.get(scope)||0,blocked.get(backgroundKey)||0))throw Object.assign(Error('Risk Desk temporarily throttled; retry shortly'),{status:429,code:'RATE_LIMITED'});
   const token=await getToken();if(!token)throw Error('Sign in to Market State cloud sync.');
   const res=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:PUBLIC_KEY,Authorization:'Bearer '+token},body:JSON.stringify({...data,action,bridgeProtocol:2}),cache:'no-store',signal:AbortSignal.timeout(15000)});
   let out;try{out=await res.json();}catch{throw Error('Risk Desk response unavailable');}
-  if(!res.ok)throw Object.assign(Error(out.error||'Risk Desk unavailable'),{code:out.code||'',status:res.status});
+  if(!res.ok){if(read&&res.status===429)blocked.set(scope,Date.now()+60000);else if(read&&action!=='receipt'&&res.status>=500)blocked.set(backgroundKey,Date.now()+30000);throw Object.assign(Error(out.error||'Risk Desk unavailable'),{code:out.code||'',status:res.status});}
   return out;
  }};
 }
