@@ -1,5 +1,10 @@
 # Market State — production release history
 
+## V31.11.1 — December 23, 2026 — DEPLOYED AND VERIFIED
+
+Unified Order Entry premium calculation: removed duplicate predictor panel and manual apply step; original strike, planned entry and premium row updates sizing automatically, with compact expiry/IV controls and manual pricing override. QQQ uses actual QQQ spot separately from NQ; SPXW IV remains manual. [PR #68](https://github.com/jonmwchan-coder/k-market-state/pull/68), main `ef3a531870d6b893c8e67e3e57631ce8e1384fc9`, READY `dpl_HMqWcFvtSWzw7esXDxJbN25pSm3A`. 78/78 tests and four Chromium viewport checks passed. Actual domain and versioned assets match Git; initial error/fatal logs empty. Live premarket and physical-device testing pending. No schema or production record changes.
+
+
 ## V31.11 — December 23, 2026 — DEPLOYED AND VERIFIED
 
 Order Entry: collapsible 0DTE/1DTE premium predictor, regular-open Black–Scholes estimates, recent exact-contract IV and fresh underlying data via existing Swing Desk endpoints, manual inputs, reverse estimate, IV sensitivity and explicit premium application. QQQ spot is never NQ; PM-settled SPXW uses manual cash spot and IV. Existing risk calculation, trade records and schema unchanged. [PR #67](https://github.com/jonmwchan-coder/k-market-state/pull/67), main `3b6decf23eda205358ed5fc92756d8f53c6717e9`, READY `dpl_4hcRKt9FMA8W2coLkhNnoJLYuP1X`. 77/77 regression tests and four Chromium viewport checks passed; production domain and versioned assets verified, initial error/fatal logs empty. Live premarket and physical-device checks remain outstanding. Rollback V31.10.8.
