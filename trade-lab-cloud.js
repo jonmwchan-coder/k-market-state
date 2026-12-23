@@ -57,7 +57,7 @@ const remoteIndices=new Map();
 async function readIndex(user,table,idKey,clockKey){
  requireOwner(user);let state=remoteIndices.get(table);
  if(!state||state.user!==user){state={user,ids:new Set(),watermark:0,lastAudit:0};remoteIndices.set(table,state);}
- const now=Date.now(),full=!state.lastAudit||now-state.lastAudit>=15*60000,lower=!full&&state.watermark?new Date(state.watermark-5*60000).toISOString():null;
+ const now=Date.now(),full=!state.lastAudit||now-state.lastAudit>=60*60000,lower=!full&&state.watermark?new Date(state.watermark-5*60000).toISOString():null;
  const found=new Set();let after=null,watermark=state.watermark;
  for(;;){
   requireOwner(user);let q=client.from(table).select(idKey+','+clockKey).eq('user_id',user).order(idKey,{ascending:true}).limit(500);
@@ -131,11 +131,11 @@ async function sync(){
    const events=localEvents.filter(x=>!known.has(x.event_id));
    for(let i=0;i<events.length;i+=100){requireOwner(user);const batch=events.slice(i,i+100),{error}=await client.from('trade_lab_events').upsert(batch,{onConflict:'user_id,event_id',ignoreDuplicates:true});if(error)throw error;requireOwner(user);for(const row of batch)known.add(row.event_id);}
    requireOwner(user);const merged=remote.length?mergeEvents(api.get(),remote):api.get();
-   if(remote.length&&canonical(merged)!==canonical(api.get())&&!api.replace(merged))throw Error('Local storage full — export before continuing');
+   if(remote.length&&canonical(merged)!==canonical(api.get())){if(!api.replace(merged))throw Error('Local storage full — export before continuing');if(remote.some(e=>e.kind==='record'&&e.payload?.riskDeskEntry||e.kind==='broker_import'&&e.payload?.riskDeskExport))window.dispatchEvent(new Event('dk:cloud-events'));}
    syncedAt=new Date();savedCounter=saving;
   }catch(e){journalError=e.message||String(e);}
   requireOwner(user);let candleStatus=lastCandleStatus;
-  if(candleRequested||Date.now()-lastCandleSync>=45000){
+  if(candleRequested||Date.now()-lastCandleSync>=300000){
    candleRequested=false;
    try{candleStatus=await syncCandles(user);lastCandleSync=Date.now();lastCandleStatus=candleStatus;}
    catch(e){if(sessionUser===user)ui.candles.textContent='Market candles: sync incomplete; local copies retained · '+(e.message||String(e));candleStatus=' • Candle sync incomplete';lastCandleStatus=candleStatus;}
@@ -288,7 +288,8 @@ async function init(a){
  navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(!client)reconnect();});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)handoff();else{api.flushLocal?.();if(sessionUser&&navigator.onLine)sync();}});
  window.addEventListener('pagehide',()=>{api.flushLocal?.();if(sessionUser&&navigator.onLine&&changeCounter!==savedCounter)sync();});
- setInterval(()=>{if(sessionUser&&!document.hidden&&!busy)sync();},15000);
+ // Local changes still push immediately; a bounded visible-device catch-up handles remote changes.
+ setInterval(()=>{if(sessionUser&&!document.hidden&&!busy)sync();},120000);
  try{await restoreSession();}catch(e){setStatus('Cloud unavailable • local records retained • '+e.message);}
 }
 async function dictationToken(){if(!client||!sessionUser)throw Error('Sign in to Cloud sync to use AI dictation.');const {data,error}=await client.auth.getSession();if(error||!data.session?.access_token||data.session.user?.id!==sessionUser)throw Error('Your cloud session has expired. Sign in again.');return data.session.access_token;}

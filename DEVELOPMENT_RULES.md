@@ -1,5 +1,10 @@
 # Market State — permanent development rules
 
+## Egress incident guard (2026-12-23)
+
+No full-ledger fetch on timers, no repeated acknowledged-receipt reads, no hidden/idle risk polling, no retry storms. Preserve protocol 2, stale-risk fail-closed behavior, pending outbox and explicit authoritative server mutations. Bound small catch-up reads; local edits push on changes. Retain local copies on 426 and require reload rather than clearing storage.
+
+
 ## V31.11.2 — desktop text inputs
 
 Desktop price, quantity, risk and time inputs are directly editable; mobile/iPad wheels remain. Calculated or intentionally read-only fields remain locked. Keep the single trade-plan calculator and preserve existing order sizing and data. The new pricing work belongs to Swing Desk; do not merge the earlier combined candidate as-is.

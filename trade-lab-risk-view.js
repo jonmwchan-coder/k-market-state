@@ -36,6 +36,7 @@ function mount(h){
     if(fresh&&r.exceededCad>0){const warning=make('strong','RISK EXCEEDED · CAD $'+r.exceededCad.toFixed(2));warning.dataset.riskExceeded='true';warning.setAttribute('role','status');warning.style.cssText='display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:8px 4px;text-align:center;font-size:17px;font-weight:800;color:#fca5a5;border-top:1px solid #78343e;letter-spacing:.025em';box.append(warning);}
     box.style.color=exhausted?'#fca5a5':blocked?'#fcd34d':'#86efac';
    }
+   const refreshButton=make('button','↻');refreshButton.type='button';refreshButton.title='Refresh daily risk';refreshButton.setAttribute('aria-label','Refresh daily risk');refreshButton.disabled=c.loading;refreshButton.style.cssText='float:right;padding:3px 8px;margin-top:4px';refreshButton.onclick=()=>void c.refresh(true);box.append(refreshButton);
    h.paint?.();
   }
   for(const button of document.querySelectorAll('[data-risk-retry]')){const r=h.records().find(x=>x.id===button.dataset.riskRetry);if(r)paintRetry(button,r);}
