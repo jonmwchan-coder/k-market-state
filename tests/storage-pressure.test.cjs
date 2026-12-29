@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),H=require('./trade-lab-history-storage.js');
+const assert=require('node:assert/strict'),H=require('../trade-lab-history-storage.js');
 const memory=new Map();
 let cap=Infinity;
 const storage={getItem:k=>memory.get(k)??null,setItem(k,v){

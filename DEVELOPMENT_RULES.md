@@ -1,4 +1,4 @@
-## V31.12.1 preview — Storage incident safeguards
+## V31.12.1 — Storage incident safeguards
 
 Retain the DKH2 reader across future releases and rollback builds. V31.12 cannot read DKH2. For rollback keep this storage module and matching versioned asset references, disable new dense encoding only after proving ordinary writes fit. Preserve the portable v2 export. Never clear site data to fix quota. Test denied writes, real quota exhaustion, retry and reopened note count. Cloud status alone cannot establish local draft durability.
 

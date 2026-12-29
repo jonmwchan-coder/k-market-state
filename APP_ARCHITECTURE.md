@@ -1,4 +1,4 @@
-## V31.12.1 preview — Local quota recovery
+## V31.12.1 — Local quota recovery
 
 On quota errors only, try DKH2 in the existing compact key. UTF-8 bytes use literal or length and distance encoding with declared size, checksum, bounded decoding, exact pre-write round trip and read-back. Old JSON/DKH1 readers remain in the new build. Existing incremental removal rules unchanged. Automatic capture full-save fallback backs off after quota failure. Emergency v2 keeps the verified payload and adds separate unsaved text for manual recovery, also present on raw fallback. Save link survives blocked automatic downloads. No change in cloud event formats.
 
