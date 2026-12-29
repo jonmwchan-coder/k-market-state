@@ -1,3 +1,7 @@
+## V31.13 — IndexedDB journal and Settings version (authorized, release checks underway)
+
+Base production V31.12.1 dd450be795ed0eae7c911d47ac697a9dddf03746, docs dca4af182813f2407180169f3153df7bf85d1e8b, branch v31-13-indexed-journal. Migrate on each device, verify exact source and journal before removing matching legacy keys, replay durable pending writes, retain old readers and full v2 backup compatibility. No timer, Supabase calls or cloud scheduling in the local journal. Check migration, quota interruptions, owner changes, cross-tab and repeated sync. Do not roll back to a pre-IndexedDB reader after adoption.
+
 ## V31.12.1 — Storage recovery, DEPLOYED AND VERIFIED
 
 Production verified 2026-12-29 ET. PR #73 candidate 32cfdd9cffc389ed124d9d139a1ece524a5cc13f, main dd450be795ed0eae7c911d47ac697a9dddf03746, Vercel READY dpl_DhSgXYBRVQgt3Xvf9LjMho7JfqUb on k-market-state.vercel.app. All nine release files match candidate. Live HTML, worker and both changed scripts HTTP 200 with exact release contents. CI 52549861090 passed including Node, targeted egress and Chromium. Local fresh PWA offline reload passed. No error/fatal server log groups on initial check. Physical iPad, authenticated sync and in-place device upgrade untested. Preserve DKH2 reader on rollback.
