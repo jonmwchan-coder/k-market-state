@@ -42,6 +42,8 @@ test('search stays separate from existing active category, mutations and group a
  assert.match(source,/renderLevelSearch\(all\)/);
  assert.match(source,/const all=activeNow\(\)\.filter\(x=>x.symbol===browseTicker\)/);
  assert.match(source,/workspace\.append\(header,instrumentBar,levelSearchResults,grid,bulkDialog\)/);
- assert.match(source,/tickerSelect\.after\(levelSearchBox\)/);
+ assert.match(source,/instrumentBar\.append\(levelSearchBox\)/);
+ assert.match(source,/\.dk-lw-searchbox\{[^}]*flex:0 0 120px;width:120px/);
+ assert.match(source,/\.dk-lw-instruments>\.dk-lw-searchbox\{order:1;flex-basis:112px;width:112px/);
  assert.doesNotMatch(extract(' function levelSearchMatches',' levelSearch.addEventListener'),/\b(?:persist|retireMany|activateWorkspaceCategory|setWorkspaceSelection|fetch)\s*\(/);
 });
