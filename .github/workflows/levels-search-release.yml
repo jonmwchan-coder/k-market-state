@@ -1,0 +1,33 @@
+name: Editable Levels search release checks
+on:
+  push:
+    branches: [v31-12-level-price-search]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-levels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Existing and new node regressions
+        run: |
+          node --test tests/*.test.cjs
+          node tests/past-entry-edit.cjs
+          node tests/voice-note.cjs
+          node tests/session-thoughts.cjs
+          node --check trade-lab.js
+          node --check sw.js
+          node --check tests/integration-browser-smoke.mjs
+      - name: Isolated Chromium browser checks
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8436 --bind 127.0.0.1 > "$RUNNER_TEMP/market-server.log" 2>&1 &
+          curl --retry 10 --retry-connrefused --silent --fail http://127.0.0.1:8436/ > /dev/null
+          node tests/capture-levels-browser.cjs
+          export CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node tests/integration-browser-smoke.mjs

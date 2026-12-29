@@ -1,3 +1,7 @@
+## V31.12 — Editable Levels search and batch styling (2026-12-29 ET)
+
+Authorized production release. Compact price-prefix search across the selected ticker's current categories; matching AOI UB/LB rows share one selection. Preserve current table selection, per-level edit, select-all, and history-safe deletion. Batch Edit uses the chosen row as the style template, confirmation applies compatible styling to checked levels only, and stale selection/style versions are rejected. No price or geometry change in a batch, no additional network polling or storage/schema changes. HTML/worker/asset version synchronized. [CI 52538153602](https://github.com/jonmwchan-coder/k-market-state/actions/runs/52538153602) and [CI 52538592743](https://github.com/jonmwchan-coder/k-market-state/actions/runs/52538592743) passed 93/93 Node tests and isolated Chromium desktop/mobile checks. Production verification will be recorded in the release handoff.
+
 ## 31.11.4 — egress hardening (2026-12-23)
 
 Active/focused-only routine journal and risk polling; owner-scoped browser lease, local changes still push, explicit sync/refresh unaffected. Batched exact receipts, no acknowledged resubmission, hash-identical candle chunks skipped on reload and read failures backed off. Risk projections remain time-limited and mutations server validated.
