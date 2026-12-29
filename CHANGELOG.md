@@ -1,6 +1,8 @@
 ## V31.12.1 — Local journal quota recovery (2026-12-29 ET)
 
-PR #73. Retry quota-blocked writes with verified lossless compression when it saves space. Limit repeated full-journal saves on failed draft autosaves. Confirm local draft writes and include unsaved text plus a direct download link in emergency export. No changes to Supabase traffic limits, trading rules or authentication. Rollbacks must retain the DKH2 reader.
+Production verified 2026-12-29 ET. PR #73 candidate 32cfdd9cffc389ed124d9d139a1ece524a5cc13f, main dd450be795ed0eae7c911d47ac697a9dddf03746, Vercel READY dpl_DhSgXYBRVQgt3Xvf9LjMho7JfqUb on k-market-state.vercel.app. All nine release files match candidate. Live HTML, worker and both changed scripts HTTP 200 with exact release contents. CI 52549861090 passed including Node, targeted egress and Chromium. Local fresh PWA offline reload passed. No error/fatal server log groups on initial check. Physical iPad, authenticated sync and in-place device upgrade untested. Preserve DKH2 reader on rollback.
+
+Retry quota-blocked writes with verified lossless compression when it saves space. Limit repeated full-journal saves on failed draft autosaves. Confirm local draft writes and include unsaved text plus a direct download link in emergency export. No changes to Supabase traffic limits, trading rules or authentication. Rollbacks must retain the DKH2 reader.
 
 ## V31.12 — Editable Levels search and batch styling (2026-12-29 ET)
 

@@ -1,8 +1,8 @@
-## V31.12.1 — Storage recovery, PRODUCTION AUTHORIZED
+## V31.12.1 — Storage recovery, DEPLOYED AND VERIFIED
 
-Base V31.12 main 39340b393d1cfa956e3c16467706fa46e7ddbc26. Branch v31-12-1-storage-recovery based on verified docs 6b414bef, implementation 21600ffcc90483867fe49398d0270b3555091f8d. Production authorized Dec 29 ET, PR #73. No egress, polling, account or server changes. Local quota reproduced. Exact iPad storage composition, export failure and freeze duration unknown. No causal link established to the Supabase safeguards.
+Production verified 2026-12-29 ET. PR #73 candidate 32cfdd9cffc389ed124d9d139a1ece524a5cc13f, main dd450be795ed0eae7c911d47ac697a9dddf03746, Vercel READY dpl_DhSgXYBRVQgt3Xvf9LjMho7JfqUb on k-market-state.vercel.app. All nine release files match candidate. Live HTML, worker and both changed scripts HTTP 200 with exact release contents. CI 52549861090 passed including Node, targeted egress and Chromium. Local fresh PWA offline reload passed. No error/fatal server log groups on initial check. Physical iPad, authenticated sync and in-place device upgrade untested. Preserve DKH2 reader on rollback.
 
-Passed node syntax and storage-pressure.test.cjs (1,800 synthetic checkpoints, denied writes, corruption, incremental consolidation). Local isolated Chromium touch simulation 1194 and 1440 real localStorage exhaustion, 650 synthetic checkpoints preserved, one submitted note after reload. Blocked writes at 390 verified retained input, full v2 download with unsaved note, retry and reload. Empty journal raw recovery also exercised. No physical Safari, authenticated sync, live data or offline PWA update tests. Versioned assets and title synchronized. No automatic Vercel preview. Verify production alias and device behavior. Keep the DKH2 reader in any rollback. Continued growth can still exhaust storage. Profile cloud digest and merge on device if touch latency persists.
+No release work pending for this incident. Monitor actual on-device save, export and touch latency. Continued growth may exhaust localStorage again. No causal link established to egress safeguards. Further storage migration is not approved.
 
 ## V31.12 — Editable Levels search and batch style — DEPLOYED AND VERIFIED
 
