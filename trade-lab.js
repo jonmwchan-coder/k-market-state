@@ -32,6 +32,7 @@ function persist(next,fromCloud=false){
  }catch(e){showStorageIssue(e);return false;}
 }
 // V25.9: frequent state and checkpoint saves are individually durable.
+let lastFullFailure=-Infinity,draftWriteFailed=false;
 let compactTimer=null,archiveRenderTimer=null;
 const draftTextBuffer=C.createTextSaveBuffer(()=>{if(restoreInProgress)return false;draft.fields=readFields();const attempted=draft,ok=saveDraft();if(!ok){draft=attempted;return false;}refreshGate();return true;});
 const reviewTextBuffers=new Map();
@@ -52,7 +53,7 @@ function queueHistoryCompaction(){
 }
 function appendHistoryEvent(field,event){
  if(restoreInProgress||storageFault)return false;
- try{historyStorage.append(field,event);}catch(e){console.warn('Incremental save unavailable; using verified compact save',e);return false;}
+ try{historyStorage.withSpace(()=>historyStorage.append(field,event));}catch(e){console.warn('Incremental save unavailable; using verified compact save',e);return false;}
  const rows=[...(store[field]||[]).filter(x=>x.id!==event.id),event];if(field==='states')rows.sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));
  store={...store,[field]:rows};if(!pendingStateEvents.length)clearStorageIssue();
  try{window.DKTradeLabCloud?.schedule();queueHistoryCompaction();}catch(e){console.warn('Incremental event saved; follow-up scheduling failed',e);}
@@ -69,13 +70,17 @@ function saveDraft(){
    if(!checkpointDraft(previous,'retained_before_close')){draft=previous;return false;}
   }
   if(meaningfulCapture(draft))draft.lastSavedMarket=C.draftSavedMarket(draft,snapshot());
-  localStorage.setItem(DRAFT,JSON.stringify(draft));clearTimeout(draftBackupTimer);draftBackupTimer=null;
+  const raw=JSON.stringify(draft);
+  historyStorage.withSpace(()=>localStorage.setItem(DRAFT,raw));
+  if(localStorage.getItem(DRAFT)!==raw)throw Error('Draft read-back failed.');
+  draftWriteFailed=false;
+  clearTimeout(draftBackupTimer);draftBackupTimer=null;
   if(meaningfulCapture(draft)){
    if(textPending){if(!checkpointDraft(draft))return false;}
    else draftBackupTimer=setTimeout(()=>{draftBackupTimer=null;checkpointDraft(draft);},1500);
   }
   draftTextBuffer.cancel();window.DKTradeLabCloud?.schedule();return true;
- }catch(e){$('dkJStatus').textContent='Draft storage unavailable — do not close the app.';return false;}
+ }catch(e){draftWriteFailed=true;showStorageIssue(e);$('dkJStatus').textContent='Draft storage unavailable — do not close the app.';return false;}
 }
 function recordMarketObservation(event){
  if(event?.recordingVersion!==1||typeof event.id!=='string'||!Number.isFinite(event.at)||typeof event.deviceId!=='string')return false;
@@ -148,9 +153,15 @@ const layout=document.createElement('style');layout.textContent=
 layout.textContent+='@media(min-width:700px){.dk-form select,.dk-form input:not([type=checkbox]),.dk-nav button,.dk-actions button{min-height:52px}.dk-chips label{min-height:48px;font-size:16px}.dk-chips input{width:20px;height:20px}.dk-card textarea{min-height:112px}.dk-actions{gap:12px}.dk-form{gap:14px}}';layout.textContent+=`.dk-order{width:100%;border:1px solid #a78bfa;border-radius:14px;background:#6d28d9;color:white;padding:15px;font:inherit;font-weight:700;font-size:18px;min-height:50px;cursor:pointer;grid-column:1/-1}.dk-nav button:last-child{flex:0 0 48px;font-size:22px}.dk-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.dk-head h2{margin:0}.dk-icon-actions{display:flex;gap:8px}.dk-icon-actions button{min-width:48px;font-size:22px}.dk-state-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:14px 0}.dk-state-cell{background:#1b1625;border:1px solid #3a2e49;padding:10px 6px;border-radius:12px;text-align:center;min-width:0}.dk-state-cell small{display:block}.dk-state-cell strong{display:block;font-size:16px;margin-top:6px;overflow-wrap:anywhere}.dk-good{color:#86efac}.dk-bad{color:#fca5a5}.dk-neutral{color:#ddd6fe}.dk-flow{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.dk-flow span{border:1px solid #3a2e49;border-radius:8px;padding:8px;font-weight:600;font-size:13px}.dk-flow .dk-good{border-color:#166534}.dk-flow .dk-bad{border-color:#7f1d1d}.dk-pa-chip{background:#241b34!important}.dk-modal{width:min(540px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1px solid #6d5490;border-radius:18px;padding:20px;background:#17121f;color:#f7f2ff}.dk-modal::backdrop{background:#0009}.dk-modal .dk-form{margin:12px 0}.dk-record-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.dk-record-top button{flex:none;min-width:44px}.dk-panel details summary{cursor:pointer;padding:9px 0}.dk-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dk-note-status{font-size:12px;color:#b8aec7}.dk-record-note{white-space:pre-wrap;overflow-wrap:anywhere}.dk-panel input,.dk-panel select,.dk-panel textarea{box-sizing:border-box}@media(max-width:650px){.dk-state-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.dk-state-cell strong{font-size:14px}.dk-nav button:last-child{flex-basis:42px}.dk-nav button{padding:8px 9px}}`;document.head.append(layout);
 const original=document.querySelector('main.app');
 let storageBanner=null,storageBannerText=null,storageExportStatus=null;
-function makeStorageBanner(){if(storageBanner)return;storageBanner=el('section');storageBanner.id='dkStorageIssue';storageBanner.hidden=true;storageBanner.setAttribute('role','region');storageBanner.setAttribute('aria-label','Journal storage warning');storageBannerText=el('p');storageBannerText.setAttribute('role','alert');storageBannerText.style.margin='0 0 6px';const title=el('strong','Journal save needs attention'),actions=el('div',undefined,'dk-actions'),retry=el('button','Retry save'),backup=el('button','Export read-only backup');retry.type=backup.type='button';retry.onclick=()=>{if(storageFault){storageExportStatus.textContent='Storage could not be read. Export first, then reopen the app.';return;}if(persist(store))showCaptureReceipt('Storage writable again','Retry any failed trade or journal submission');};backup.onclick=async()=>{backup.disabled=true;try{storageExportStatus.textContent='Preparing a backup without saving or syncing…';const result=await exportStorageEmergency();storageExportStatus.textContent=result;}catch(e){storageExportStatus.textContent='Backup failed: '+(e.message||String(e));}finally{backup.disabled=false;}};storageExportStatus=el('p','','dk-status');actions.append(retry,backup);storageBanner.append(title,storageBannerText,actions,storageExportStatus);original.before(storageBanner);}
+function makeStorageBanner(){if(storageBanner)return;storageBanner=el('section');storageBanner.id='dkStorageIssue';storageBanner.hidden=true;storageBanner.setAttribute('role','region');storageBanner.setAttribute('aria-label','Journal storage warning');storageBannerText=el('p');storageBannerText.setAttribute('role','alert');storageBannerText.style.margin='0 0 6px';const title=el('strong','Journal save needs attention'),actions=el('div',undefined,'dk-actions'),retry=el('button','Retry save'),backup=el('button','Export read-only backup');retry.type=backup.type='button';retry.onclick=()=>{if(storageFault){storageExportStatus.textContent='Storage could not be read. Export first, then reopen the app.';return;}lastFullFailure=-Infinity;
+ if(!saveDailyNote()||!persist(store)){storageExportStatus.textContent='Save still blocked. Keep this screen open and export a copy.';return;}
+ if(draftWriteFailed||draftTextBuffer.pending()||$('dkTradeNoteDraft')?.value){
+  draft.fields=readFields();
+  if(!saveDraft()||!checkpointDraft(draft)){showStorageIssue(storageIssue||Error('Draft checkpoint failed. Keep this page open.'));return;}
+ }
+ clearStorageIssue();showCaptureReceipt('Storage writable again','Check retained text and retry any failed submission');};backup.onclick=async()=>{backup.disabled=true;try{storageExportStatus.textContent='Preparing a backup without saving or syncing…';const result=await exportStorageEmergency();storageExportStatus.textContent=result;}catch(e){storageExportStatus.textContent='Backup failed: '+(e.message||String(e));}finally{backup.disabled=false;}};storageExportStatus=el('p','','dk-status');actions.append(retry,backup);storageBanner.append(title,storageBannerText,actions,storageExportStatus);original.before(storageBanner);}
 function showStorageIssue(e){storageIssue=e;console.warn('Journal persistence failed',e);makeStorageBanner();const name=e?.name||'Error',reason=e?.message||String(e);const message=(name==='QuotaExceededError'?'Browser site storage quota reached (not necessarily device disk space).':name==='SecurityError'?'Browser storage access denied.':name+': '+reason)+' Existing saved history has not been intentionally deleted. '+(pendingStateEvents.length?pendingStateEvents.length+' Market State observation(s) not saved; retained in this open session. ':'')+'Export before closing if the warning remains.';if(storageBannerText.textContent!==message)storageBannerText.textContent=message;storageBanner.hidden=false;}
-function clearStorageIssue(){storageIssue=null;if(storageBanner)storageBanner.hidden=true;}
+function clearStorageIssue(){if(draftWriteFailed)return;storageIssue=null;if(storageBanner)storageBanner.hidden=true;}
 layout.textContent+='#dkStorageIssue{box-sizing:border-box;width:min(1080px,100%);margin:0 auto 10px;padding:12px;border:1px solid #fbbf24;border-radius:12px;color:#fef3c7;background:#392714;font:inherit;overflow-wrap:anywhere}#dkStorageIssue[hidden]{display:none!important}#dkStorageIssue strong{display:block;margin-bottom:6px}#dkStorageIssue button{background:#262032;color:#fef3c7;border:1px solid #ae854b;padding:7px;border-radius:7px;font-size:13px}#dkStorageIssue .dk-status:empty{display:none}';
 layout.textContent+='#dk-replay{width:100%;max-width:none;min-width:0}#dk-replay .dk-card{min-width:0}#dkChart{min-width:0}#dkChart .dk-chart-host{height:clamp(300px,45vh,520px);width:100%;margin-top:8px;overflow:hidden}#dkReplayToolbar{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);z-index:8;background:#121019;border:1px solid #332a40;border-radius:12px;padding:8px;margin:12px 0}#dkReplayToolbar button{flex:0 0 auto;display:grid;place-items:center;min-width:48px;min-height:46px;padding:7px 10px}#dkReplayToolbar button svg{width:25px;height:25px;pointer-events:none}#dkReplayToolbar button[aria-pressed=true]{background:#6d28d9;border-color:#c4b5fd}#dkReplayToolbar #dkReveal{font-size:13px;padding:8px 12px}#dkNoteDateStatus{color:#b8aec7;margin:5px 0 0}#dkNoteDateStatus.dk-past-note{color:#fbbf24;font-weight:700}#dkNoteHistoryList{display:grid;gap:8px;margin-top:8px}#dkNoteHistoryList pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;color:#e8def8}#dkSavedDraftsList{display:grid;gap:8px;margin-top:8px}#dkNoteUndo,#dkNoteRedo{font-size:22px;min-width:44px;padding:5px 10px}#dkNoteStatus{font-size:12px;text-align:right}';
 layout.textContent+=
@@ -1160,7 +1171,11 @@ function checkpointDraft(value=draft,reason='autosave'){
  const content=v=>{const {lastSavedMarket,...rest}=v||{};return JSON.stringify(rest);};
  if(reason!=='cleared_form'&&prior?.savedMarket&&content(prior.draft)===content(copy)&&C.savedMarketSignature(prior.savedMarket)===C.savedMarketSignature(savedMarket))return true;
  const now=Date.now(),entry={id:uid(),draftId:copy.handoffId,deviceId:captureDeviceId,savedAt:now,recordedAt:now,reason,draft:copy,savedMarket};
- const ok=appendHistoryEvent('captureDrafts',entry)||persist({...store,captureDrafts:[...(store.captureDrafts||[]),entry]});
+ let ok=appendHistoryEvent('captureDrafts',entry);
+ if(!ok&&(reason!=='autosave'||performance.now()-lastFullFailure>30000)){
+  ok=persist({...store,captureDrafts:[...(store.captureDrafts||[]),entry]});
+  if(!ok&&storageIssue?.name==='QuotaExceededError')lastFullFailure=performance.now();
+ }
  if(ok&&value===draft)try{draft.lastSavedMarket=savedMarket;localStorage.setItem(DRAFT,JSON.stringify(draft));}catch(e){}
  if(!ok)tell('dkJStatus','Draft backup not saved; original local draft is retained. Export history before closing.');
  if(ok)scheduleArchiveRender();return ok;
@@ -1647,7 +1662,7 @@ function updateNoteControls(){
 function readPending(key){try{return JSON.parse(localStorage.getItem(key)||'null');}catch(e){return null;}}
 function writePending(){
  if(!notePendingId)notePendingId=uid();
- try{localStorage.setItem(NOTE_PENDING,JSON.stringify({id:notePendingId,day:noteDay,text:studio.text,parents:[...noteParents],recordedAt:Date.now()}));return true;}
+ try{historyStorage.withSpace(()=>localStorage.setItem(NOTE_PENDING,JSON.stringify({id:notePendingId,day:noteDay,text:studio.text,parents:[...noteParents],recordedAt:Date.now()})));return true;}
  catch(e){return false;}
 }
 function clearPending(){
@@ -2845,15 +2860,26 @@ async function makeFullBackup(cloudStatus=null,{readOnly=false}={}){
  const emergencyEvents=readOnly?[...pendingStateEvents,...(window.dkMarketRecorderRecoveryEvents?.()||[])]:[];
  const pendingCount=new Set(emergencyEvents.map(x=>x.id)).size;
  if(pendingCount){const map=new Map(disk.states.map(x=>[x.id,x]));for(const row of emergencyEvents)if(!map.has(row.id))map.set(row.id,row);disk={...disk,states:[...map.values()].sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)))};}
- const payload=JSON.parse(JSON.stringify({store:disk,activeCaptureDraft:draft,datasets:savedCandles,preferences:backupPreferences(),owner:localStorage.getItem('dk-trade-lab-owner-v1')||null}));
+ const payload=JSON.parse(JSON.stringify({store:disk,activeCaptureDraft:readOnly&&$('dkTradeNoteDraft')?.value?{...draft,fields:{...draft.fields,tradeNoteDraft:$('dkTradeNoteDraft').value}}:draft,datasets:savedCandles,preferences:backupPreferences(),owner:localStorage.getItem('dk-trade-lab-owner-v1')||null}));
  validateBackupPayload(payload);
  const counts=backupCounts(payload),sha256=await backupHash(payload);
  return {schema:FULL_BACKUP_SCHEMA,formatVersion:2,exportedAtUtc:new Date().toISOString(),scope:readOnly?'Emergency read-only local snapshot; no write or sync attempted. '+pendingCount+' in-memory Market State observation(s) included.':cloudStatus?.complete?'Local snapshot after a completed cloud sync':'Local snapshot; latest cloud coverage not confirmed',cloudStatus,counts,sha256,payload};
 }
+let emergencyURL;
+function offerEmergencyFile(data,name){
+ const file=new File([JSON.stringify(data)],name,{type:'application/json'});
+ if(emergencyURL)URL.revokeObjectURL(emergencyURL);
+ emergencyURL=URL.createObjectURL(file);
+ const link=el('a','Save backup file');link.href=emergencyURL;link.download=name;
+ link.style.cssText='color:white;display:block;padding:12px;text-decoration:underline';
+ storageBanner.querySelector('a')?.remove();storageBanner.append(link);
+ try{link.click();}catch{} // Keep the link available for a fresh user gesture on iPad.
+}
 async function exportStorageEmergency(){
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
- try{const backup=await makeFullBackup({complete:false,reason:'Read-only emergency export'},{readOnly:true});download(fileFor(backup,'DK-read-only-backup-'+stamp+'.json'));return 'Read-only full backup prepared. Confirm the file is retained.';}
- catch(e){const raw={schema:'dk-emergency-raw-history-v1',exportedAtUtc:new Date().toISOString(),reason:e.message||String(e),legacy:localStorage.getItem(K),compact:localStorage.getItem(historyStorage.compactKey),incrementalHistory:historyStorage.queuedRaw(),marketRecorderRecovery:window.dkMarketRecorderRecovery?.()||{},activeDraftRaw:localStorage.getItem(DRAFT),pendingStateEvents,warning:'Raw recovery copy only; not a normal full backup and does not contain candle data.'};try{raw.migrationRecovery=await historyStorage.recovery();}catch{}download(fileFor(raw,'DK-emergency-raw-history-'+stamp+'.json'));return 'Raw history recovery file prepared; full export unavailable. Retain this and your earlier full backup.';}
+ const unsaved={tradeNote:$('dkTradeNoteDraft')?.value||'',journal:noteDirty?{day:noteDay,text:studio.text}:null};
+ try{const backup=await makeFullBackup({complete:false,reason:'Read-only emergency export'},{readOnly:true});offerEmergencyFile({...backup,unsaved},'DK-read-only-backup-'+stamp+'.json');return 'Backup prepared. If no download starts, tap Save backup file. Verify it in Files. Unsubmitted text is also in the unsaved section.';}
+ catch(e){const raw={unsaved,schema:'dk-emergency-raw-history-v1',exportedAtUtc:new Date().toISOString(),reason:e.message||String(e),legacy:localStorage.getItem(K),compact:localStorage.getItem(historyStorage.compactKey),incrementalHistory:historyStorage.queuedRaw(),marketRecorderRecovery:window.dkMarketRecorderRecovery?.()||{},activeDraftRaw:localStorage.getItem(DRAFT),pendingStateEvents,warning:'Raw recovery copy only; not a normal full backup and does not contain candle data.'};try{raw.migrationRecovery=await historyStorage.recovery();}catch{}offerEmergencyFile(raw,'DK-emergency-raw-history-'+stamp+'.json');return 'Raw history recovery file prepared; full export unavailable. Retain this and your earlier full backup.';}
 }
 async function readFullBackup(file){return verifyFullBackup(JSON.parse(await file.text()));}
 async function verifyFullBackup(obj){
