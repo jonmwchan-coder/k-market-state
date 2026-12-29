@@ -1,6 +1,8 @@
 ## V31.13 — IndexedDB journal and mobile version (2026-12-29 ET)
 
-PR #74. Verified local journal migration, durable pending writes, incremental cross-tab updates and Settings version footer. Suppress duplicate sync requests, repeated downloads of merged versions and recurring full index audits. No Supabase schema, risk bridge or authentication changes. Keep the IndexedDB reader and migration archive on rollback.
+Production verified Dec 29 ET. PR #74, tested 5d3cfe178717a3245d261b54a19287af720ecbff, main ecf2a0e5c03685872668180a2a211a405738bf1c. Vercel READY dpl_4YDCRUPHCZ54k8FBQFUaNNpk9Beu on k-market-state.vercel.app. All 12 files match candidate. Live HTML, SW, journal app, cloud, legacy reader and IndexedDB module HTTP 200 with exact release contents. Initial server error/fatal counts empty.
+
+Verified local journal migration, durable pending writes, incremental cross-tab updates and Settings version footer. Suppress duplicate sync requests, repeated downloads of merged versions and recurring full index audits. No Supabase schema, risk bridge or authentication changes. Keep the IndexedDB reader and migration archive on rollback.
 
 ## V31.12.1 — Local journal quota recovery (2026-12-29 ET)
 
