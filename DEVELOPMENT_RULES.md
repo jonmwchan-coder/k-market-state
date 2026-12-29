@@ -1,6 +1,6 @@
-## Pending V31.12 — Levels search guard
+## Pending V31.12 — Editable Levels search and batch mutation guards
 
-Typing a numeric price prefix in Levels must search all current categories for the selected ticker, not historical/retired rows or other tickers. Match AOI lower and upper bounds independently with explicit LB/UB and existing style icon; retain category identity across equal prices. Clear restores the unfiltered display; search never modifies category, selection, draft, group export/clear scope, storage or network usage. Test on narrow and desktop viewports before release.
+Numeric prefix spans all current categories within selected ticker, not historical/retired rows or other tickers. Match both AOI bounds independently, use shared ID/checkbox state, unique select-all/count, consistent category swatch and explicit LB/UB. Preserve normal table functionality, single-item Edit (no collision overwriting another item), cross-category selected-only deletion and append-only history. Query/ticker/category changes clear selection to prohibit hidden mutations. Multi-edit uses clicked source style, preserves checked targets, blocks price/label/bound edits and category-wide saves, applies compatible individual overrides after app-themed confirmation; default category visibility still applies. An unselected template is read-only. Guard against stale versions or style revisions during confirmation and double submission; projection style restriction retained. Test plain group and search modes, cross-type style copy, duplicate bound count, cancel, collisions, stale data, narrow and desktop layout. No added polling or schema changes.
 
 ## Permanent egress regression requirement
 
