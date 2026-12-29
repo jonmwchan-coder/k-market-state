@@ -3337,14 +3337,14 @@ const isZone=k=>k.endsWith('AOI');
  let browseTicker='NQ';
  function refreshTickerPicks(){const tickers=availableTickers();for(const id of ['dkLevelBrowseSymbol','dkQuickSymbol','dkLevelSymbol','dkStyleSymbol']){const select=$(id),old=select.value;opt(select,tickers);select.value=tickers.includes(old)?old:tickers.includes(browseTicker)?browseTicker:'NQ';}tickerSelect.value=tickers.includes(browseTicker)?browseTicker:'NQ';for(const select of [$('dkRangeSymbol'),$('dkRefSymbol')].filter(Boolean)){const old=select.value,options=select.name==='rangeSymbol'&&C.underlyingSymbol(old)===old&&!tickers.includes(old)?[...tickers,old]:tickers;opt(select,options);select.value=options.includes(old)?old:'NQ';}}
  tickerAdd.onclick=()=>{const sym=C.underlyingSymbol(tickerInput.value);if(!sym)return tell('dkGroupStatus','Enter a valid underlying ticker, not an option contract.');if(!customTickers.includes(sym)&&!['NQ','SPX'].includes(sym))customTickers.push(sym);try{localStorage.setItem(tickerPref,JSON.stringify(customTickers));}catch(e){tell('dkGroupStatus','Ticker preference could not be saved locally.');}tickerInput.value='';selectTicker(sym);};
- function selectTicker(sym){browseTicker=sym;refreshTickerPicks();activateWorkspaceCategory(workspaceKind);}
+ function selectTicker(sym){browseTicker=sym;refreshTickerPicks();activateWorkspaceCategory(workspaceKind,true);}
  tickerSelect.onchange=()=>selectTicker(tickerSelect.value);
  const levelPanels={};for(const [i,key,title] of [[1,'quick','Add one level / AOI'],[2,'bulk','Bulk import / replace'],[3,'style','Chart styles']]){const section=panels.levels.children[i];const detail=el('details',undefined,'dk-card dk-level-editor');detail.append(el('summary',title));while(section.firstChild){const n=section.firstChild;if(n.tagName==='H2')n.remove();else detail.append(n);}section.replaceWith(detail);levelPanels[key]=detail;}
  layout.textContent+='.dk-level-tickerbar{display:grid;grid-template-columns:minmax(70px,1fr) minmax(80px,1.2fr) auto;gap:6px;align-items:center;margin:8px 0}.dk-level-tickerbar button{padding:6px 9px;font-size:12px;min-height:42px}.dk-level-tickerbar input,.dk-level-tickerbar select{font-size:14px;padding:6px}.dk-level-editor>summary{font-weight:750;padding:5px 0}.dk-level-editor[open]>summary{margin-bottom:10px}#dkLevelsList .dk-level-group{padding:8px 9px}#dkLevelsList .dk-level-group>summary{font-size:14px;font-weight:750;cursor:pointer}#dkLevelsList .dk-level-group .dk-actions{gap:5px;margin:8px 0}#dkLevelsList .dk-level-group button{min-height:36px;padding:5px 9px;font-size:12px;flex:0 1 auto}#dkLevelsList .dk-level-line{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-top:1px solid #332a40;font-size:12px;overflow-wrap:anywhere}#dkLevelsList .dk-level-history{max-height:260px;overflow:auto;margin-top:8px}';
 
 
  // Level Workspace: preserve existing import controls and append-only level events.
- let workspaceKind='DK',workspaceSelected=new Set(),workspaceEdit=null,workspaceHistory=false,workspaceStyleScope='category',workspaceStyleTouched=new Set(),workspaceStyleBaseline=null,workspaceStyleRows=[];
+ let workspaceKind='DK',workspaceSelected=new Set(),workspaceEdit=null,workspaceHistory=false,workspaceStyleScope='category',workspaceStyleTouched=new Set(),workspaceStyleBaseline=null,workspaceStyleRows=[],workspaceStyleSourceId=null,workspaceActionPending=false,workspaceTableScope=null;
  const levelPage=panels.levels,oldList=$('dkLevelsList'),oldStatus=$('dkGroupStatus'),oldSection=levelPage.children[0];
  const workspace=el('div',undefined,'dk-level-workspace');workspace.id='dkLevelWorkspace';
  function lwButton(id,title,fn,cls){const b=el('button',title,cls);b.type='button';if(id)b.id=id;b.onclick=fn;return b;}
@@ -3356,14 +3356,12 @@ const isZone=k=>k.endsWith('AOI');
  headerActions.append(addLevelBtn,bulkBtn,exportInstrumentBtn,replayBtn);header.append(heading,headerActions);
  const instrumentBar=el('div',undefined,'dk-lw-instruments'),nqButton=lwButton('dkLWNQ','NQ',()=>selectTicker('NQ')),spxButton=lwButton('dkLWSPX','SPX',()=>selectTicker('SPX'));instrumentBar.append(nqButton,spxButton,tickerBar);
  tickerSelect.setAttribute('aria-label','Browse instrument / other ticker');tickerAdd.textContent='Add ticker';
- // Read-only, ticker-wide numeric search. Never changes the active group or selected rows.
- const levelSearchBox=el('div',undefined,'dk-lw-searchbox'),levelSearch=el('input'),levelSearchClear=lwButton('dkLWSearchClear','×',()=>{levelSearch.value='';renderLevelSearch();levelSearch.focus();});
- levelSearch.id='dkLWSearch';levelSearch.type='text';levelSearch.inputMode='decimal';levelSearch.autocomplete='off';levelSearch.placeholder='Search';levelSearch.setAttribute('aria-label','Search prices across all categories for selected ticker');levelSearch.setAttribute('aria-controls','dkLWSearchResults');
+ // Ticker-wide search uses the same editable table and selection scope as the regular workspace.
+ const levelSearchBox=el('div',undefined,'dk-lw-searchbox'),levelSearch=el('input'),levelSearchClear=lwButton('dkLWSearchClear','×',()=>{levelSearch.value='';handleWorkspaceSearch();levelSearch.focus();});
+ levelSearch.id='dkLWSearch';levelSearch.type='text';levelSearch.inputMode='decimal';levelSearch.autocomplete='off';levelSearch.placeholder='Search';levelSearch.setAttribute('aria-label','Search prices across all categories for selected ticker');levelSearch.setAttribute('aria-controls','dkLevelsList');
  levelSearchClear.setAttribute('aria-label','Clear price search');levelSearchClear.hidden=true;
  levelSearchBox.append(levelSearch,levelSearchClear);instrumentBar.append(levelSearchBox);
- const levelSearchResults=el('section',undefined,'dk-lw-search-results'),levelSearchStatus=el('p',undefined,'dk-lw-search-status'),levelSearchList=el('div',undefined,'dk-lw-search-list');
- levelSearchResults.id='dkLWSearchResults';levelSearchResults.setAttribute('aria-label','Price search results');levelSearchResults.hidden=true;levelSearchStatus.setAttribute('role','status');levelSearchStatus.setAttribute('aria-live','polite');levelSearchResults.append(levelSearchStatus,levelSearchList);
- let levelSearchRows=[];
+ function workspaceSearchActive(){return !!levelSearch.value.trim();}
  function levelSearchMatches(rows,query){
   const prefix=String(query).trim().replace(/[,\s]/g,'');
   if(!/^\d+(?:\.\d*)?$/.test(prefix))return [];
@@ -3378,32 +3376,22 @@ const isZone=k=>k.endsWith('AOI');
   }
   return matches.sort((a,b)=>a.price-b.price||String(a.row.kind).localeCompare(String(b.row.kind))||String(a.row.label).localeCompare(String(b.row.label))||a.bound.localeCompare(b.bound));
  }
- function renderLevelSearch(rows){
-  if(rows)levelSearchRows=uniqueActive(rows);
-  const query=levelSearch.value.trim();levelSearchResults.hidden=!query;levelSearchClear.hidden=!query;
-  if(!query){levelSearchList.replaceChildren();levelSearchStatus.textContent='';return;}
-  const matches=levelSearchMatches(levelSearchRows,query);
-  levelSearchStatus.textContent=browseTicker+' · '+matches.length+' '+(matches.length===1?'match':'matches')+' · All categories';
-  const fragment=document.createDocumentFragment();
-  for(const {row,shown,bound} of matches){
-   const result=el('div',undefined,'dk-lw-search-result');
-   const category=el('span',undefined,'dk-lw-search-category');category.append(workspaceLevelSample(row),document.createTextNode(row.kind));
-   const price=el('strong',shown,'dk-lw-search-price');const type=el('span',bound||'Level','dk-lw-search-type');
-   type.title=bound==='UB'?'Upper boundary':bound==='LB'?'Lower boundary':'Individual level';type.setAttribute('aria-label',type.title);
-   const label=el('span',row.label||'','dk-lw-search-label');result.append(price,category,type,label);fragment.append(result);
-  }
-  if(!matches.length)fragment.append(el('p','No matching prices.','dk-muted'));
-  levelSearchList.replaceChildren(fragment);levelSearchList.scrollTop=0;
+ function uniqueMatchingLevels(matches){return [...new Map(matches.map(match=>[match.row.id,match.row])).values()];}
+ function handleWorkspaceSearch(){
+  workspaceHistory=false;
+  // No hidden selection can survive a changed query. Preserve an unrelated unsaved Add form.
+  if(workspaceSelected.size||workspaceEdit)setWorkspaceSelection([]);
+  else {refreshLevels();loadStyle();}
  }
- levelSearch.addEventListener('input',()=>renderLevelSearch());
- levelSearch.addEventListener('keydown',event=>{if(event.key==='Escape'&&levelSearch.value){event.preventDefault();levelSearch.value='';renderLevelSearch();}});
+ levelSearch.addEventListener('input',handleWorkspaceSearch);
+ levelSearch.addEventListener('keydown',event=>{if(event.key==='Escape'&&levelSearch.value){event.preventDefault();levelSearch.value='';handleWorkspaceSearch();}});
 
  const grid=el('div',undefined,'dk-lw-grid'),categories=el('aside',undefined,'dk-lw-panel dk-lw-categories'),center=el('section',undefined,'dk-lw-panel dk-lw-center'),editor=el('aside',undefined,'dk-lw-panel dk-lw-editor');
  const catList=el('div',undefined,'dk-lw-catlist');catList.id='dkLWCats';categories.append(el('h3','Categories'),catList);
  const centerHead=el('div',undefined,'dk-lw-centerhead'),centerTitle=el('h3');centerTitle.id='dkLWTitle';
  const histBtn=lwButton('dkLWHistory','History',()=>{workspaceHistory=!workspaceHistory;setWorkspaceSelection([]);});histBtn.setAttribute('aria-pressed','false');centerHead.append(centerTitle,histBtn);
  const selectionBar=el('div',undefined,'dk-lw-selection'),selectedCount=el('strong');selectedCount.id='dkLWSelected';selectionBar.id='dkLWSelection';selectionBar.hidden=true;
- const bulkStyleBtn=lwButton('dkLWStyleSelected','Change style',()=>{workspaceStyleScope='selected';loadStyle();levelPanels.style.open=true;levelPanels.style.scrollIntoView({block:'nearest'});});
+ const bulkStyleBtn=lwButton('dkLWStyleSelected','Change style',()=>openWorkspaceStyle());
  const deleteBtn=lwButton('dkLWDelete','Delete',()=>deleteWorkspaceSelection(),'dk-lw-danger'),clearSelectionBtn=lwButton('dkLWClearSelection','Clear',()=>setWorkspaceSelection([]));
  selectionBar.append(selectedCount,bulkStyleBtn,deleteBtn,clearSelectionBtn);
  const groupTools=el('div',undefined,'dk-lw-actions'),exportBtn=lwButton('dkLWExport','Export group',()=>exportGroup(browseTicker,workspaceKind)),clearBtn=lwButton('dkLWClearGroup','Clear group',()=>clearGroup(browseTicker,workspaceKind),'dk-lw-danger');groupTools.append(exportBtn,clearBtn);
@@ -3454,60 +3442,82 @@ const isZone=k=>k.endsWith('AOI');
  dropzone.addEventListener('dragover',e=>{e.preventDefault();dropzone.classList.add('is-dragging');});
  dropzone.addEventListener('dragleave',()=>dropzone.classList.remove('is-dragging'));
  dropzone.addEventListener('drop',e=>{e.preventDefault();dropzone.classList.remove('is-dragging');const files=e.dataTransfer?.files;if(files?.length===1)readBulkFile(files[0]);else tell('dkLevelStatus','Choose one TXT or CSV file.');});
- workspace.append(header,instrumentBar,levelSearchResults,grid,bulkDialog);oldSection.remove();levelPage.append(workspace);
- function workspaceRows(){return uniqueActive(groupRows(browseTicker,workspaceKind)).sort((a,b)=>a.low-b.low);}
+ workspace.append(header,instrumentBar,grid,bulkDialog);oldSection.remove();levelPage.append(workspace);
+ function workspaceRows(all=activeNow().filter(x=>x.symbol===browseTicker)){return workspaceSearchActive()?uniqueMatchingLevels(levelSearchMatches(uniqueActive(all),levelSearch.value)):uniqueActive(all.filter(r=>r.kind===workspaceKind)).sort((a,b)=>a.low-b.low);}
  function selectedWorkspaceRows(){return workspaceRows().filter(r=>workspaceSelected.has(r.id));}
  function levelStyleKey(r){return r.kind==='DK'?r.symbol+'|DK|'+r.low:r.key;}
+ function workspaceIdentity(r){return JSON.stringify([r.symbol,r.kind,levelStyleKey(r)]);}
+ function workspaceTargetRows(active,selected){const identities=new Set(selected.map(workspaceIdentity));return active.filter(r=>identities.has(workspaceIdentity(r)));}
+ function workspaceSelectionToken(){return JSON.stringify([browseTicker,workspaceKind,workspaceHistory,levelSearch.value.trim(),[...workspaceSelected].sort()]);}
  const overrideKind='Level override';
- function levelOverride(r){
-  const result={};for(const event of (store.styles||[]).filter(x=>x.kind===overrideKind&&x.symbol===r.symbol&&x.levelKind===r.kind&&x.levelKey===levelStyleKey(r)).sort((a,b)=>a.recordedAt-b.recordedAt||String(a.id).localeCompare(String(b.id))))Object.assign(result,event.patch||{});
+ function levelOverride(r,styles=store.styles||[]){
+  const result={};for(const event of styles.filter(x=>x.kind===overrideKind&&x.symbol===r.symbol&&x.levelKind===r.kind&&x.levelKey===levelStyleKey(r)).sort((a,b)=>a.recordedAt-b.recordedAt||String(a.id).localeCompare(String(b.id))))Object.assign(result,event.patch||{});
   return result;
  }
  function levelStyleFor(r){const category=styleFor(r.symbol,r.kind),override=levelOverride(r);return {...category,...override,hidden:!!category.hidden||!!override.hidden};}
+ function resetWorkspaceCategoryStyle(){
+  $('dkStyleSymbol').value=browseTicker;$('dkStyleKind').value=workspaceKind==='IL'?'IH':workspaceKind;
+ }
  function resetWorkspaceFields(){
   workspaceEdit=null;$('dkQuickSymbol').value=browseTicker;$('dkQuickKind').value=workspaceKind;
   for(const id of ['dkQuickLow','dkQuickHigh','dkQuickLabel'])$(id).value='';
   updateQuickKind();
  }
  function setWorkspaceSelection(ids){
-  workspaceSelected=new Set(ids);const rows=selectedWorkspaceRows();
+  workspaceSelected=new Set(ids);workspaceStyleSourceId=null;const rows=selectedWorkspaceRows();
   workspaceStyleScope=rows.length&&rows.every(r=>!r.projectionDate)?'selected':'category';
+  if(workspaceStyleScope==='category')resetWorkspaceCategoryStyle();
   if(rows.length===1&&!rows[0].projectionDate)startWorkspaceEdit(rows[0]);else resetWorkspaceFields();
   refreshLevels();loadStyle();
  }
  function updateWorkspaceEditor(count=0){
-  editHeading.textContent=workspaceEdit?'Edit level / AOI':count>1?'Multiple levels selected':'Add level / AOI';
+  editHeading.textContent=workspaceEdit?'Edit level / AOI':count>1?'Batch edit · style only':'Add level / AOI';
   const blocked=count>1||count===1&&selectedWorkspaceRows()[0]?.projectionDate;
   for(const id of ['dkQuickSymbol','dkQuickKind','dkQuickLow','dkQuickHigh','dkQuickLabel','dkQuickSave'])$(id).disabled=!!blocked||!!workspaceEdit&&['dkQuickSymbol','dkQuickKind'].includes(id)||id==='dkQuickHigh'&&!isZone($('dkQuickKind').value);
-  $('dkQuickSave').textContent=workspaceEdit?'Save changes':'Save level';cancelEdit.hidden=!workspaceEdit;
+  $('dkQuickSave').textContent=workspaceEdit?'Save changes':'Save level';cancelEdit.hidden=!workspaceEdit;levelPanels.quick.hidden=count>1;
  }
  function startWorkspaceAdd(){
-  workspaceSelected.clear();workspaceStyleScope='category';resetWorkspaceFields();
+  workspaceSelected.clear();workspaceStyleSourceId=null;workspaceStyleScope='category';resetWorkspaceFields();resetWorkspaceCategoryStyle();
   levelPanels.quick.open=true;refreshLevels();loadStyle();
  }
  function startWorkspaceEdit(r){
   if(r.projectionDate)return tell('dkGroupStatus','Opening-range projections are generated from candles in Replay.');
   workspaceEdit={id:r.id,key:r.key,symbol:r.symbol,kind:r.kind};$('dkQuickSymbol').value=r.symbol;$('dkQuickKind').value=r.kind;updateQuickKind();$('dkQuickLow').value=String(r.low);$('dkQuickHigh').value=isZone(r.kind)?String(r.high):'';$('dkQuickLabel').value=r.label;levelPanels.quick.open=true;updateWorkspaceEditor(1);
  }
- function activateWorkspaceCategory(kind){
-  workspaceKind=kind;workspaceHistory=false;workspaceSelected.clear();workspaceEdit=null;workspaceStyleScope='category';
+ function activateWorkspaceCategory(kind,keepSearch=false){
+  if(!keepSearch)levelSearch.value='';
+  workspaceKind=kind;workspaceHistory=false;workspaceSelected.clear();workspaceEdit=null;workspaceStyleSourceId=null;workspaceStyleScope='category';
   $('dkStyleSymbol').value=browseTicker;$('dkStyleKind').value=kind==='IL'?'IH':kind;
   $('dkLevelSymbol').value=browseTicker;$('dkLevelKind').value=kind;invalidateLevelPreview();startWorkspaceAdd();
+ }
+ function openWorkspaceStyle(source=null){
+  const rows=selectedWorkspaceRows();if(!rows.length||rows.some(r=>r.projectionDate))return tell('dkGroupStatus','Select saved levels only for styling. Replay projections keep their generated style.');
+  workspaceStyleScope='selected';workspaceStyleSourceId=(source&&!source.projectionDate?source:rows.find(r=>r.id===workspaceStyleSourceId)||rows[0]).id;
+  if(rows.length>1)resetWorkspaceFields();updateWorkspaceEditor(rows.length);loadStyle();levelPanels.style.open=true;levelPanels.style.scrollIntoView({block:'nearest'});
+ }
+ function editWorkspaceRow(r){
+  if(selectedWorkspaceRows().length>1){openWorkspaceStyle(r);return;}
+  setWorkspaceSelection([r.id]);if(innerWidth<800)editor.scrollIntoView({block:'start'});
  }
  function openWorkspaceImport(){
   $('dkLevelSymbol').value=browseTicker;$('dkLevelKind').value=workspaceKind;$('dkLevelTime').value=C.etInput();fileReadToken++;setImportSource('paste');invalidateLevelPreview();bulkDialog.showModal();bulkClose.focus();
  }
- function deleteWorkspaceSelection(){
+ async function deleteWorkspaceSelection(){
+  if(workspaceActionPending)return;
   const selected=selectedWorkspaceRows();if(!selected.length)return;
-  const identity=new Set(selected.map(levelStyleKey)),rows=groupRows(browseTicker,workspaceKind).filter(r=>identity.has(levelStyleKey(r)));
-  const warning=selected.some(r=>r.projectionDate)?' Automatic opening-range projections may still appear in Replay.':'';
-  if(!confirm('Remove '+selected.length+' selected '+browseTicker+' '+workspaceKind+' level(s) from the current map? Historical versions are retained.'+warning))return;
-  if(retireMany(rows)){startWorkspaceAdd();tell('dkGroupStatus',selected.length+' level(s) removed prospectively. History retained.');}
+  const token=workspaceSelectionToken(),rows=workspaceTargetRows(activeNow(),selected),warning=selected.some(r=>r.projectionDate)?' Automatic opening-range projections may still appear in Replay.':'';
+  workspaceActionPending=true;
+  try{
+   if(!await confirmWorkspaceAction('Delete '+selected.length+' selected level(s)?','Remove only the checked '+browseTicker+' levels / AOIs from the current map. Whole AOIs are removed even when only one bound matched. Historical versions are retained.'+warning,'Delete'))return;
+   const current=workspaceTargetRows(C.activeLevels(currentLevelEvents(),Date.now()),selected);
+   if(token!==workspaceSelectionToken()||!sameLevelVersions(rows,current))return tell('dkGroupStatus','Selection or active versions changed. Review and select again before deleting.');
+   if(retireMany(current)){startWorkspaceAdd();tell('dkGroupStatus',selected.length+' level(s) removed prospectively. History retained.');}
+  }catch(e){tell('dkGroupStatus','Delete not completed: '+e.message);}finally{workspaceActionPending=false;}
  }
 
 layout.textContent+="\n #dk-levels{width:min(1380px,100%);min-width:0;container-type:inline-size}\n #dkLevelWorkspace{display:grid;gap:12px;min-width:0;color:#eee8f7}\n #dkLevelWorkspace [hidden]{display:none!important}\n #dkLevelWorkspace h2,#dkLevelWorkspace h3,#dkLevelWorkspace p{margin:0}\n #dkLevelWorkspace h2{font-size:clamp(23px,3vw,30px);font-weight:620;letter-spacing:-.035em}\n #dkLevelWorkspace h3{font-size:15px;font-weight:620}\n #dkLevelWorkspace .dk-lw-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}\n #dkLevelWorkspace .dk-lw-header small{font-size:10px;letter-spacing:.12em;color:#c7b7df}\n #dkLevelWorkspace .dk-lw-actions,#dkLevelWorkspace .dk-lw-instruments{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0}\n #dkLevelWorkspace button{font-size:12px;min-height:42px;border-radius:7px;padding:7px 10px;font-weight:500;box-shadow:none}\n #dkLevelWorkspace button[aria-pressed=true],#dkLevelWorkspace button[aria-selected=true]{background:#4e2c80;border-color:#9366d1;color:#fff}\n #dkLevelWorkspace .dk-lw-instruments>.dk-level-tickerbar{flex:1 1 260px;margin:0;max-width:560px;min-width:0}\n #dkLevelWorkspace .dk-lw-instruments>button{min-width:70px}\n #dkLevelWorkspace .dk-lw-grid{display:grid;grid-template-columns:minmax(128px,.8fr) minmax(0,2.35fr) minmax(235px,1.38fr);gap:10px;align-items:start;min-width:0}\n #dkLevelWorkspace .dk-lw-panel{padding:11px;background:#15121e;border:1px solid #3a3047;border-radius:10px;min-width:0}\n #dkLevelWorkspace .dk-lw-catlist{display:grid;gap:3px;margin-top:10px}\n #dkLevelWorkspace .dk-lw-catlist button{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:normal;text-align:left;background:transparent;border-color:transparent;border-bottom-color:#2c2538;border-radius:5px;min-width:0;min-height:40px}\n #dkLevelWorkspace .dk-lw-catlist button[aria-selected=true]{background:#462a6d;border-color:#71529f}\n #dkLevelWorkspace .dk-lw-count{font-variant-numeric:tabular-nums;color:#cbbbe2;background:#272034;border:1px solid #4a3b60;padding:2px 6px;border-radius:5px;min-width:23px;text-align:center;font-size:11px}\n #dkLevelWorkspace .dk-lw-centerhead{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}\n #dkLevelWorkspace .dk-lw-selection{background:#2c2044;border:1px solid #7450aa;border-radius:7px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px;margin-bottom:8px}\n #dkLevelWorkspace .dk-lw-selection strong{font-size:12px;margin-right:auto}\n #dkLevelWorkspace .dk-lw-danger{color:#fecaca;border-color:#884354;background:#361d2b}\n #dkLevelWorkspace .dk-lw-tablewrap{overflow-x:auto;max-width:100%;min-width:0;margin:0 0 9px}\n #dkLevelWorkspace table{width:100%;border-collapse:collapse;font-size:12px;min-width:295px;table-layout:auto}\n #dkLevelWorkspace th{font-weight:550;color:#b5a9c8;font-size:11px;text-align:left}\n #dkLevelWorkspace th,#dkLevelWorkspace td{padding:7px 5px;border-bottom:1px solid #352c44;vertical-align:middle}\n #dkLevelWorkspace th:first-child,#dkLevelWorkspace td:first-child{width:32px;text-align:center;padding-left:0;padding-right:2px}\n #dkLevelWorkspace td:nth-child(3){font-variant-numeric:tabular-nums;white-space:nowrap}\n #dkLevelWorkspace td:nth-child(4){font-size:11px;color:#afa4bf;white-space:normal}\n #dkLevelWorkspace td:nth-child(2){overflow-wrap:anywhere}\n #dkLevelWorkspace tr[data-selected=true]{background:#2a203d}\n #dkLevelWorkspace tr button{min-height:34px;padding:4px 7px;font-size:11px}\n #dkLevelWorkspace .dk-lw-sample{display:inline-block;vertical-align:middle;width:29px;margin-right:5px;min-height:2px}\n #dkLevelWorkspace input[type=checkbox]{accent-color:#a78bfa;width:21px;height:21px;margin:5px;cursor:pointer;vertical-align:middle}\n #dkLevelWorkspace .dk-lw-editor>.dk-level-editor{padding:10px 0 0;border:0;border-radius:0;background:transparent;margin-top:8px;border-top:1px solid #392f47}\n #dkLevelWorkspace .dk-lw-editor .dk-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}\n #dkLevelWorkspace .dk-lw-editor .dk-form label{font-size:11px;font-weight:500;gap:4px}\n #dkLevelWorkspace .dk-lw-editor input:not([type=checkbox]),#dkLevelWorkspace .dk-lw-editor select{font-size:13px;min-height:40px;padding:7px;border-radius:6px}\n #dkLevelWorkspace #dkQuickSave,#dkLevelWorkspace #dkStyleSave{width:100%;margin-top:8px}\n #dkLevelWorkspace .dk-lw-editor .dk-status,#dkLevelWorkspace #dkGroupStatus{font-size:12px;margin:6px 0;min-height:0}\n #dkLevelWorkspace .dk-lw-footer{font-size:11px;color:#aa9dbf;margin:8px 0}\n #dkLWImportDialog{width:min(680px,calc(100% - 28px));max-height:90dvh;overflow:auto;border:1px solid #594675;border-radius:12px;background:#171321;color:#eee8f7;padding:16px}\n #dkLWImportDialog::backdrop{background:#08060caa}\n #dkLWImportDialog .dk-level-editor{border:0;padding:6px 0;background:transparent}\n #dkLWImportDialog textarea{min-height:140px}\n #dkLWCloseImport{float:right}\n @container (max-width:850px){#dkLevelWorkspace .dk-lw-grid{grid-template-columns:minmax(110px,.7fr) minmax(0,2fr)}#dkLevelWorkspace .dk-lw-editor{grid-column:1/-1}}\n @container (max-width:520px){#dkLevelWorkspace .dk-lw-grid{grid-template-columns:minmax(0,1fr)}#dkLevelWorkspace .dk-lw-catlist{display:flex;overflow-x:auto;gap:5px;scrollbar-width:thin;padding-bottom:4px}#dkLevelWorkspace .dk-lw-catlist button{flex:0 0 auto;white-space:nowrap}#dkLevelWorkspace .dk-lw-panel{padding:9px}#dkLevelWorkspace .dk-lw-instruments>.dk-level-tickerbar{flex-basis:100%}#dkLevelWorkspace .dk-lw-header{gap:7px}}\n";
 layout.textContent+="\n #dkLWImportDialog{box-sizing:border-box;width:min(610px,calc(100% - 24px));max-height:calc(100dvh - 28px);margin:auto;padding:20px;border:1px solid #635084;border-radius:14px;background:#1b1428;color:#f0e9fa;box-shadow:0 20px 70px #0009;overflow-y:auto}\n #dkLWImportDialog [hidden]{display:none!important}\n #dkLWImportDialog .dk-li-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}\n #dkLWImportDialog .dk-li-head h2{margin:0 0 5px;font-size:21px;letter-spacing:-.025em;font-weight:650}\n #dkLWImportDialog .dk-li-head p{margin:0;color:#baadcb;font-size:12px;line-height:1.4}\n #dkLWImportDialog #dkLWCloseImport{float:none;flex:none;background:transparent;border-color:transparent;font-size:24px;min-width:44px;height:44px;padding:0;line-height:1}\n #dkLWImportDialog .dk-li-target{padding:10px 12px;margin-bottom:13px;background:#2b2040;border:1px solid #54416f;border-radius:8px;color:#e6d5ff;font-size:13px;font-weight:600;letter-spacing:.01em}\n #dkLWImportDialog .dk-li-fields,#dkLWImportDialog .dk-li-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin-bottom:12px}\n #dkLWImportDialog label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#c9bddb;font-weight:500;min-width:0}\n #dkLWImportDialog input:not([type=file]),#dkLWImportDialog select,#dkLWImportDialog textarea{font-size:14px;min-height:44px;border-radius:8px;background:#221a30;border-color:#493960;color:#f1ebfa}\n #dkLWImportDialog .dk-li-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#161020;border:1px solid #40334f;border-radius:9px;padding:4px;margin-bottom:12px}\n #dkLWImportDialog .dk-li-tabs button{min-height:42px;border-color:transparent;background:transparent;border-radius:6px;color:#bfb0d4}\n #dkLWImportDialog .dk-li-tabs button[aria-pressed=true]{background:#593498;border-color:#8a5aca;color:#fff}\n #dkLWImportDialog .dk-li-source{min-width:0}\n #dkLWImportDialog textarea{min-height:136px;width:100%;resize:vertical;line-height:1.5;font-size:14px}\n #dkLWImportDialog .dk-li-drop{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-height:126px;border:1px dashed #8970ad;border-radius:10px;background:#21182f;padding:14px;text-align:center;cursor:pointer;overflow:hidden}\n #dkLWImportDialog .dk-li-drop:focus-within,#dkLWImportDialog .dk-li-drop.is-dragging{outline:2px solid #b892ff;background:#39245a}\n #dkLWImportDialog .dk-li-drop input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0}\n #dkLWImportDialog .dk-li-drop strong{font-weight:550;color:#e1d3f3;overflow-wrap:anywhere}\n #dkLWImportDialog .dk-li-uploadicon{font-size:27px;line-height:1;color:#c4a2f6}\n #dkLWImportDialog #dkLWImportHelp{font-size:11px;line-height:1.5;color:#ae9fc3;margin:8px 0 12px}\n #dkLWImportDialog #dkLevelTemplate{font-size:12px;min-height:44px;white-space:normal}\n #dkLWImportDialog #dkLevelStatus{font-size:12px;line-height:1.5;min-height:0;margin:0;color:#c9b9e0}\n #dkLWImportDialog #dkLevelPreview{margin:5px 0 0;max-height:180px;overflow:auto;min-width:0}\n #dkLWImportDialog #dkLevelPreview:empty{display:none}\n #dkLWImportDialog #dkLevelPreview .dk-record{padding:8px 10px;border-radius:7px;background:#1e172b;font-size:12px;min-width:0}\n #dkLWImportDialog .dk-li-footer{display:grid;grid-template-columns:minmax(70px,.75fr) minmax(70px,.75fr) minmax(120px,1.5fr);gap:7px;margin-top:15px;align-items:stretch}\n #dkLWImportDialog .dk-li-footer button{border-radius:8px;min-height:46px;white-space:normal;padding:8px;font-size:13px;font-weight:550}\n #dkLWImportDialog #dkSaveLevels{background:#6535b6;border-color:#a478f2;color:#fff}\n #dkLWImportDialog #dkSaveLevels:disabled{opacity:.45;cursor:not-allowed}\n #dkLevelWorkspace .dk-lw-sample{width:36px;height:0;min-height:0;margin-right:7px;vertical-align:middle;box-sizing:content-box}\n @media(max-width:420px){#dkLWImportDialog{padding:13px;max-height:calc(100dvh - 18px)}#dkLWImportDialog .dk-li-head h2{font-size:18px}#dkLWImportDialog .dk-li-fields{gap:7px}#dkLWImportDialog .dk-li-meta{grid-template-columns:minmax(0,1fr);gap:6px}#dkLWImportDialog #dkLevelTemplate{justify-self:start;min-height:36px}#dkLWImportDialog .dk-li-footer{grid-template-columns:minmax(62px,.7fr) minmax(62px,.7fr) minmax(105px,1.3fr);gap:5px}#dkLWImportDialog .dk-li-footer button{font-size:12px;padding:6px}}\n";
-layout.textContent+="\n #dkLevelWorkspace .dk-lw-searchbox{position:relative;display:flex;align-items:center;flex:0 0 120px;width:120px;max-width:100%;min-width:0}\n #dkLevelWorkspace #dkLWSearch{width:100%;min-width:0;min-height:42px;font-size:14px;padding:7px 31px 7px 8px;box-sizing:border-box;font-variant-numeric:tabular-nums}\n #dkLevelWorkspace #dkLWSearchClear{position:absolute;right:2px;min-width:32px;min-height:38px;border:0;background:transparent;padding:0;font-size:19px;color:#c7b7df}\n #dkLevelWorkspace .dk-lw-search-results{background:#15121e;border:1px solid #3a3047;border-radius:10px;padding:9px 11px;min-width:0}\n #dkLevelWorkspace .dk-lw-search-status{font-size:12px;color:#c7b7df;margin-bottom:5px}\n #dkLevelWorkspace .dk-lw-search-list{max-height:240px;overflow:auto;min-width:0}\n #dkLevelWorkspace .dk-lw-search-result{display:grid;grid-template-columns:minmax(88px,.8fr) minmax(118px,1fr) minmax(42px,.4fr) minmax(0,1.5fr);align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #352c44;font-size:12px}\n #dkLevelWorkspace .dk-lw-search-price{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}\n #dkLevelWorkspace .dk-lw-search-category{display:flex;align-items:center;min-width:0;gap:4px;overflow-wrap:anywhere}\n #dkLevelWorkspace .dk-lw-search-category .dk-lw-sample{flex:none;width:23px;margin-right:2px}\n #dkLevelWorkspace .dk-lw-search-type{font-size:11px;color:#d7c9ee}\n #dkLevelWorkspace .dk-lw-search-label{font-size:11px;color:#aba0bc;overflow-wrap:anywhere}\n @container (max-width:520px){#dkLevelWorkspace .dk-lw-instruments>.dk-lw-searchbox{order:1;flex-basis:112px;width:112px}#dkLevelWorkspace .dk-lw-instruments>.dk-level-tickerbar{order:2}}\n @container (max-width:620px){#dkLevelWorkspace .dk-lw-search-result{grid-template-columns:minmax(88px,.8fr) minmax(105px,1fr) minmax(38px,.4fr);gap:5px}#dkLevelWorkspace .dk-lw-search-label{grid-column:2/-1}}\n";
+layout.textContent+="\n #dkLevelWorkspace .dk-lw-searchbox{position:relative;display:flex;align-items:center;flex:0 0 120px;width:120px;max-width:100%;min-width:0}\n #dkLevelWorkspace #dkLWSearch{width:100%;min-width:0;min-height:42px;font-size:14px;padding:7px 31px 7px 8px;box-sizing:border-box;font-variant-numeric:tabular-nums}\n #dkLevelWorkspace #dkLWSearchClear{position:absolute;right:2px;min-width:32px;min-height:38px;border:0;background:transparent;padding:0;font-size:19px;color:#c7b7df}\n #dkLevelWorkspace .dk-lw-search-kind{font-size:11px;color:#c7b7df;display:block;margin-top:3px}\n #dkLevelWorkspace .dk-lw-search-bound{font-size:11px;color:#d7c9ee;margin-left:5px;white-space:nowrap}\n #dkLevelWorkspace .dk-lw-searching .dk-lw-tablewrap{max-height:440px;overflow:auto}\n #dkLevelWorkspace .dk-lw-searching th{position:sticky;top:0;background:#15121e;z-index:1}\n @container (max-width:520px){#dkLevelWorkspace .dk-lw-instruments>.dk-lw-searchbox{order:1;flex-basis:112px;width:112px}#dkLevelWorkspace .dk-lw-instruments>.dk-level-tickerbar{order:2}}\n";
 function levelGroup(x){return x.symbol+'|'+x.kind;}
 function version(r,at=Date.now(),retired=false){const now=Date.now();return {...r,id:uid(),key:r.key||[r.symbol,r.kind,r.label].join('|'),effectiveAt:at,recordedAt:now,timing:now-at>120000?'historical_user_report':'recorded_now',retired};}
 function activeNow(){return C.activeLevels(store.levels,Date.now());}
@@ -3555,12 +3565,14 @@ function quickLevelValues(symbol,kind,lowerText,upperText,labelText){
  return {symbol,kind,label,low,high,key:[symbol,kind,label].join('|'),swapped};
 }
 $('dkQuickSave').onclick=async()=>{try{
+ if(workspaceActionPending||selectedWorkspaceRows().length>1)throw Error('Batch edit changes styling only. Select one level to edit its price or bounds.');
  const {swapped,...r}=quickLevelValues($('dkQuickSymbol').value,$('dkQuickKind').value,$('dkQuickLow').value,$('dkQuickHigh').value,$('dkQuickLabel').value);
- const {symbol,kind,label,low,high}=r,original=workspaceEdit?activeNow().find(x=>x.id===workspaceEdit.id):null;
+ const {symbol,kind,label,low,high}=r,original=workspaceEdit?C.activeLevels(currentLevelEvents(),Date.now()).find(x=>x.id===workspaceEdit.id):null;
  if(workspaceEdit&&(!original||original.symbol!==symbol||original.kind!==kind||original.projectionDate))throw Error('The selected version changed. Select the current level again before editing.');
  const existing=C.activeLevels(currentLevelEvents(),Date.now()).filter(x=>x.symbol===symbol&&x.kind===kind);
  const replacingAOI=!workspaceEdit&&isZone(kind)&&existing.length>0;
  const same=replacingAOI?existing:existing.filter(x=>x.id!==original?.id&&(x.low===low&&x.high===high||x.label===label));
+ if(original&&same.some(x=>workspaceIdentity(x)!==workspaceIdentity(original)))throw Error('That price or label belongs to another level. Edit or delete that other level separately.');
  if(replacingAOI){
   const name=symbol+' '+kind;
   if(!await confirmWorkspaceAction('Override '+name+'?','The existing '+name+' will be removed from current levels and replaced with this AOI.','Override'))return;
@@ -3570,10 +3582,10 @@ $('dkQuickSave').onclick=async()=>{try{
  const now=Date.now(),oldRows=original?existing.filter(x=>levelStyleKey(x)===levelStyleKey(original)):[];
  const retired=[...new Map([...oldRows,...same].filter(x=>x.key!==r.key).map(x=>[x.key,x])).values()];
  const events=[...retired.map(x=>version(x,now,true)),version(r,now)];
- const patch=original&&levelStyleKey(original)!==levelStyleKey(r)?levelOverride(original):{};
+ const patch=original&&levelStyleKey(original)!==levelStyleKey(r)?levelOverride(original,(historyStorage.read()||store).styles||[]):{};
  const next={...store,levels:[...store.levels,...events]};
  if(Object.keys(patch).length)next.styles=[...(store.styles||[]),{id:uid(),kind:overrideKind,symbol,levelKind:kind,levelKey:levelStyleKey(r),patch,recordedAt:now}];
- if(persist(next)){browseTicker=symbol;workspaceKind=kind;refreshTickerPicks();activateWorkspaceCategory(kind);
+ if(persist(next)){const searching=workspaceSearchActive();browseTicker=symbol;refreshTickerPicks();activateWorkspaceCategory(searching?workspaceKind:kind,searching);
   tell('dkQuickStatus','Saved '+symbol+' '+label+(isZone(kind)?' · UB '+high+' · LB '+low:' · '+low)+(swapped?' (bounds reordered automatically).':'.'));
  }
 }catch(e){tell('dkQuickStatus',e.message);}};
@@ -3654,34 +3666,46 @@ function workspaceLevelSample(r){
  return sample;
 }
 function refreshLevels(){
- refreshTickerPicks();if(bulkDialog.open)updateImportTarget();const all=activeNow().filter(x=>x.symbol===browseTicker),items=workspaceRows(),valid=new Set(items.map(r=>r.id));
- renderLevelSearch(all);
- for(const id of workspaceSelected)if(!valid.has(id))workspaceSelected.delete(id);
- if(workspaceEdit&&!valid.has(workspaceEdit.id))tell('dkQuickStatus','Level changed elsewhere. Select its latest version or add a new level.');
+ refreshTickerPicks();if(bulkDialog.open)updateImportTarget();const all=activeNow().filter(x=>x.symbol===browseTicker),searching=workspaceSearchActive();
+ if(searching)workspaceHistory=false;
+ const tableScope=JSON.stringify([browseTicker,workspaceKind,workspaceHistory,levelSearch.value.trim()]),sameScope=workspaceTableScope===tableScope,scrollTop=sameScope?oldList.scrollTop:0,scrollLeft=sameScope?oldList.scrollLeft:0;workspaceTableScope=tableScope;
+ levelSearchClear.hidden=!searching;
+ const matches=searching?levelSearchMatches(uniqueActive(all),levelSearch.value):null,items=matches?uniqueMatchingLevels(matches):workspaceRows(all),valid=new Set(items.map(r=>r.id));
+ if([...workspaceSelected].some(id=>!valid.has(id))||workspaceStyleSourceId&&!valid.has(workspaceStyleSourceId)){
+  workspaceSelected.clear();workspaceStyleSourceId=null;workspaceStyleScope='category';resetWorkspaceFields();resetWorkspaceCategoryStyle();loadStyle();
+  tell('dkGroupStatus','Selected levels changed elsewhere. Review the current results before editing.');
+ }
  nqButton.setAttribute('aria-pressed',String(browseTicker==='NQ'));spxButton.setAttribute('aria-pressed',String(browseTicker==='SPX'));
  catList.replaceChildren(...levelKinds.map(kind=>{const button=lwButton(null,kind,()=>activateWorkspaceCategory(kind));button.dataset.levelCategory=kind;button.setAttribute('aria-selected',String(kind===workspaceKind));const count=el('span',String(uniqueActive(all.filter(r=>r.kind===kind)).length),'dk-lw-count');button.append(count);return button;}));
  const history=store.levels.filter(r=>r.symbol===browseTicker&&r.kind===workspaceKind).sort((a,b)=>b.effectiveAt-a.effectiveAt||b.recordedAt-a.recordedAt);
- centerTitle.textContent=workspaceKind+' — '+(workspaceHistory?'History ('+history.length+')':'Current levels ('+items.length+')');histBtn.setAttribute('aria-pressed',String(workspaceHistory));histBtn.textContent=workspaceHistory?'Current levels':'History';
- const selected=selectedWorkspaceRows(),styleable=selected.filter(r=>!r.projectionDate);
+ center.classList.toggle('dk-lw-searching',searching);
+ centerTitle.textContent=searching?browseTicker+' — Search results ('+items.length+' '+(items.length===1?'level':'levels')+')':workspaceKind+' — '+(workspaceHistory?'History ('+history.length+')':'Current levels ('+items.length+')');
+ centerTitle.setAttribute('aria-live','polite');histBtn.hidden=searching;histBtn.setAttribute('aria-pressed',String(workspaceHistory));histBtn.textContent=workspaceHistory?'Current levels':'History';groupTools.hidden=searching;
+ const selected=items.filter(r=>workspaceSelected.has(r.id)),styleable=selected.filter(r=>!r.projectionDate);
  selectionBar.hidden=workspaceHistory||!selected.length;selectedCount.textContent=selected.length+' selected';deleteBtn.textContent='Delete ('+selected.length+')';bulkStyleBtn.disabled=!styleable.length||styleable.length!==selected.length;selectedScope.disabled=!styleable.length||styleable.length!==selected.length;
- clearBtn.disabled=!items.length;exportBtn.disabled=!items.length;exportInstrumentBtn.disabled=!all.length;
+ clearBtn.disabled=!items.length||searching;exportBtn.disabled=!items.length||searching;exportInstrumentBtn.disabled=!all.length;
  const table=el('table'),head=el('thead'),hr=el('tr'),body=el('tbody'),first=el('th');
- if(!workspaceHistory){const check=el('input');check.type='checkbox';check.id='dkLWSelectAll';check.setAttribute('aria-label','Select all current levels');check.checked=!!items.length&&selected.length===items.length;check.indeterminate=selected.length>0&&selected.length<items.length;check.disabled=!items.length;check.onchange=()=>setWorkspaceSelection(check.checked?items.map(r=>r.id):[]);first.append(check);}
- hr.append(first,...['Label',isZone(workspaceKind)?'Bounds':'Price','Date / time (ET)',''].map(v=>el('th',v)));head.append(hr);table.append(head,body);
- const list=workspaceHistory?history:items;
- function addRows(rows){for(const r of rows){
+ if(!workspaceHistory){const check=el('input');check.type='checkbox';check.id='dkLWSelectAll';check.setAttribute('aria-label',searching?'Select all matching levels and AOIs':'Select all current levels');check.checked=!!items.length&&selected.length===items.length;check.indeterminate=selected.length>0&&selected.length<items.length;check.disabled=!items.length;check.onchange=()=>setWorkspaceSelection(check.checked?items.map(r=>r.id):[]);first.append(check);}
+ hr.append(first,...[searching?'Category / label':'Label',searching?'Matched price':isZone(workspaceKind)?'Bounds':'Price','Date / time (ET)',''].map(v=>el('th',v)));head.append(hr);table.append(head,body);
+ const list=workspaceHistory?history:searching?matches:items;
+ function addRows(rows){for(const entry of rows){
+  const r=searching?entry.row:entry;
   const tr=el('tr');tr.dataset.levelId=r.id;tr.dataset.selected=String(workspaceSelected.has(r.id)&&!workspaceHistory);
-  const selection=el('td'),label=el('td'),price=el('td',r.low===r.high?String(r.low):String(r.low)+' – '+String(r.high)),date=el('td'),actions=el('td');
-  if(!workspaceHistory){const checkbox=el('input');checkbox.type='checkbox';checkbox.checked=workspaceSelected.has(r.id);checkbox.setAttribute('aria-label','Select '+r.label);checkbox.onchange=()=>{const next=new Set(workspaceSelected);if(checkbox.checked)next.add(r.id);else next.delete(r.id);setWorkspaceSelection(next);};selection.append(checkbox);}
-  const sample=workspaceLevelSample(r);label.append(sample,document.createTextNode(r.label+(r.retired?' · removed':'')+(r.projectionDate?' · Replay model':'')));
+  if(searching)tr.dataset.bound=entry.bound||'Level';
+  const selection=el('td'),label=el('td'),price=el('td',searching?entry.shown:r.low===r.high?String(r.low):String(r.low)+' – '+String(r.high)),date=el('td'),actions=el('td');
+  if(!workspaceHistory){const checkbox=el('input');checkbox.type='checkbox';checkbox.checked=workspaceSelected.has(r.id);checkbox.setAttribute('aria-label','Select '+r.label+(searching&&entry.bound?' whole AOI ('+entry.bound+')':''));checkbox.onchange=()=>{const next=new Set(workspaceSelected);if(checkbox.checked)next.add(r.id);else next.delete(r.id);setWorkspaceSelection(next);};selection.append(checkbox);}
+  const sample=workspaceLevelSample(r);
+  if(searching){label.append(sample,document.createTextNode(r.kind));if(r.label&&r.label!==r.kind)label.append(el('span',r.label+(r.projectionDate?' · Replay model':''),'dk-lw-search-kind'));const bound=el('span',entry.bound||'Level','dk-lw-search-bound');bound.title=entry.bound==='UB'?'Upper boundary':entry.bound==='LB'?'Lower boundary':'Individual level';price.append(bound);}
+  else label.append(sample,document.createTextNode(r.label+(r.retired?' · removed':'')+(r.projectionDate?' · Replay model':'')));
   date.textContent=Number.isFinite(workspaceHistory?r.effectiveAt:r.recordedAt)?C.etInput(workspaceHistory?r.effectiveAt:r.recordedAt).replace('T',' '):'Unknown';
-  if(!workspaceHistory&&!r.projectionDate)actions.append(lwButton(null,'Edit',()=>{setWorkspaceSelection([r.id]);if(innerWidth<800)editor.scrollIntoView({block:'start'});}));
+  if(!workspaceHistory&&!r.projectionDate)actions.append(lwButton(null,'Edit',()=>editWorkspaceRow(r)));
   tr.append(selection,label,price,date,actions);body.append(tr);
  }}
  let shown=0;const more=lwButton(null,'Load more history',()=>{addRows(list.slice(shown,shown+100));shown+=100;more.hidden=shown>=list.length;});
  if(workspaceHistory){addRows(list.slice(0,100));shown=100;more.hidden=shown>=list.length;}else{addRows(list);more.hidden=true;}
- const footer=el('p',items.length+' active · '+history.length+' historical version(s)','dk-lw-footer');oldList.replaceChildren(table,more,footer);
- if(!list.length)oldList.append(el('p',workspaceHistory?'No historical versions.':'No current levels. Add one or paste a group using Bulk import.','dk-muted'));
+ const footer=el('p',searching?items.length+' unique levels / AOIs · '+matches.length+' price matches'+(matches.some(m=>m.bound)?' · AOI bounds share selection':''):items.length+' active · '+history.length+' historical version(s)','dk-lw-footer');oldList.replaceChildren(table,more,footer);
+ if(!list.length)oldList.append(el('p',searching?'No matching prices.':workspaceHistory?'No historical versions.':'No current levels. Add one or paste a group using Bulk import.','dk-muted'));
+ oldList.scrollTop=scrollTop;oldList.scrollLeft=scrollLeft;
  if(items.some(x=>!C.validMarketPrice(x.symbol,x.low)||!C.validMarketPrice(x.symbol,x.high)))tell('dkGroupStatus','Older levels contain inconsistent prices; originals retained.');
  updateWorkspaceEditor(selected.length);
 }
@@ -3696,35 +3720,91 @@ function updateStyleSample(){
  $('dkStyleOpacityLabel').hidden=false;tell('dkStyleOpacityCaption',zone?'Box opacity (%)':'Line opacity (%)');$('dkStyleWidthLabel').hidden=zone;$('dkStylePatternLabel').hidden=zone;tell('dkOpacityValue',Math.round(opacity*100)+'%');
  const sample=el('div');sample.style.cssText=zone?'width:90%;height:32px;background:'+color+Math.round(opacity*255).toString(16).padStart(2,'0')+';border:1px solid '+color:'width:90%;border-top:'+w+'px '+(pattern==='1'?'dotted':pattern==='2'?'dashed':'solid')+' '+color+';opacity:'+opacity;box.replaceChildren(sample);
 }
+// Individual overrides are append-only. A batch copies a source's style, never level geometry.
+function workspaceStyleValues(row){
+ const k=row.kind,x=levelStyleFor(row);
+ return {color:x.color||colors[k]||'#94a3b8',opacity:levelOpacity(k,x),width:Math.min(4,Math.max(1,x.width||1)),pattern:x.pattern??(k==='Personal S/R'?1:2),hidden:!!levelOverride(row).hidden};
+}
+function workspaceStylePatch(sourceKind,targetKind,values,touched,copyFull){
+ const has=id=>copyFull||touched.has(id),patch={};
+ if(has('dkStyleColor'))patch.color=values.color;
+ if(has('dkStyleOpacity')){patch[isZone(targetKind)?'opacity':'lineOpacity']=values.opacity;if(targetKind==='Secret Sauce')patch.secretSauceOpacityVersion=19;}
+ if(has('dkStyleHide'))patch.hidden=values.hidden;
+ // Bounds are a property of the AOI, not its line style. Preserve line-only style
+ // when copying from a box, and never put line-only settings on a box.
+ if(!isZone(sourceKind)&&!isZone(targetKind)){
+  if(has('dkStyleWidth'))patch.width=values.width;
+  if(has('dkStylePattern'))patch.pattern=values.pattern;
+ }
+ return patch;
+}
+function workspaceStyleToken(rows,styles){
+ const overrides=new Set(rows.map(workspaceIdentity)),categories=new Set();
+ for(const r of rows)for(const kind of ['IH','IL'].includes(r.kind)?['IH','IL']:[r.kind]){
+  categories.add(JSON.stringify([r.symbol,kind]));categories.add(JSON.stringify(['',kind]));
+ }
+ const relevant=styles.filter(e=>e.kind===overrideKind?overrides.has(JSON.stringify([e.symbol,e.levelKind,e.levelKey])):categories.has(JSON.stringify([e.symbol||'',e.kind])));
+ return JSON.stringify(relevant.map(e=>[e.id,e.recordedAt,e.kind,e.symbol,e.levelKind,e.levelKey,e.color,e.opacity,e.lineOpacity,e.width,e.pattern,e.hidden,e.secretSauceOpacityVersion,e.patch]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+}
+function workspaceStyleTargetIds(active,rows){return workspaceTargetRows(active,rows).map(r=>r.id).sort();}
+function workspaceStyleCurrent(baseline,rows,source){
+ if(!baseline||workspaceStyleScope!=='selected'||workspaceSelectionToken()!==baseline.selection||source?.id!==baseline.sourceId||JSON.stringify(rows.map(r=>r.id).sort())!==JSON.stringify(workspaceStyleRows))return false;
+ if(rows.some(r=>r.projectionDate)||source.projectionDate)return false;
+ const latest=historyStorage.read()||store,all=C.activeLevels(latest.levels||[],Date.now()),affected=[...rows,source];
+ return JSON.stringify(workspaceStyleTargetIds(all,affected))===JSON.stringify(baseline.versionIds)&&workspaceStyleToken(affected,latest.styles||[])===baseline.styleToken;
+}
 function loadStyle(){
  const selected=selectedWorkspaceRows(),canSelect=selected.length>0&&selected.every(r=>!r.projectionDate);
  if(workspaceStyleScope==='selected'&&!canSelect)workspaceStyleScope='category';
- const individual=workspaceStyleScope==='selected';workspaceStyleTouched=new Set();workspaceStyleRows=individual?selected.map(r=>r.id):[];
- $('dkStyleSymbol').disabled=individual;$('dkStyleKind').disabled=individual;
- if(individual){$('dkStyleSymbol').value=browseTicker;$('dkStyleKind').value=workspaceKind==='IL'?'IH':workspaceKind;}
- const symbol=$('dkStyleSymbol').value,k=individual?workspaceKind:$('dkStyleKind').value,x=individual?levelStyleFor(selected[0]):styleFor(symbol,k);
- workspaceStyleBaseline={symbol,kind:k};
- $('dkStyleColor').value=x.color||colors[k]||'#94a3b8';$('dkStyleOpacity').value=String(Math.round(levelOpacity(k,x)*100));$('dkStyleWidth').value=String(x.width||1);$('dkStylePattern').value=String(x.pattern??(k==='Personal S/R'?1:2));
- $('dkStyleHide').checked=individual?!!levelOverride(selected[0]).hidden:!!x.hidden;
+ const individual=workspaceStyleScope==='selected',source=individual?(workspaceRows().find(r=>r.id===workspaceStyleSourceId&&!r.projectionDate)||selected[0]):null;
+ workspaceStyleSourceId=source?.id||null;workspaceStyleTouched=new Set();workspaceStyleRows=individual?selected.map(r=>r.id).sort():[];
+ const categoryAllowed=!selected.length&&!workspaceSearchActive();
+ $('dkStyleSymbol').disabled=individual||!categoryAllowed;$('dkStyleKind').disabled=individual||!categoryAllowed;
+ if(individual){$('dkStyleSymbol').value=source.symbol;$('dkStyleKind').value=source.kind==='IL'?'IH':source.kind;}
+ const symbol=$('dkStyleSymbol').value,k=individual?source.kind:$('dkStyleKind').value,x=individual?workspaceStyleValues(source):styleFor(symbol,k);
+ const values=individual?x:{color:x.color||colors[k]||'#94a3b8',opacity:levelOpacity(k,x),width:x.width||1,pattern:x.pattern??(k==='Personal S/R'?1:2),hidden:!!x.hidden};
+ const affected=individual?[...selected,source]:[];
+ workspaceStyleBaseline={symbol,kind:k,sourceId:source?.id,values,selection:workspaceSelectionToken(),versionIds:individual?workspaceStyleTargetIds(activeNow(),affected):[],styleToken:individual?workspaceStyleToken(affected,store.styles||[]):''};
+ $('dkStyleColor').value=values.color;$('dkStyleOpacity').value=String(Math.round(values.opacity*100));$('dkStyleWidth').value=String(values.width);$('dkStylePattern').value=String(values.pattern===3?2:values.pattern);
+ $('dkStyleHide').checked=values.hidden;
  $('dkStyleHide').parentElement.lastChild.textContent=individual?' Hide selected levels':' Hide category';
- categoryScope.setAttribute('aria-pressed',String(!individual));selectedScope.setAttribute('aria-pressed',String(individual));selectedScope.disabled=!canSelect;
- styleHelp.textContent=individual?'Changes apply only to '+selected.length+' selected level(s). Unchanged fields retain their style. Category visibility still applies.':'Category defaults. IH / IL retain shared category styling.';
- $('dkStyleSave').textContent=individual?'Apply to '+selected.length+' selected':'Save chart style';
+ categoryScope.setAttribute('aria-pressed',String(!individual));categoryScope.disabled=!categoryAllowed;selectedScope.setAttribute('aria-pressed',String(individual));selectedScope.disabled=!canSelect;
+ const multi=individual&&selected.length>1,mixed=multi&&selected.some(r=>isZone(r.kind)!==isZone(k));
+ styleHelp.textContent=multi?'Style source: '+source.label+' · '+source.kind+'. Apply this style to '+selected.length+' checked levels / AOIs.'+(selected.some(r=>r.id===source.id)?'':' Source itself is not selected.')+(mixed?' Color and opacity transfer across types; line thickness and pattern copy only between lines.':'')+' Prices, labels and category defaults stay unchanged.':individual?'Changes apply only to this level or AOI. Category visibility still applies.':categoryAllowed?'Category defaults. IH / IL retain shared category styling.':'Select saved levels to edit style, or clear the selection and search to change category defaults.';
+ $('dkStyleSave').textContent=individual?'Apply to '+selected.length+' selected':'Save chart style';$('dkStyleSave').disabled=!individual&&!categoryAllowed;
  updateStyleSample();
 }
 $('dkStyleSymbol').onchange=loadStyle;$('dkStyleKind').onchange=loadStyle;
 for(const id of ['dkStyleColor','dkStyleOpacity','dkStyleWidth','dkStylePattern','dkStyleHide'])$(id).addEventListener('input',()=>{workspaceStyleTouched.add(id);updateStyleSample();});
-$('dkStyleSave').onclick=()=>{
- const individual=workspaceStyleScope==='selected',symbol=$('dkStyleSymbol').value,kind=individual?workspaceKind:$('dkStyleKind').value,opacity=Number($('dkStyleOpacity').value)/100;
- const fields={dkStyleColor:['color',$('dkStyleColor').value],dkStyleOpacity:[isZone(kind)?'opacity':'lineOpacity',opacity],dkStyleWidth:['width',Number($('dkStyleWidth').value)],dkStylePattern:['pattern',Number($('dkStylePattern').value)],dkStyleHide:['hidden',$('dkStyleHide').checked]};
+$('dkStyleSave').onclick=async()=>{
+ if(workspaceActionPending)return;
+ const individual=workspaceStyleScope==='selected',symbol=$('dkStyleSymbol').value,kind=individual?workspaceStyleBaseline?.kind:$('dkStyleKind').value,opacity=Number($('dkStyleOpacity').value)/100;
+ const inputValues={color:$('dkStyleColor').value,opacity,width:Number($('dkStyleWidth').value),pattern:Number($('dkStylePattern').value),hidden:$('dkStyleHide').checked};
  if(individual){
-  const rows=selectedWorkspaceRows();if(!rows.length||rows.some(r=>r.projectionDate)||JSON.stringify(rows.map(r=>r.id))!==JSON.stringify(workspaceStyleRows)||workspaceStyleBaseline?.symbol!==symbol||workspaceStyleBaseline?.kind!==kind)return tell('dkStyleStatus','Selection changed. Select current levels again before applying.');
-  const patch={};for(const id of workspaceStyleTouched){const [k,v]=fields[id];if(!isZone(kind)||!['width','pattern'].includes(k))patch[k]=v;}if(kind==='Secret Sauce'&&'lineOpacity' in patch)patch.secretSauceOpacityVersion=19;
-  if(!Object.keys(patch).length)return tell('dkStyleStatus','Change a style field first.');
-  const now=Date.now(),events=rows.map(r=>({id:uid(),kind:overrideKind,symbol:r.symbol,levelKind:r.kind,levelKey:levelStyleKey(r),patch:{...patch},recordedAt:now}));
-  if(persist({...store,styles:[...(store.styles||[]),...events]})){refreshLevels();loadStyle();tell('dkStyleStatus','Saved individual styles for '+rows.length+' selected levels.');if(!panels.replay.hidden)refreshReplayOverlays();}
+  const rows=selectedWorkspaceRows(),source=workspaceRows().find(r=>r.id===workspaceStyleSourceId),baseline=workspaceStyleBaseline,touched=new Set(workspaceStyleTouched),multi=rows.length>1;
+  if(!rows.length||!source||!workspaceStyleCurrent(baseline,rows,source))return tell('dkStyleStatus','Selection or style changed. Select current levels again before applying.');
+  if(!multi&&!touched.size)return tell('dkStyleStatus','Change a style field first.');
+  const values={...baseline.values};
+  for(const [id,key] of [['dkStyleColor','color'],['dkStyleOpacity','opacity'],['dkStyleWidth','width'],['dkStylePattern','pattern'],['dkStyleHide','hidden']])if(touched.has(id))values[key]=inputValues[key];
+  const patches=rows.map(r=>({row:r,patch:workspaceStylePatch(kind,r.kind,values,touched,multi)})).filter(x=>Object.keys(x.patch).length);
+  if(!patches.length)return tell('dkStyleStatus','Change a compatible style field first.');
+  workspaceActionPending=true;
+  try{
+   if(multi){
+    const mixed=rows.some(r=>isZone(r.kind)!==isZone(kind)),summary='Copy '+source.label+' ('+kind+') style to '+rows.length+' selected '+browseTicker+' levels / AOIs: '+values.color+', '+Math.round(values.opacity*100)+'% opacity'+(isZone(kind)?'':', width '+values.width+', '+(['solid','dotted','dashed','dashed'][values.pattern]||'line pattern'))+(values.hidden?', hidden':', visible where category allows')+'.'+(mixed?' Only compatible style properties transfer between lines and AOIs.':'')+' Prices, bounds, labels and category defaults will not change.';
+    if(!await confirmWorkspaceAction('Apply style to '+rows.length+' selected levels?',summary,'Apply style'))return;
+   }
+   const currentRows=selectedWorkspaceRows(),currentSource=workspaceRows().find(r=>r.id===workspaceStyleSourceId);
+   if(baseline!==workspaceStyleBaseline||!workspaceStyleCurrent(baseline,currentRows,currentSource))return tell('dkStyleStatus','Selection or style changed while confirming. Review and try again.');
+   const now=Date.now(),events=patches.map(({row:r,patch})=>({id:uid(),kind:overrideKind,symbol:r.symbol,levelKind:r.kind,levelKey:levelStyleKey(r),patch,recordedAt:now}));
+   if(persist({...store,styles:[...(store.styles||[]),...events]})){
+    if(!rows.some(r=>r.id===source.id))workspaceStyleSourceId=null;
+    refreshLevels();loadStyle();tell('dkStyleStatus','Saved individual styles for '+patches.length+' selected level(s).');if(!panels.replay.hidden)refreshReplayOverlays();
+   }
+  }catch(e){tell('dkStyleStatus','Style not applied: '+e.message);}finally{workspaceActionPending=false;}
  }else{
-  const previous=styleFor(symbol,kind),r={...previous,id:uid(),symbol,kind,color:$('dkStyleColor').value,...(isZone(kind)?{opacity}:{lineOpacity:opacity}),...(kind==='Secret Sauce'?{secretSauceOpacityVersion:19}:{}),width:Number($('dkStyleWidth').value),pattern:Number($('dkStylePattern').value),hidden:$('dkStyleHide').checked,recordedAt:Date.now()};
+  if(selectedWorkspaceRows().length||workspaceSearchActive())return tell('dkStyleStatus','Clear selection and search to change category defaults.');
+  const previous=styleFor(symbol,kind),r={...previous,id:uid(),symbol,kind,color:inputValues.color,...(isZone(kind)?{opacity}:{lineOpacity:opacity}),...(kind==='Secret Sauce'?{secretSauceOpacityVersion:19}:{}),width:inputValues.width,pattern:inputValues.pattern,hidden:inputValues.hidden,recordedAt:Date.now()};
   if(persist({...store,styles:[...(store.styles||[]),r]})){refreshLevels();tell('dkStyleStatus','Saved category style. Replay uses these styles.');if(symbol==='NQ'&&kind==='Secret Sauce'){ssOpacityPreview=null;syncSSControls();}if(!panels.replay.hidden)refreshReplayOverlays();}
  }
 };
