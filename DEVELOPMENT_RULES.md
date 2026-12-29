@@ -1,3 +1,7 @@
+## Pending V31.12 — Levels search guard
+
+Typing a numeric price prefix in Levels must search all current categories for the selected ticker, not historical/retired rows or other tickers. Match AOI lower and upper bounds independently with explicit LB/UB and existing style icon; retain category identity across equal prices. Clear restores the unfiltered display; search never modifies category, selection, draft, group export/clear scope, storage or network usage. Test on narrow and desktop viewports before release.
+
 ## Permanent egress regression requirement
 
 Active/focused-only routine journal and risk polling; owner-scoped browser lease, local changes still push, explicit sync/refresh unaffected. Batched exact receipts, no acknowledged resubmission, hash-identical candle chunks skipped on reload and read failures backed off. Risk projections remain time-limited and mutations server validated. Never remove the budget, identity validation, or stale-risk fail-closed behavior; test cross-tab leadership, receipt parity, offline retries and paired release before deployment.
