@@ -54,24 +54,31 @@ function mergeLocal(next,disk){return disk?.schema===next.schema?mergeEvents(nex
 async function asEvents(store,user){
  const result=new Map();for(const {kind,payload} of localRows(store).filter(x=>!x.recoveryOnly)){const hash=await digest(payload),time=payload.recordedAt||payload.at||payload.savedAt||Date.now(),event_id=kind+'-'+hash;result.set(event_id,{user_id:user,event_id,kind,captured_at:new Date(time).toISOString(),payload});}return [...result.values()];
 }
+// Cold start and explicit backup are the only full metadata audits.
 const remoteIndices=new Map();
+let seenOwner=null;
+const mergedEventIds=new Set();
 async function readIndex(user,table,idKey,clockKey){
  requireOwner(user);let state=remoteIndices.get(table);
  if(!state||state.user!==user){state={user,ids:new Set(),watermark:0,lastAudit:0};remoteIndices.set(table,state);}
- const now=Date.now(),full=!state.lastAudit||now-state.lastAudit>=60*60000,lower=!full&&state.watermark?new Date(state.watermark-5*60000).toISOString():null;
+ const now=Date.now(),full=!state.lastAudit,lower=!full&&state.watermark?new Date(state.watermark-5*60000).toISOString():null;
  const found=new Set();let after=null,watermark=state.watermark;
  for(;;){
   requireOwner(user);let q=client.from(table).select(idKey+','+clockKey).eq('user_id',user).order(idKey,{ascending:true}).limit(500);
   if(lower)q=q.gte(clockKey,lower);if(after)q=q.gt(idKey,after);
   const {data,error}=await q;if(error)throw error;requireOwner(user);
   for(const row of data){found.add(row[idKey]);const stamp=Date.parse(row[clockKey]);if(Number.isFinite(stamp))watermark=Math.max(watermark,stamp);}
-  if(data.length<500)break;after=data.at(-1)[idKey];
+  if(data.length<500)break;
+  const next=data.at(-1)[idKey];
+  if(!next||next===after||after&&next<after)throw Error('Cloud index did not advance. Sync paused.');
+  after=next;
  }
  if(full){state.ids=found;state.lastAudit=now;}else for(const id of found)state.ids.add(id);
  state.watermark=watermark;return state.ids;
 }
 async function readEvents(user,localEvents){
- const known=await readIndex(user,'trade_lab_events','event_id','received_at'),localIds=new Set(localEvents.map(x=>x.event_id)),missing=[...known].filter(id=>!localIds.has(id)),rows=[];
+ if(seenOwner!==user){seenOwner=user;mergedEventIds.clear();}
+ const known=await readIndex(user,'trade_lab_events','event_id','received_at'),localIds=new Set(localEvents.map(x=>x.event_id)),missing=[...known].filter(id=>!localIds.has(id)&&!mergedEventIds.has(id)),rows=[];
  for(let i=0;i<missing.length;i+=75){requireOwner(user);const {data,error}=await client.from('trade_lab_events').select('event_id,kind,payload').eq('user_id',user).in('event_id',missing.slice(i,i+75));if(error)throw error;requireOwner(user);rows.push(...data);}
  return {known,rows};
 }
@@ -125,7 +132,7 @@ async function syncCandles(user){
 let lastCandleSync=0,candleRequested=true,changeCounter=0,savedCounter=0,lastCandleStatus='';
 async function sync(){
  clearTimeout(scheduled);
- if(busy){rerun=true;return {complete:false,reason:'Sync already running'};}
+ if(busy){return {complete:false,reason:'Sync already running'};}
  if(!api||!client||!sessionUser){setStatus('Local only • sign in to sync');return {complete:false,reason:'Not signed in'};}
  if(!navigator.onLine){setStatus('Offline • saved on this device');return {complete:false,reason:'Offline'};}
  busy=true;const user=sessionUser;
@@ -138,7 +145,11 @@ async function sync(){
    const events=localEvents.filter(x=>!known.has(x.event_id));
    for(let i=0;i<events.length;i+=100){requireOwner(user);const batch=events.slice(i,i+100),{error}=await client.from('trade_lab_events').upsert(batch,{onConflict:'user_id,event_id',ignoreDuplicates:true});if(error)throw error;requireOwner(user);for(const row of batch)known.add(row.event_id);}
    requireOwner(user);const merged=remote.length?mergeEvents(api.get(),remote):api.get();
-   if(remote.length&&canonical(merged)!==canonical(api.get())){if(!api.replace(merged))throw Error('Local storage full — export before continuing');if(remote.some(e=>e.kind==='record'&&e.payload?.riskDeskEntry||e.kind==='broker_import'&&e.payload?.riskDeskExport))window.dispatchEvent(new Event('dk:cloud-events'));}
+   if(remote.length&&canonical(merged)!==canonical(api.get())){if(!await api.replace(merged))throw Error('Local storage full — export before continuing');if(remote.some(e=>e.kind==='record'&&e.payload?.riskDeskEntry||e.kind==='broker_import'&&e.payload?.riskDeskExport))window.dispatchEvent(new Event('dk:cloud-events'));}
+   requireOwner(user);
+   // IDs of superseded versions are immutable. Do not pull them again every poll.
+   for(const row of remote)if(row.event_id)mergedEventIds.add(row.event_id);
+   for(const row of localEvents)if(known.has(row.event_id))mergedEventIds.add(row.event_id);
    syncedAt=new Date();savedCounter=saving;
   }catch(e){journalError=e.message||String(e);}
   requireOwner(user);let candleStatus=lastCandleStatus;
@@ -157,7 +168,7 @@ async function sync(){
  }catch(e){if(sessionUser===user)setStatus('Sync incomplete • local copy retained • '+(e.message||String(e)));return {complete:false,reason:e.message||String(e)};}
  finally{busy=false;if(rerun){rerun=false;queueSync(450);}}
 }
-function queueSync(delay=650){clearTimeout(scheduled);scheduled=setTimeout(sync,delay);}
+function queueSync(delay=650){clearTimeout(scheduled);if(!busy&&sessionUser)scheduled=setTimeout(sync,delay);}
 function schedule(candles=false){changeCounter++;if(candles===true)candleRequested=true;if(sessionUser)setStatus(navigator.onLine?'Saved locally • sync pending':'Offline • saved locally');queueSync();}
 function handoff(){gate?.touch();if(changeCounter!==savedCounter){queueSync(50);return;}void backgroundSync(true);}
 async function backgroundSync(wake=false){if(!sessionUser||document.hidden||busy||gate&&!gate.allow(sessionUser,wake?5000:120000))return;try{const result=await sync();gate?.done(result?.complete===true);}catch{gate?.done(false);}}
@@ -209,7 +220,7 @@ function renderAuth(){
  ui.identity.textContent=!verifiedUser?'':identity.state==='linked'?'Your existing account is connected.':identity.state==='review'?'Verify this Google identity before relying on it. Email/password remains available.':'Link Google to this account to keep your trading history.';
 }
 function clearSession(){
- gate?.release();sessionUser=null;verifiedUser=null;signalRiskSession();receivedCandleChunks.clear();remoteIndices.clear();candleOwner=null;renderAuth();
+ gate?.release();sessionUser=null;verifiedUser=null;signalRiskSession();receivedCandleChunks.clear();remoteIndices.clear();mergedEventIds.clear();seenOwner=null;candleOwner=null;renderAuth();
  if(ui?.candles)ui.candles.textContent='Market candles: local copy retained; sign in to sync';
 }
 async function acceptSession(session,epoch=++authEpoch){
