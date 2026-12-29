@@ -1,3 +1,7 @@
+## Pending V31.12 — ticker-wide Levels price search
+
+Read-only search beside the existing instrument dropdown. Uses the same active, deduplicated in-memory records as the workspace, refreshed on normal local/cloud updates and ticker switches. Numeric prefix matching covers all categories on the selected ticker, with one result per matched AOI boundary (UB/LB), sorted ascending. Existing chart line/fill sample is reused, including individual overrides. Search results are a bounded scrollable panel separate from category selection, editing, group actions and history. No storage, network, schema or permission changes.
+
 ## Cloud egress safeguards (2026-12-23)
 
 Active/focused-only routine journal and risk polling; owner-scoped browser lease, local changes still push, explicit sync/refresh unaffected. Batched exact receipts, no acknowledged resubmission, hash-identical candle chunks skipped on reload and read failures backed off. Risk projections remain time-limited and mutations server validated. Hidden or idle routine reads stop; fresh device initialization, on-demand reads, actual saves and event-driven updates may still make requests.
