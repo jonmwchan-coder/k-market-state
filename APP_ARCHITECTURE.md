@@ -1,3 +1,11 @@
+## V31.13 — Local IndexedDB journal
+
+trade-lab-indexed.js opens a separate <journal-key>-indexed-v1 database. The meta store contains the original exact legacy strings, reconstructed journal, profile id and local owner. Raw JSON, DKH1, DKH2 and legacy append events remain readable. Capture old and new copies together when both exist. Compare the committed archive with the source, verify JSON round trip and recheck owner and unchanged source before releasing matching old journal keys. An interrupted startup reopens the archive and reconciles residual sources. A marker prevents silently opening an empty replacement for a missing database. Existing candle, recovery and migration databases remain separate.
+
+The changes store is a local append-only sequence with unique operation IDs. Hydration applies pages of up to 128 batches. Synchronous UI actions stage only changed events in localStorage until transaction completion and independent read-back. Replay is idempotent, including interruption after commit. Large remote merges and verified restores go directly to IndexedDB. The active draft, small pending editors, recorder, preferences, identity and timers keep their existing device keys. Storage notifications and foreground catch-up read IndexedDB locally. No cloud call, timer or cloud scheduling in the adapter. V2 backups materialize the journal with original IDs and the existing payload contract.
+
+Signed-in cloud synchronization retains the active-tab gate. Full metadata on cold start and explicit backup, incremental overlap for ordinary reads. Memoize accepted immutable event IDs per session, guard stalled pagination, coalesce actual edits and suppress busy or flush echoes. Existing risk and candle protocols remain unchanged.
+
 ## V31.12.1 — Local quota recovery
 
 On quota errors only, try DKH2 in the existing compact key. UTF-8 bytes use literal or length and distance encoding with declared size, checksum, bounded decoding, exact pre-write round trip and read-back. Old JSON/DKH1 readers remain in the new build. Existing incremental removal rules unchanged. Automatic capture full-save fallback backs off after quota failure. Emergency v2 keeps the verified payload and adds separate unsaved text for manual recovery, also present on raw fallback. Save link survives blocked automatic downloads. No change in cloud event formats.

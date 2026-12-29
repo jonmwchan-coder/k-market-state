@@ -34,7 +34,7 @@ function get(db,store,key){
 }
 function create({idb,storage,key,legacy,owner,merge,parse,onError,onChange}){
  const marker=key+'-indexed-v1',prefix=marker+'-pending|',signal=marker+'-changed';
- let db,profile,bound,cache,ready=false,revision=0,cursor=0,tail=Promise.resolve(),fault=null;
+ let db,profile,bound,cache,initialized=false,ready=false,revision=0,cursor=0,tail=Promise.resolve(),fault=null;
  let indexes=new Map(),applied=new Set();
  const uid=()=>root.crypto.randomUUID();
  const guard=()=>{
@@ -113,18 +113,26 @@ function create({idb,storage,key,legacy,owner,merge,parse,onError,onChange}){
  }
  async function catchUp(){
   guard();
-  const changes=await transaction(db,['changes'],'readonly',(tx,done)=>{
-   const log=tx.objectStore('changes'),range=IDBKeyRange.lowerBound(cursor,true);
-   const keys=log.getAllKeys(range),rows=log.getAll(range);
-   rows.onsuccess=()=>done([keys.result,rows.result]);
+  // Bound hydration memory. Stop at the high-water mark captured for this read.
+  const upper=await transaction(db,['changes'],'readonly',(tx,done)=>{
+   const req=tx.objectStore('changes').openKeyCursor(null,'prev');
+   req.onsuccess=()=>done(req.result?.key||0);
   });
-  guard();
-  const [keys,rows]=changes;
-  for(let i=0;i<rows.length;i++){apply(rows[i]);cursor=keys[i];}
+  while(cursor<upper){
+   const changes=await transaction(db,['changes'],'readonly',(tx,done)=>{
+    const log=tx.objectStore('changes'),range=IDBKeyRange.bound(cursor,upper,true,false);
+    const keys=log.getAllKeys(range,128),rows=log.getAll(range,128);
+    rows.onsuccess=()=>done([keys.result,rows.result]);
+   });
+   guard();
+   const [keys,rows]=changes;
+   if(!keys.length||keys.length!==rows.length)throw Error('Incomplete journal page.');
+   for(let i=0;i<rows.length;i++){apply(rows[i]);cursor=keys[i];}
+  }
  }
  function serialize(job){
   const next=tail.then(job);
-  tail=next.catch(e=>{fault=e;onError(e);});
+  tail=next.catch(e=>{fault=e;if(initialized)onError(e);});
   return next;
  }
  function entryFor(patch,replace=false){
@@ -148,7 +156,10 @@ function create({idb,storage,key,legacy,owner,merge,parse,onError,onChange}){
        add();
       };
      }else add();
-     function add(){const req=log.add(entry);req.onsuccess=()=>done(req.result);}
+     function add(){
+      try{const req=log.add(entry);req.onsuccess=()=>done(req.result);}
+      catch(e){abort(e);}
+     }
     };
    };
   });
@@ -177,14 +188,16 @@ function create({idb,storage,key,legacy,owner,merge,parse,onError,onChange}){
  async function flush(){
   return serialize(async()=>{
    guard();
+   const before=revision;
    for(const row of pending()){apply(row.entry);await drain(row);}
-   await catchUp();fault=null;
+   await catchUp();fault=null;if(initialized&&before!==revision)onChange();
   });
  }
  async function writeDirect(next,replace=false){
+  const expectedRevision=revision;
   return serialize(async()=>{
    guard();
-   if(replace&&(pending().length||storage.getItem('dk-trade-lab-owner-v1')))throw Error('Recovery profile changed.');
+   if(replace&&(revision!==expectedRevision||pending().length||storage.getItem('dk-trade-lab-owner-v1')))throw Error('Recovery profile changed.');
    const patch=replace?next:difference(next);
    if(!Object.keys(patch).length)return;
    const entry=entryFor(patch,replace);
@@ -208,9 +221,15 @@ function create({idb,storage,key,legacy,owner,merge,parse,onError,onChange}){
    await transaction(db,['meta'],'readwrite',tx=>tx.objectStore('meta').add(source,id));
   }
   const copy=await get(db,'meta',first?'origin':id);
-  if(json(copy)!==json(source)||json(parse(copy.body))!==source.body)throw Error('Migration verification failed. Original journal retained.');
+  // Compare the archived strings directly to avoid allocating another large
+  // escaped copy of the complete journal on memory-constrained devices.
+  if(copy?.body!==source.body||copy.owner!==originalOwner||copy.rows.length!==rows.length||
+     rows.some((row,i)=>row.key!==copy.rows[i].key||row.raw!==copy.rows[i].raw))
+   throw Error('Migration verification failed. Original journal retained.');
+  const verified=parse(copy.body);
+  if(json(verified)!==source.body)throw Error('Journal round-trip failed. Original journal retained.');
   if(owner()!==originalOwner||json(originalRows())!==json(rows))throw Error('Another tab changed history during migration. Reopen after preserving drafts.');
-  if(first)reset(parse(copy.body));
+  if(first)reset(verified);
   else await writeDirect(merge(cache,value));
   // Only release keys whose exact contents were archived and verified.
   for(const row of rows)if(storage.getItem(row.key)===row.raw)storage.removeItem(row.key);
@@ -228,7 +247,15 @@ function create({idb,storage,key,legacy,owner,merge,parse,onError,onChange}){
    const source=await get(db,'meta','origin');
    checkOwner(source.owner);reset(parse(source.body));
   }
-  if(!tag)storage.setItem(marker,profile);
+  if(!tag){
+   // Crash after the original transaction but before the marker was written.
+   if(head){
+    const source=await get(db,'meta','origin');
+    if(json(source.rows)===json(originalRows())&&json(parse(source.body))===source.body)
+     for(const row of source.rows)if(storage.getItem(row.key)===row.raw)storage.removeItem(row.key);
+   }
+   storage.setItem(marker,profile);
+  }
   ready=true;
   await catchUp();
   if(head&&originalRows().length)await migrate(originalRows(),false);
@@ -248,7 +275,7 @@ function create({idb,storage,key,legacy,owner,merge,parse,onError,onChange}){
   });
   root.addEventListener('pageshow',refresh);
   root.document.addEventListener('visibilitychange',()=>{if(!root.document.hidden)refresh();});
-  return {indexed:true};
+  initialized=true;return {indexed:true};
  }
  async function recovery(){
   if(!db)return legacy.recovery();

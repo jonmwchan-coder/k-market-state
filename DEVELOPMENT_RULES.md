@@ -1,3 +1,9 @@
+## V31.13 — Migration and egress release constraints
+
+Do not deploy a pre-IndexedDB build as rollback. Retain the reader, original archive, pending write queue, account binding and legacy decoders in corrective releases. Never treat missing IndexedDB with a profile marker as an empty profile. Preserve the active draft and all unrelated keys. No replacement database on failed open. Verify mobile version via Settings footer and synchronize it with the title, worker and scripts. No migration, cross-tab refresh, draft-only write or successful cloud replacement may trigger a sync loop.
+
+Run tests/indexed-journal-browser.cjs with Playwright against isolated localhost port 8436, tests/indexed-sync.test.cjs, storage-pressure tests, complete repository CI, paired release and offline upgrade with v2 restore. Confirm blocked writes preserve pending data. Use a synthetic account only in isolation. Test the same user action on physical iPad separately.
+
 ## V31.12.1 — Storage incident safeguards
 
 Retain the DKH2 reader across future releases and rollback builds. V31.12 cannot read DKH2. For rollback keep this storage module and matching versioned asset references, disable new dense encoding only after proving ordinary writes fit. Preserve the portable v2 export. Never clear site data to fix quota. Test denied writes, real quota exhaustion, retry and reopened note count. Cloud status alone cannot establish local draft durability.
