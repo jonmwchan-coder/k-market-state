@@ -22,7 +22,42 @@ function pack(raw){
  const packed=MAGIC+bytes.length+'|'+hash(bytes)+'|'+chunks.join('');
  return packed.length<raw.length&&encoder.encode(packed).length<bytes.length?packed:raw;
 }
+// High-pressure journals contain many long repeated capture snapshots.
+// Literal bytes 0..255, then match length + 256 and two base-32768 offset digits.
+// No surrogate code units. Only replace the same key after a full round trip.
+const DENSE='DKH2|';
+function densePack(raw){
+ const bytes=encoder.encode(raw),size=bytes.length;
+ if(!size||size>MAX_BYTES)throw Error('Invalid journal size.');
+ const table=new Uint32Array(1<<18),chunks=[],buf=[];
+ for(let i=0;i<size;){
+  const slot=Math.imul((bytes[i]<<24)|(bytes[i+1]<<16)|(bytes[i+2]<<8)|bytes[i+3],0x9e3779b1)>>>14;
+  const prev=table[slot]-1;table[slot]=i+1;
+  let n=0;
+  if(prev>=0)while(n<54000&&i+n<size&&bytes[prev+n]===bytes[i+n])n++;
+  if(n>=5){const distance=i-prev;buf.push(256+n,distance>>>15,distance&32767);i+=n;}
+  else buf.push(bytes[i++]);
+  if(buf.length>=8192){chunks.push(String.fromCharCode(...buf));buf.length=0;}
+ }
+ return DENSE+size+'|'+hash(bytes)+'|'+chunks.join('')+String.fromCharCode(...buf);
+}
+function denseUnpack(raw){
+ const a=raw.indexOf('|',DENSE.length),b=raw.indexOf('|',a+1),size=Number(raw.slice(DENSE.length,a));
+ if(a<0||b<0||!Number.isSafeInteger(size)||size<=0||size>MAX_BYTES)throw Error('Invalid dense journal header.');
+ const out=new Uint8Array(size);let at=0;
+ for(let i=b+1;i<raw.length;i++){
+  const code=raw.charCodeAt(i);
+  if(at>=size)throw Error('Dense journal exceeds declared length.');
+  if(code<256){out[at++]=code;continue;}
+  const n=code-256,hi=raw.charCodeAt(++i),lo=raw.charCodeAt(++i),distance=hi*32768+lo;
+  if(i>=raw.length||hi>=32768||lo>=32768||distance<1||distance>at||n<5||n>54000||at+n>size)throw Error('Invalid dense journal reference.');
+  for(let j=0;j<n;j++){out[at]=out[at-distance];at++;}
+ }
+ if(at!==size||hash(out)!==raw.slice(a+1,b))throw Error('Dense journal verification failed.');
+ return decoder.decode(out);
+}
 function unpack(raw){
+ if(typeof raw==='string'&&raw.startsWith(DENSE))return denseUnpack(raw);
  if(raw===null)return null;
  if(typeof raw!=='string')throw Error('Invalid journal storage value.');
  if(!raw.startsWith(MAGIC))return raw;
@@ -81,10 +116,35 @@ function create(storage,vault,key,merge,owner=()=>null){
   if(legacy&&compact){if(typeof merge!=='function')throw Error('Cannot safely merge old and new journal copies.');return overlay(merge(compact,legacy));}
   return overlay(compact||legacy);
  }
+ let lastAttempt=-Infinity;
+ function recoverSpace(){
+  const old=storage.getItem(compactKey);
+  if(!old||old.startsWith(DENSE)||storage.getItem(key)!==null)return false;
+  if(Date.now()-lastAttempt<15000)return false;
+  const raw=unpack(old);parse(raw);
+  const packed=densePack(raw);
+  if(packed.length>=old.length){lastAttempt=Date.now();return false;}
+  if(unpack(packed)!==raw||storage.getItem(compactKey)!==old)return false;
+  storage.setItem(compactKey,packed);
+  if(storage.getItem(compactKey)!==packed)throw Error('Journal read-back failed.');
+  return true;
+ }
+ function withSpace(write){
+  try{return write();}catch(e){
+   if(e.name!=='QuotaExceededError'||!recoverSpace())throw e;
+   return write();
+  }
+ }
  function checkedSet(k,raw){
-  const packed=pack(raw);
+  const dense=storage.getItem(k)?.startsWith(DENSE);
+  let packed=dense?densePack(raw):pack(raw);
   if(unpack(packed)!==raw)throw Error('Lossless journal encoding verification failed.');
-  storage.setItem(k,packed);
+  try{storage.setItem(k,packed);}catch(e){
+   if(dense||e.name!=='QuotaExceededError')throw e;
+   const smaller=densePack(raw);
+   if(smaller.length>=packed.length||unpack(smaller)!==raw)throw e;
+   packed=smaller;storage.setItem(k,packed);
+  }
   if(storage.getItem(k)!==packed)throw Error('Journal storage read-back failed; preserve both copies.');
  }
  function write(value){
@@ -142,9 +202,9 @@ function create(storage,vault,key,merge,owner=()=>null){
    }
   }
  }
- function stats(){const legacy=storage.getItem(key),compact=storage.getItem(compactKey),raw=read();return {storedChars:(legacy?.length||0)+(compact?.length||0)+queuedRaw().reduce((n,x)=>n+x.key.length+x.raw.length,0),jsonChars:raw?JSON.stringify(raw).length:0,compacted:!!compact?.startsWith(MAGIC)};}
+ function stats(){const legacy=storage.getItem(key),compact=storage.getItem(compactKey),raw=read();return {storedChars:(legacy?.length||0)+(compact?.length||0)+queuedRaw().reduce((n,x)=>n+x.key.length+x.raw.length,0),jsonChars:raw?JSON.stringify(raw).length:0,compacted:!!compact?.startsWith(MAGIC)||!!compact?.startsWith(DENSE)};}
  async function recovery(){const saved=await vault.get();return saved?.owner===owner()?saved:null;}
- return {init,read,write,append,pendingCount,queuedRaw,token,stats,recovery,compactKey,matchesKey:k=>k===key||k===compactKey||!!k?.startsWith(appendPrefix)};
+ return {init,read,write,withSpace,append,pendingCount,queuedRaw,token,stats,recovery,compactKey,matchesKey:k=>k===key||k===compactKey||!!k?.startsWith(appendPrefix)};
 }
 const api={pack,unpack,parse,create,createVault};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.DKTradeLabHistoryStorage=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
